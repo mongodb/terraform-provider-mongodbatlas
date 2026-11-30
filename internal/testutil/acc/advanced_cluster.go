@@ -171,18 +171,21 @@ func PopulateWithSampleDataTestCheck(projectID, clusterName string) resource.Tes
 // PopulateWithSampleData adds Sample Data to the cluster, otherwise resources like online archive or indexes won't work
 func PopulateWithSampleData(projectID, clusterName string) error {
 	ctx := context.Background()
-	jobLoad, _, err := ConnV2().ClustersAPI.RequestSampleDatasetLoad(context.Background(), projectID, clusterName).Execute()
-	if err != nil || jobLoad == nil {
-		return fmt.Errorf("cluster(%s:%s) loading sample data set error: %s", projectID, clusterName, err)
-	}
-	jobID := jobLoad.GetId()
+	var jobID string
 	stateConf := retry.StateChangeConf{
 		Pending:    []string{retrystrategy.RetryStrategyWorkingState},
 		Target:     []string{retrystrategy.RetryStrategyCompletedState},
-		Timeout:    30 * time.Minute,
+		Timeout:    45 * time.Minute,
 		MinTimeout: 1 * time.Minute,
-		Delay:      1 * time.Minute,
 		Refresh: func() (result any, state string, err error) {
+			if jobID == "" {
+				jobLoad, _, err := ConnV2().ClustersAPI.RequestSampleDatasetLoad(ctx, projectID, clusterName).Execute()
+				if err != nil || jobLoad == nil {
+					return nil, "", fmt.Errorf("cluster(%s:%s) loading sample data set error: %s", projectID, clusterName, err)
+				}
+				jobID = jobLoad.GetId()
+				return jobLoad, retrystrategy.RetryStrategyWorkingState, nil
+			}
 			job, _, err := ConnV2().ClustersAPI.GetSampleDatasetLoad(ctx, projectID, jobID).Execute()
 			if err != nil {
 				return nil, "", err
@@ -191,13 +194,17 @@ func PopulateWithSampleData(projectID, clusterName string) error {
 				return nil, "", fmt.Errorf("sample dataset load %s returned nil job for cluster %s:%s", jobID, projectID, clusterName)
 			}
 			state = job.GetState()
+			if state == retrystrategy.RetryStrategyFailedState && strings.Contains(job.GetErrorMessage(), "ReplicaSetNoPrimary") {
+				jobID = ""
+				return job, retrystrategy.RetryStrategyWorkingState, nil
+			}
 			if err := errIfSampleDatasetLoadFailed(projectID, clusterName, jobID, state, job.GetErrorMessage()); err != nil {
 				return job, state, err
 			}
 			return job, state, nil
 		},
 	}
-	_, err = stateConf.WaitForStateContext(ctx)
+	_, err := stateConf.WaitForStateContext(ctx)
 	return err
 }
 
@@ -247,10 +254,15 @@ func ConfigBasicDedicated(projectID, name, zoneName string) string {
 // ConfigDedicatedNVMeBackupEnabled keeps the region pinned to US_EAST_1: it is used by
 // TestAccMockableAdvancedCluster_tenantUpgrade, which needs a region supporting both TENANT
 // (M0) and M40_NVME instance sizes, and its config must match the captured mock traffic.
-func ConfigDedicatedNVMeBackupEnabled(projectID, name, zoneName string) string {
+// A non-empty majorVersion sets mongo_db_major_version so the upgrade request carries the configured version.
+func ConfigDedicatedNVMeBackupEnabled(projectID, name, zoneName, majorVersion string) string {
 	zoneNameLine := ""
 	if zoneName != "" {
 		zoneNameLine = fmt.Sprintf("zone_name = %q", zoneName)
+	}
+	majorVersionLine := ""
+	if majorVersion != "" {
+		majorVersionLine = fmt.Sprintf("mongo_db_major_version = %q", majorVersion)
 	}
 	return fmt.Sprintf(`
 	resource "mongodbatlas_advanced_cluster" "test" {
@@ -258,6 +270,7 @@ func ConfigDedicatedNVMeBackupEnabled(projectID, name, zoneName string) string {
 		name         = %[2]q
 		cluster_type = "REPLICASET"
 		backup_enabled = true
+		%[5]s
 		replication_specs = [{
 			region_configs = [{
 				priority        = 7
@@ -273,7 +286,7 @@ func ConfigDedicatedNVMeBackupEnabled(projectID, name, zoneName string) string {
 		}]
 	}
 	%[4]s
-	`, projectID, name, zoneNameLine, advancedClusterDataSources)
+	`, projectID, name, zoneNameLine, advancedClusterDataSources, majorVersionLine)
 }
 
 const advancedClusterDataSources = `

@@ -15,7 +15,7 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/cluster"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/clean"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/atlas-sdk/v20250312028/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 func createProject(tb testing.TB, name string) string {
@@ -60,7 +60,7 @@ type clusterCreateFuncs struct {
 	delete func() error
 }
 
-func createCluster(tb testing.TB, projectID, name string, backupEnabled, pitEnabled bool) string {
+func createCluster(tb testing.TB, projectID, name string, backupEnabled, pitEnabled bool) (string, error) {
 	tb.Helper()
 	fns := clusterCreateFuncs{
 		create: func(region string) error {
@@ -77,8 +77,10 @@ func createCluster(tb testing.TB, projectID, name string, backupEnabled, pitEnab
 			return deleteCluster(context.Background(), ConnV2(), projectID, name)
 		},
 	}
-	require.NoError(tb, createClusterWithRegionFallback(tb, DefaultRegions(), fns), "Cluster creation failed: %s", name)
-	return name
+	if err := createClusterWithRegionFallback(tb, DefaultRegions(), fns); err != nil {
+		return "", fmt.Errorf("cluster creation failed: %s %s, error: %w", projectID, name, err)
+	}
+	return name, nil
 }
 
 // createClusterWithRegionFallback tries to create a cluster in each candidate region,

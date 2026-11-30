@@ -12,7 +12,7 @@ import (
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
-	"go.mongodb.org/atlas-sdk/v20250312028/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 const projectsDataSourceName = "projects"
@@ -82,12 +82,17 @@ func populateProjectsDataSourceModel(ctx context.Context, connV2 *admin.APIClien
 		}
 
 		projectProps, err := GetProjectPropsFromAPI(ctx, projectPropsParams)
-		if err == nil { // if the project is still valid, e.g. could have just been deleted
-			projectModel, diags := NewTFProjectDataSourceModel(ctx, &project, projectProps)
-			diagnostics = append(diagnostics, diags...)
-			if projectModel != nil {
-				results = append(results, projectModel)
+		if err != nil {
+			if admin.IsErrorCode(err, "GROUP_NOT_FOUND") { // the project could have just been deleted
+				continue
 			}
+			diagnostics.AddError("error when getting project properties", fmt.Sprintf(ErrorProjectRead, project.GetId(), err.Error()))
+			return diagnostics
+		}
+		projectModel, diags := NewTFProjectDataSourceModel(ctx, &project, projectProps)
+		diagnostics = append(diagnostics, diags...)
+		if projectModel != nil {
+			results = append(results, projectModel)
 		}
 	}
 	stateModel.Results = results
