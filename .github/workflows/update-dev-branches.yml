@@ -116,7 +116,7 @@ jobs:
 
     - name: Send Slack notification for skipped branch
       if: steps.merge-check.outputs.skipped == 'true'
-      uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
+      uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa
       with:
         webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
         webhook-type: incoming-webhook
@@ -154,7 +154,7 @@ jobs:
 
     - name: Send Slack notification
       if: steps.merge-check.outputs.has-changes == 'true'
-      uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
+      uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa
       with:
         webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
         webhook-type: incoming-webhook
@@ -179,19 +179,19 @@ jobs:
     permissions: {}
     steps:
       - name: Send Slack notification on failure
-        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
           webhook-type: incoming-webhook
           payload: |
             {
-              "text": "${{ github.event.repository.name }}: Update dev branches failed",
+              "text": "${{ github.event.repository.name }}: Update dev branches failed. No action for on-call.",
               "blocks": [
                 {
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": "❌ *${{ github.event.repository.name }}: Update dev branches failed* ${{ secrets.SLACK_ONCALL_TAG }} <${{github.server_url}}/${{github.repository}}/actions/runs/${{github.run_id}}|View Failed Action>"
+                    "text": "❌ *${{ github.event.repository.name }}: Update dev branches failed*. No action for on-call; DRIs should keep their dev branches up to date. <${{github.server_url}}/${{github.repository}}/actions/runs/${{github.run_id}}|View Failed Action>"
                   }
                 }
               ]
