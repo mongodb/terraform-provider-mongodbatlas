@@ -6,8 +6,10 @@ import (
 	"os"
 	"testing"
 
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/ldapverify"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 	"github.com/spf13/cast"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -17,6 +19,13 @@ const (
 	resourceName   = "mongodbatlas_ldap_verify.test"
 	dataSourceName = "data.mongodbatlas_ldap_verify.test"
 )
+
+func TestResourceCreateUsesCreateWithoutTimeout(t *testing.T) {
+	res := ldapverify.Resource()
+	assert.NotNil(t, res.CreateWithoutTimeout)
+	assert.Nil(t, res.CreateContext)
+	assert.Nil(t, res.Timeouts)
+}
 
 func TestAccLDAPVerify_basic(t *testing.T) {
 	resource.Test(t, *basicTestCase(t)) // cannot run in parallel as creating multiple ldap_verify resources for the same project at the same time leads to 500 errors.

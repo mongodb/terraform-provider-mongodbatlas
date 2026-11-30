@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
@@ -28,14 +29,18 @@ const (
 	ErrorContainerRead    = "error reading MongoDB Network Peering Container (%s): %s"
 	errorContainerDelete  = "error deleting MongoDB Network Peering Container (%s): %s"
 	errorContainerUpdate  = "error updating MongoDB Network Peering Container (%s): %s"
+
+	deleteTimeout    = 1 * time.Hour
+	deleteDelay      = 2 * time.Minute
+	deleteMinTimeout = 10 * time.Second
 )
 
 func Resource() *schema.Resource {
 	return &schema.Resource{
-		CreateContext: resourceCreate,
-		ReadContext:   resourceRead,
-		UpdateContext: resourceUpdate,
-		DeleteContext: resourceDelete,
+		CreateContext:        resourceCreate,
+		ReadContext:          resourceRead,
+		UpdateContext:        resourceUpdate,
+		DeleteWithoutTimeout: resourceDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceImport,
 		},
@@ -259,22 +264,75 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 
 func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	connV2 := meta.(*config.MongoDBClient).AtlasV2
+	ids := conversion.DecodeStateID(d.Id())
+	if err := deleteContainer(ctx, connV2, ids["project_id"], ids["container_id"], deleteTimeout, deleteDelay, deleteMinTimeout); err != nil {
+		return diag.FromErr(fmt.Errorf(errorContainerDelete, ids["container_id"], err))
+	}
+	return nil
+}
 
+type deleteRetryState struct {
+	err         error
+	provisioned *bool
+	mu          sync.Mutex
+}
+
+func (s *deleteRetryState) record(err error, container *admin.CloudProviderContainer) {
+	var provisioned *bool
+	if container != nil && container.Provisioned != nil {
+		v := *container.Provisioned
+		provisioned = &v
+	}
+	s.mu.Lock()
+	s.err = err
+	s.provisioned = provisioned
+	s.mu.Unlock()
+}
+
+func (s *deleteRetryState) snapshot() (*bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.provisioned, s.err
+}
+
+func deleteContainer(ctx context.Context, client *admin.APIClient, projectID, containerID string, timeout, delay, minTimeout time.Duration) error {
+	var retryState deleteRetryState
 	stateConf := &retry.StateChangeConf{
 		Pending:    []string{"provisioned_container"},
 		Target:     []string{"deleted"},
-		Refresh:    resourceDeleteRefreshFunc(ctx, d, connV2),
-		Timeout:    1 * time.Hour,
-		MinTimeout: 10 * time.Second,
-		Delay:      2 * time.Minute,
+		Refresh:    resourceDeleteRefreshFunc(ctx, client, projectID, containerID, &retryState),
+		Timeout:    timeout,
+		MinTimeout: minTimeout,
+		Delay:      delay,
 	}
 
 	_, err := stateConf.WaitForStateContext(ctx)
-	if err != nil {
-		return diag.FromErr(fmt.Errorf(errorContainerDelete, conversion.DecodeStateID(d.Id())["container_id"], err))
+	if err == nil {
+		return nil
 	}
+	if isWaitTimeoutOrCancel(err) {
+		lastProvisioned, lastErr := retryState.snapshot()
+		if lastErr != nil {
+			if lastProvisioned != nil {
+				return fmt.Errorf("%w (provisioned=%t, last error: %w)", err, *lastProvisioned, lastErr)
+			}
+			return fmt.Errorf("%w (last error: %w)", err, lastErr)
+		}
+	}
+	return err
+}
 
-	return nil
+func isWaitTimeoutOrCancel(err error) bool {
+	var timeoutErr *retry.TimeoutError
+	return errors.As(err, &timeoutErr) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
+
+func isRetryableDeleteConflict(resp *http.Response, err error) bool {
+	if resp == nil || resp.StatusCode != http.StatusConflict {
+		return false
+	}
+	return admin.IsErrorCode(err, "CONTAINERS_IN_USE") ||
+		admin.IsErrorCode(err, "CANNOT_DELETE_RECENTLY_CREATED_CONTAINER")
 }
 
 func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*schema.ResourceData, error) {
@@ -317,12 +375,8 @@ func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*s
 	return []*schema.ResourceData{d}, nil
 }
 
-func resourceDeleteRefreshFunc(ctx context.Context, d *schema.ResourceData, client *admin.APIClient) retry.StateRefreshFunc {
+func resourceDeleteRefreshFunc(ctx context.Context, client *admin.APIClient, projectID, containerID string, retryState *deleteRetryState) retry.StateRefreshFunc {
 	return func() (any, string, error) {
-		ids := conversion.DecodeStateID(d.Id())
-		projectID := ids["project_id"]
-		containerID := ids["container_id"]
-
 		container, res, err := client.NetworkPeeringAPI.GetGroupContainer(ctx, projectID, containerID).Execute()
 		if err != nil {
 			if validate.StatusNotFound(res) {
@@ -332,13 +386,19 @@ func resourceDeleteRefreshFunc(ctx context.Context, d *schema.ResourceData, clie
 			return nil, "", err
 		}
 
-		// Delete every poll because provisioned can lag behind peering removal; retry only on 409 CONTAINERS_IN_USE.
+		// Delete every poll because provisioned can lag behind peering removal; retry only on retryable 409 errors.
 		deleteResp, err := client.NetworkPeeringAPI.DeleteGroupContainer(ctx, projectID, containerID).Execute()
 		if err != nil {
 			if validate.StatusNotFound(deleteResp) {
 				return "", "deleted", nil
 			}
-			if deleteResp != nil && deleteResp.StatusCode == http.StatusConflict {
+			if isRetryableDeleteConflict(deleteResp, err) {
+				if retryState != nil {
+					retryState.record(err, container)
+				}
+				if container == nil {
+					container = &admin.CloudProviderContainer{}
+				}
 				return container, "provisioned_container", nil
 			}
 			return nil, "", err

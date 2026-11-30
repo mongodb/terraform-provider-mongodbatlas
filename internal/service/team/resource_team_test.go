@@ -23,6 +23,13 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 )
 
+func TestResourceDeleteUsesDeleteWithoutTimeout(t *testing.T) {
+	res := team.Resource()
+	assert.NotNil(t, res.DeleteWithoutTimeout)
+	assert.Nil(t, res.DeleteContext)
+	assert.Nil(t, res.Timeouts)
+}
+
 func TestAccConfigRSTeam_basicNoUsernames(t *testing.T) {
 	var (
 		resourceName = "mongodbatlas_team.test"

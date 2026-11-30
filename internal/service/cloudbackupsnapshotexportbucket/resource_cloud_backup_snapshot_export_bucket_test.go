@@ -8,8 +8,10 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/cloudbackupsnapshotexportbucket"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 )
 
@@ -18,6 +20,13 @@ var (
 	dataSourceName       = "data.mongodbatlas_cloud_backup_snapshot_export_bucket.test"
 	dataSourcePluralName = "data.mongodbatlas_cloud_backup_snapshot_export_buckets.test"
 )
+
+func TestResourceDeleteUsesDeleteWithoutTimeout(t *testing.T) {
+	res := cloudbackupsnapshotexportbucket.Resource()
+	assert.NotNil(t, res.DeleteWithoutTimeout)
+	assert.Nil(t, res.DeleteContext)
+	assert.Nil(t, res.Timeouts)
+}
 
 func TestAccBackupSnapshotExportBucket_basicAWS(t *testing.T) {
 	resource.Test(t, *basicAWSTestCase(t))
