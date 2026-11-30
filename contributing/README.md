@@ -5,6 +5,7 @@ Thanks for your interest in contributing to MongoDB Atlas Terraform Provider, th
 - [Development Setup](development-setup.md)
 - [Development Best Practices](development-best-practices.md)
 - [Testing Best Practices](testing-best-practices.md)
+- [AWS Emulator](aws-emulator.md)
 - [Documentation](documentation.md)
 - [Reviewing documentation changes (Docs Cloud Team)](documentation.md#reviewing-documentation-changes-docs-cloud-team)
 - [Changelog process](changelog-process.md)
