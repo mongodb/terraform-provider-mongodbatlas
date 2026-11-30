@@ -10,5 +10,5 @@ import (
 
 // NewDeleteRefreshFuncForTest exposes resourceDeleteRefreshFunc to package networkcontainer_test.
 func NewDeleteRefreshFuncForTest(ctx context.Context, d *schema.ResourceData, client *admin.APIClient) retry.StateRefreshFunc {
-	return resourceDeleteRefreshFunc(ctx, d, client, func(error) {})
+	return resourceDeleteRefreshFunc(ctx, d, client)
 }

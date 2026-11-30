@@ -1,3 +1,3 @@
 ```release-note:bug
-resource/mongodbatlas_network_container: Fixes container deletion timing out prematurely and surfaces the underlying Atlas error on timeout
+resource/mongodbatlas_network_container: Fixes container deletion failing after 20 minutes instead of waiting up to one hour, and returns the Atlas error immediately when deletion is blocked by a conflict that is not retryable
 ```
