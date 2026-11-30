@@ -21,14 +21,11 @@ const (
 	testContainerID = "container-id"
 )
 
-func atlasAPIError(statusCode int, errorCode, detail string) *admin.GenericOpenAPIError {
+// conflictError builds the SDK error Atlas returns for an HTTP 409 conflict.
+func conflictError(errorCode string) *admin.GenericOpenAPIError {
 	apiErr := &admin.GenericOpenAPIError{}
-	apiErr.SetError(detail)
-	apiErr.SetModel(admin.ApiError{
-		Error:     statusCode,
-		ErrorCode: errorCode,
-		Detail:    &detail,
-	})
+	apiErr.SetModel(*admin.NewApiError(http.StatusConflict, errorCode))
+	apiErr.SetError(errorCode)
 	return apiErr
 }
 
@@ -76,7 +73,7 @@ func TestResourceDeleteRefreshFunc(t *testing.T) {
 			api.EXPECT().DeleteGroupContainer(mock.Anything, testProjectID, testContainerID).
 				Return(admin.DeleteGroupContainerApiRequest{ApiService: api}).Once()
 			api.EXPECT().DeleteGroupContainerExecute(mock.Anything).
-				Return(&http.Response{StatusCode: http.StatusConflict}, atlasAPIError(http.StatusConflict, code, "conflict")).Once()
+				Return(&http.Response{StatusCode: http.StatusConflict}, conflictError(code)).Once()
 
 			result, state, err := networkcontainer.NewDeleteRefreshFuncForTest(ctx, containerResourceData(t), &admin.APIClient{NetworkPeeringAPI: api})()
 			require.NoError(t, err)
@@ -90,10 +87,10 @@ func TestResourceDeleteRefreshFunc(t *testing.T) {
 		api.EXPECT().DeleteGroupContainer(mock.Anything, testProjectID, testContainerID).
 			Return(admin.DeleteGroupContainerApiRequest{ApiService: api}).Once()
 		api.EXPECT().DeleteGroupContainerExecute(mock.Anything).
-			Return(&http.Response{StatusCode: http.StatusConflict}, atlasAPIError(http.StatusConflict, "CONTAINER_ALREADY_EXISTS", "unexpected conflict")).Once()
+			Return(&http.Response{StatusCode: http.StatusConflict}, conflictError("CONTAINER_ALREADY_EXISTS")).Once()
 
 		_, _, err := networkcontainer.NewDeleteRefreshFuncForTest(ctx, containerResourceData(t), &admin.APIClient{NetworkPeeringAPI: api})()
-		require.ErrorContains(t, err, "unexpected conflict")
+		require.ErrorContains(t, err, "CONTAINER_ALREADY_EXISTS")
 	})
 
 	t.Run("delete fails with a non-retryable error", func(t *testing.T) {
