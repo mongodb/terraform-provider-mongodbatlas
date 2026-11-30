@@ -20,7 +20,6 @@ import (
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/constant"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
-	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/retrystrategy"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
 )
@@ -261,19 +260,7 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 
 func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	connV2 := meta.(*config.MongoDBClient).AtlasV2
-	ids := conversion.DecodeStateID(d.Id())
-	if err := deleteContainer(ctx, connV2, ids["project_id"], ids["container_id"], retrystrategy.TimeConfig{
-		Timeout:    1 * time.Hour,
-		MinTimeout: 10 * time.Second,
-		Delay:      2 * time.Minute,
-	}); err != nil {
-		return diag.FromErr(fmt.Errorf(errorContainerDelete, ids["container_id"], err))
-	}
-	return nil
-}
-
-func deleteContainer(ctx context.Context, client *admin.APIClient, projectID, containerID string, timeConfig retrystrategy.TimeConfig) error {
-	refreshCtx, cancel := context.WithTimeout(ctx, timeConfig.Timeout)
+	refreshCtx, cancel := context.WithTimeout(ctx, 1*time.Hour)
 	defer cancel()
 
 	var (
@@ -285,28 +272,30 @@ func deleteContainer(ctx context.Context, client *admin.APIClient, projectID, co
 		lastErr = err
 		mu.Unlock()
 	}
+
 	stateConf := &retry.StateChangeConf{
 		Pending:    []string{"provisioned_container"},
 		Target:     []string{"deleted"},
-		Refresh:    resourceDeleteRefreshFunc(refreshCtx, client, projectID, containerID, recordRetryErr),
-		Timeout:    timeConfig.Timeout,
-		MinTimeout: timeConfig.MinTimeout,
-		Delay:      timeConfig.Delay,
+		Refresh:    resourceDeleteRefreshFunc(refreshCtx, d, connV2, recordRetryErr),
+		Timeout:    1 * time.Hour,
+		MinTimeout: 10 * time.Second,
+		Delay:      2 * time.Minute,
 	}
 
 	_, err := stateConf.WaitForStateContext(ctx)
-	if err == nil {
-		return nil
-	}
-	if isWaitTimeoutOrCancel(err) {
-		mu.Lock()
-		retryErr := lastErr
-		mu.Unlock()
-		if retryErr != nil {
-			return fmt.Errorf("%w (last error: %w)", err, retryErr)
+	if err != nil {
+		if isWaitTimeoutOrCancel(err) {
+			mu.Lock()
+			retryErr := lastErr
+			mu.Unlock()
+			if retryErr != nil {
+				err = fmt.Errorf("%w (last error: %w)", err, retryErr)
+			}
 		}
+		return diag.FromErr(fmt.Errorf(errorContainerDelete, conversion.DecodeStateID(d.Id())["container_id"], err))
 	}
-	return err
+
+	return nil
 }
 
 func isWaitTimeoutOrCancel(err error) bool {
@@ -362,8 +351,12 @@ func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*s
 	return []*schema.ResourceData{d}, nil
 }
 
-func resourceDeleteRefreshFunc(ctx context.Context, client *admin.APIClient, projectID, containerID string, onRetryErr func(error)) retry.StateRefreshFunc {
+func resourceDeleteRefreshFunc(ctx context.Context, d *schema.ResourceData, client *admin.APIClient, onRetryErr func(error)) retry.StateRefreshFunc {
 	return func() (any, string, error) {
+		ids := conversion.DecodeStateID(d.Id())
+		projectID := ids["project_id"]
+		containerID := ids["container_id"]
+
 		container, res, err := client.NetworkPeeringAPI.GetGroupContainer(ctx, projectID, containerID).Execute()
 		if err != nil {
 			if validate.StatusNotFound(res) {
