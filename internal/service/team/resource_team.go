@@ -28,16 +28,14 @@ const (
 	errorTeamUpdate  = "error updating Team information: %s"
 	errorTeamDelete  = "error deleting Team (%s): %s"
 	errorTeamSetting = "error setting `%s` for Team (%s): %s"
-
-	deleteTimeout = 1 * time.Hour
 )
 
 func Resource() *schema.Resource {
 	return &schema.Resource{
-		CreateContext:        resourceCreate,
-		ReadContext:          resourceRead,
-		UpdateContext:        resourceUpdate,
-		DeleteWithoutTimeout: resourceDelete,
+		CreateContext: resourceCreate,
+		ReadContext:   resourceRead,
+		UpdateContext: resourceUpdate,
+		DeleteContext: resourceDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceImport,
 		},
@@ -171,15 +169,12 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 }
 
 func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
-	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
-	defer cancel()
-
 	connV2 := meta.(*config.MongoDBClient).AtlasV220241113
 	ids := conversion.DecodeStateID(d.Id())
 	orgID := ids["org_id"]
 	id := ids["id"]
 
-	err := retry.RetryContext(ctx, deleteTimeout, func() *retry.RetryError {
+	err := retry.RetryContext(ctx, 1*time.Hour, func() *retry.RetryError {
 		_, _, err := connV2.TeamsApi.DeleteTeam(ctx, orgID, id).Execute()
 		if err != nil {
 			if admin20241113.IsErrorCode(err, "CANNOT_DELETE_TEAM_ASSIGNED_TO_PROJECT") {

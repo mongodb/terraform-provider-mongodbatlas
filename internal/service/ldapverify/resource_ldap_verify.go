@@ -20,15 +20,13 @@ const (
 	errorCreate   = "error creating MongoDB LDAPVerify (%s): %s"
 	errorRead     = "error reading MongoDB LDAPVerify (%s): %s"
 	errorSettings = "error setting `%s` for LDAPVerify(%s): %s"
-
-	createTimeout = 3 * time.Hour
 )
 
 func Resource() *schema.Resource {
 	return &schema.Resource{
-		CreateWithoutTimeout: resourceCreate,
-		ReadContext:          resourceRead,
-		DeleteContext:        resourceDelete,
+		CreateContext: resourceCreate,
+		ReadContext:   resourceRead,
+		DeleteContext: resourceDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceImport,
 		},
@@ -116,9 +114,6 @@ func Resource() *schema.Resource {
 }
 
 func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
-	ctx, cancel := context.WithTimeout(ctx, createTimeout)
-	defer cancel()
-
 	connV2 := meta.(*config.MongoDBClient).AtlasV2
 	projectID := d.Get("project_id").(string)
 	params := new(admin.LDAPVerifyConnectivityJobRequestParams)
@@ -151,7 +146,7 @@ func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		Pending:    []string{"PENDING"},
 		Target:     []string{"SUCCESS", "FAILED"},
 		Refresh:    resourceRefreshFunc(ctx, projectID, ldap.GetRequestId(), connV2),
-		Timeout:    createTimeout,
+		Timeout:    3 * time.Hour,
 		MinTimeout: 1 * time.Minute,
 		Delay:      3 * time.Minute,
 	}
