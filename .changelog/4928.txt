@@ -1,15 +1,15 @@
 ```release-note:bug
-resource/mongodbatlas_network_container: Fixes container deletion timing out after 20 minutes instead of waiting up to one hour, and includes the container provisioned state and last Atlas error when deletion times out.
+resource/mongodbatlas_network_container: Fixes container deletion timing out after 20 minutes instead of waiting up to one hour, and includes the container provisioned state and last Atlas error when deletion times out
 ```
 
 ```release-note:bug
-resource/mongodbatlas_cloud_backup_snapshot_export_bucket: Fixes snapshot export bucket deletion timing out after 20 minutes instead of waiting up to one hour.
+resource/mongodbatlas_cloud_backup_snapshot_export_bucket: Fixes snapshot export bucket deletion timing out after 20 minutes instead of waiting up to one hour
 ```
 
 ```release-note:bug
-resource/mongodbatlas_ldap_verify: Fixes LDAP verification creation timing out after 20 minutes instead of waiting up to three hours.
+resource/mongodbatlas_ldap_verify: Fixes LDAP verification creation timing out after 20 minutes instead of waiting up to three hours
 ```
 
 ```release-note:bug
-resource/mongodbatlas_team: Fixes team deletion timing out after 20 minutes instead of retrying up to one hour while unassigning projects.
+resource/mongodbatlas_team: Fixes team deletion timing out after 20 minutes instead of retrying up to one hour while unassigning projects
 ```

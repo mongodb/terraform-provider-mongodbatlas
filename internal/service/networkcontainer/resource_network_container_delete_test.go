@@ -54,15 +54,25 @@ func TestResourceDeleteUsesDeleteWithoutTimeout(t *testing.T) {
 }
 
 func TestResourceDeleteRefreshFuncPendingResultNonNil(t *testing.T) {
-	api := mockadmin.NewNetworkPeeringAPI(t)
-	inUseErr := atlasAPIError(http.StatusConflict, "CONTAINERS_IN_USE", "Cannot modify in use containers.")
-	mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID), Provisioned: new(true)}, http.StatusOK, nil).Once()
-	mockDeleteContainer(api, http.StatusConflict, inUseErr).Once()
+	for _, tc := range []struct {
+		container *admin.CloudProviderContainer
+		name      string
+	}{
+		{name: "populated container", container: &admin.CloudProviderContainer{Id: new(testContainerID), Provisioned: new(true)}},
+		{name: "nil container fallback", container: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := mockadmin.NewNetworkPeeringAPI(t)
+			inUseErr := atlasAPIError(http.StatusConflict, "CONTAINERS_IN_USE", "Cannot modify in use containers.")
+			mockGetContainer(api, tc.container, http.StatusOK, nil).Once()
+			mockDeleteContainer(api, http.StatusConflict, inUseErr).Once()
 
-	result, state, err := networkcontainer.NewDeleteRefreshFuncForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID)()
-	require.NoError(t, err)
-	assert.Equal(t, "provisioned_container", state)
-	assert.NotNil(t, result)
+			result, state, err := networkcontainer.NewDeleteRefreshFuncForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID)()
+			require.NoError(t, err)
+			assert.Equal(t, "provisioned_container", state)
+			assert.NotNil(t, result)
+		})
+	}
 }
 
 func TestDeleteContainer(t *testing.T) {
