@@ -347,6 +347,7 @@ func resourceDeleteRefreshFunc(ctx context.Context, d *schema.ResourceData, clie
 				return "", "deleted", nil
 			}
 			if isRetryableDeleteConflict(deleteResp, err) {
+				log.Printf("[DEBUG] retrying MongoDB Network Peering Container deletion (%s): %s", containerID, err)
 				if container == nil {
 					container = &admin.CloudProviderContainer{}
 				}
