@@ -1,7 +1,6 @@
 package networkcontainer_test
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -21,6 +20,14 @@ const (
 	testProjectID   = "project-id"
 	testContainerID = "container-id"
 )
+
+// conflictError builds the SDK error Atlas returns for an HTTP 409 conflict.
+func conflictError(errorCode string) *admin.GenericOpenAPIError {
+	apiErr := &admin.GenericOpenAPIError{}
+	apiErr.SetModel(*admin.NewApiError(http.StatusConflict, errorCode))
+	apiErr.SetError(errorCode)
+	return apiErr
+}
 
 func containerResourceData(t *testing.T) *schema.ResourceData {
 	t.Helper()
@@ -42,8 +49,15 @@ func apiWithContainerGet(t *testing.T, getStatus int, getErr error) *mockadmin.N
 	return api
 }
 
+func TestResourceDeleteUsesDeleteWithoutTimeout(t *testing.T) {
+	res := networkcontainer.Resource()
+	assert.NotNil(t, res.DeleteWithoutTimeout)
+	assert.Nil(t, res.DeleteContext)
+	assert.Nil(t, res.Timeouts)
+}
+
 func TestResourceDeleteRefreshFunc(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("container already gone before delete", func(t *testing.T) {
 		api := apiWithContainerGet(t, http.StatusNotFound, errors.New("not found"))
@@ -53,17 +67,30 @@ func TestResourceDeleteRefreshFunc(t *testing.T) {
 		assert.NotNil(t, result)
 	})
 
-	t.Run("container in use by a peering", func(t *testing.T) {
+	for _, code := range []string{"CONTAINERS_IN_USE", "CANNOT_DELETE_RECENTLY_CREATED_CONTAINER"} {
+		t.Run("retryable 409 "+code, func(t *testing.T) {
+			api := apiWithContainerGet(t, http.StatusOK, nil)
+			api.EXPECT().DeleteGroupContainer(mock.Anything, testProjectID, testContainerID).
+				Return(admin.DeleteGroupContainerApiRequest{ApiService: api}).Once()
+			api.EXPECT().DeleteGroupContainerExecute(mock.Anything).
+				Return(&http.Response{StatusCode: http.StatusConflict}, conflictError(code)).Once()
+
+			result, state, err := networkcontainer.NewDeleteRefreshFuncForTest(ctx, containerResourceData(t), &admin.APIClient{NetworkPeeringAPI: api})()
+			require.NoError(t, err)
+			assert.Equal(t, "provisioned_container", state)
+			assert.NotNil(t, result)
+		})
+	}
+
+	t.Run("non-retryable 409 fails immediately", func(t *testing.T) {
 		api := apiWithContainerGet(t, http.StatusOK, nil)
 		api.EXPECT().DeleteGroupContainer(mock.Anything, testProjectID, testContainerID).
 			Return(admin.DeleteGroupContainerApiRequest{ApiService: api}).Once()
 		api.EXPECT().DeleteGroupContainerExecute(mock.Anything).
-			Return(&http.Response{StatusCode: http.StatusConflict}, errors.New(`HTTP 409 Conflict (Error code: "CONTAINERS_IN_USE")`)).Once()
+			Return(&http.Response{StatusCode: http.StatusConflict}, conflictError("CONTAINER_ALREADY_EXISTS")).Once()
 
-		result, state, err := networkcontainer.NewDeleteRefreshFuncForTest(ctx, containerResourceData(t), &admin.APIClient{NetworkPeeringAPI: api})()
-		require.NoError(t, err)
-		assert.Equal(t, "provisioned_container", state)
-		assert.NotNil(t, result)
+		_, _, err := networkcontainer.NewDeleteRefreshFuncForTest(ctx, containerResourceData(t), &admin.APIClient{NetworkPeeringAPI: api})()
+		require.ErrorContains(t, err, "CONTAINER_ALREADY_EXISTS")
 	})
 
 	t.Run("delete fails with a non-retryable error", func(t *testing.T) {
