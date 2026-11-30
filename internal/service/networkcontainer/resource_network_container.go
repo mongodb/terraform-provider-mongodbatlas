@@ -32,10 +32,10 @@ const (
 
 func Resource() *schema.Resource {
 	return &schema.Resource{
-		CreateContext: resourceCreate,
-		ReadContext:   resourceRead,
-		UpdateContext: resourceUpdate,
-		DeleteContext: resourceDelete,
+		CreateContext:        resourceCreate,
+		ReadContext:          resourceRead,
+		UpdateContext:        resourceUpdate,
+		DeleteWithoutTimeout: resourceDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceImport,
 		},
@@ -277,6 +277,14 @@ func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.
 	return nil
 }
 
+func isRetryableDeleteConflict(resp *http.Response, err error) bool {
+	if resp == nil || resp.StatusCode != http.StatusConflict {
+		return false
+	}
+	return admin.IsErrorCode(err, "CONTAINERS_IN_USE") ||
+		admin.IsErrorCode(err, "CANNOT_DELETE_RECENTLY_CREATED_CONTAINER")
+}
+
 func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*schema.ResourceData, error) {
 	connV2 := meta.(*config.MongoDBClient).AtlasV2
 
@@ -332,13 +340,17 @@ func resourceDeleteRefreshFunc(ctx context.Context, d *schema.ResourceData, clie
 			return nil, "", err
 		}
 
-		// Delete every poll because provisioned can lag behind peering removal; retry only on 409 CONTAINERS_IN_USE.
+		// Delete every poll because provisioned can lag behind peering removal; retry only on retryable 409 errors.
 		deleteResp, err := client.NetworkPeeringAPI.DeleteGroupContainer(ctx, projectID, containerID).Execute()
 		if err != nil {
 			if validate.StatusNotFound(deleteResp) {
 				return "", "deleted", nil
 			}
-			if deleteResp != nil && deleteResp.StatusCode == http.StatusConflict {
+			if isRetryableDeleteConflict(deleteResp, err) {
+				log.Printf("[DEBUG] retrying MongoDB Network Peering Container deletion (%s): %s", containerID, err)
+				if container == nil {
+					container = &admin.CloudProviderContainer{}
+				}
 				return container, "provisioned_container", nil
 			}
 			return nil, "", err
