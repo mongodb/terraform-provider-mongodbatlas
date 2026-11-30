@@ -29,10 +29,6 @@ const (
 	ErrorContainerRead    = "error reading MongoDB Network Peering Container (%s): %s"
 	errorContainerDelete  = "error deleting MongoDB Network Peering Container (%s): %s"
 	errorContainerUpdate  = "error updating MongoDB Network Peering Container (%s): %s"
-
-	deleteTimeout    = 1 * time.Hour
-	deleteDelay      = 2 * time.Minute
-	deleteMinTimeout = 10 * time.Second
 )
 
 func Resource() *schema.Resource {
@@ -265,7 +261,7 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	connV2 := meta.(*config.MongoDBClient).AtlasV2
 	ids := conversion.DecodeStateID(d.Id())
-	if err := deleteContainer(ctx, connV2, ids["project_id"], ids["container_id"], deleteTimeout, deleteDelay, deleteMinTimeout); err != nil {
+	if err := deleteContainer(ctx, connV2, ids["project_id"], ids["container_id"], 1*time.Hour, 2*time.Minute, 10*time.Second); err != nil {
 		return diag.FromErr(fmt.Errorf(errorContainerDelete, ids["container_id"], err))
 	}
 	return nil
