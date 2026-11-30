@@ -296,11 +296,14 @@ func (s *deleteRetryState) snapshot() (*bool, error) {
 }
 
 func deleteContainer(ctx context.Context, client *admin.APIClient, projectID, containerID string, timeout, delay, minTimeout time.Duration) error {
+	refreshCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
 	var retryState deleteRetryState
 	stateConf := &retry.StateChangeConf{
 		Pending:    []string{"provisioned_container"},
 		Target:     []string{"deleted"},
-		Refresh:    resourceDeleteRefreshFunc(ctx, client, projectID, containerID, &retryState),
+		Refresh:    resourceDeleteRefreshFunc(refreshCtx, client, projectID, containerID, &retryState),
 		Timeout:    timeout,
 		MinTimeout: minTimeout,
 		Delay:      delay,

@@ -21,6 +21,8 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
 )
 
+const deleteTimeout = 1 * time.Hour
+
 func Resource() *schema.Resource {
 	return &schema.Resource{
 		CreateContext:        resourceCreate,
@@ -163,6 +165,9 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 }
 
 func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
+	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
+	defer cancel()
+
 	// Get client connection.
 	conn := meta.(*config.MongoDBClient).AtlasV2
 	ids := conversion.DecodeStateID(d.Id())
@@ -173,7 +178,7 @@ func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		Pending:    []string{"PENDING", "REPEATING"},
 		Target:     []string{"DELETED"},
 		Refresh:    resourceRefresh(ctx, conn, projectID, bucketID),
-		Timeout:    1 * time.Hour,
+		Timeout:    deleteTimeout,
 		MinTimeout: 5 * time.Second,
 		Delay:      3 * time.Second,
 	}
