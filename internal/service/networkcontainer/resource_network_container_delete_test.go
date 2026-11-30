@@ -13,6 +13,7 @@ import (
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 	"go.mongodb.org/atlas-sdk/v20250312029/mockadmin"
 
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/retrystrategy"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/networkcontainer"
 )
 
@@ -80,7 +81,7 @@ func TestDeleteContainer(t *testing.T) {
 		api := mockadmin.NewNetworkPeeringAPI(t)
 		mockGetContainer(api, nil, http.StatusNotFound, errors.New("not found")).Once()
 
-		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Second, 0, time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Second, MinTimeout: time.Millisecond})
 		require.NoError(t, err)
 	})
 
@@ -89,7 +90,7 @@ func TestDeleteContainer(t *testing.T) {
 		mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID)}, http.StatusOK, nil).Once()
 		mockDeleteContainer(api, http.StatusNotFound, errors.New("not found")).Once()
 
-		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Second, 0, time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Second, MinTimeout: time.Millisecond})
 		require.NoError(t, err)
 	})
 
@@ -98,7 +99,7 @@ func TestDeleteContainer(t *testing.T) {
 		mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID)}, http.StatusOK, nil).Once()
 		mockDeleteContainer(api, http.StatusNoContent, nil).Once()
 
-		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Second, 0, time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Second, MinTimeout: time.Millisecond})
 		require.NoError(t, err)
 	})
 
@@ -110,7 +111,7 @@ func TestDeleteContainer(t *testing.T) {
 			mockDeleteContainer(api, http.StatusConflict, inUseErr).Once()
 			mockDeleteContainer(api, http.StatusNoContent, nil).Once()
 
-			err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Second, 0, time.Millisecond)
+			err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Second, MinTimeout: time.Millisecond})
 			require.NoError(t, err)
 		})
 	}
@@ -121,7 +122,7 @@ func TestDeleteContainer(t *testing.T) {
 		mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID)}, http.StatusOK, nil).Once()
 		mockDeleteContainer(api, http.StatusConflict, otherConflictErr).Once()
 
-		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Second, 0, time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Second, MinTimeout: time.Millisecond})
 		require.ErrorContains(t, err, "unexpected conflict")
 		assert.NotContains(t, err.Error(), "last error:")
 	})
@@ -131,26 +132,26 @@ func TestDeleteContainer(t *testing.T) {
 		mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID)}, http.StatusOK, nil).Once()
 		mockDeleteContainer(api, http.StatusForbidden, errors.New("forbidden")).Once()
 
-		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Second, 0, time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Second, MinTimeout: time.Millisecond})
 		require.ErrorContains(t, err, "forbidden")
 		assert.NotContains(t, err.Error(), "last error:")
 	})
 
-	t.Run("timeout surfaces provisioned state and last retryable 409 error", func(t *testing.T) {
+	t.Run("timeout surfaces last retryable 409 error", func(t *testing.T) {
 		api := mockadmin.NewNetworkPeeringAPI(t)
 		inUseErr := atlasAPIError(http.StatusConflict, "CONTAINERS_IN_USE", "Cannot modify in use containers.")
 		mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID), Provisioned: new(true)}, http.StatusOK, nil).Maybe()
 		mockDeleteContainer(api, http.StatusConflict, inUseErr).Maybe()
 
-		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, 250*time.Millisecond, 0, 25*time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: 250 * time.Millisecond, MinTimeout: 25 * time.Millisecond})
 		require.Error(t, err)
 		require.ErrorContains(t, err, "timeout while waiting")
-		require.ErrorContains(t, err, "provisioned=true")
+		require.ErrorContains(t, err, "last error:")
 		require.ErrorContains(t, err, "Cannot modify in use containers.")
 		require.ErrorIs(t, err, inUseErr)
 	})
 
-	t.Run("context deadline after poll surfaces provisioned=false and last retryable 409 error", func(t *testing.T) {
+	t.Run("context deadline after poll surfaces last retryable 409 error", func(t *testing.T) {
 		api := mockadmin.NewNetworkPeeringAPI(t)
 		inUseErr := atlasAPIError(http.StatusConflict, "CONTAINERS_IN_USE", "Cannot modify in use containers.")
 		mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID), Provisioned: new(false)}, http.StatusOK, nil).Maybe()
@@ -159,22 +160,9 @@ func TestDeleteContainer(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 		defer cancel()
 
-		err := networkcontainer.DeleteContainerForTest(ctx, &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Hour, 0, 25*time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(ctx, &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Hour, MinTimeout: 25 * time.Millisecond})
 		require.Error(t, err)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
-		require.ErrorContains(t, err, "provisioned=false")
-		require.ErrorIs(t, err, inUseErr)
-	})
-
-	t.Run("timeout with nil Provisioned surfaces last error without provisioned field", func(t *testing.T) {
-		api := mockadmin.NewNetworkPeeringAPI(t)
-		inUseErr := atlasAPIError(http.StatusConflict, "CONTAINERS_IN_USE", "Cannot modify in use containers.")
-		mockGetContainer(api, &admin.CloudProviderContainer{Id: new(testContainerID)}, http.StatusOK, nil).Maybe()
-		mockDeleteContainer(api, http.StatusConflict, inUseErr).Maybe()
-
-		err := networkcontainer.DeleteContainerForTest(t.Context(), &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, 250*time.Millisecond, 0, 25*time.Millisecond)
-		require.Error(t, err)
-		assert.NotContains(t, err.Error(), "provisioned=")
 		require.ErrorContains(t, err, "last error:")
 		require.ErrorIs(t, err, inUseErr)
 	})
@@ -184,7 +172,7 @@ func TestDeleteContainer(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
-		err := networkcontainer.DeleteContainerForTest(ctx, &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, time.Hour, time.Minute, time.Millisecond)
+		err := networkcontainer.DeleteContainerForTest(ctx, &admin.APIClient{NetworkPeeringAPI: api}, testProjectID, testContainerID, retrystrategy.TimeConfig{Timeout: time.Hour, MinTimeout: time.Millisecond, Delay: time.Minute})
 		require.ErrorIs(t, err, context.Canceled)
 		assert.NotContains(t, err.Error(), "last error:")
 	})

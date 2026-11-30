@@ -20,6 +20,7 @@ import (
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/constant"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/retrystrategy"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
 )
@@ -261,48 +262,36 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	connV2 := meta.(*config.MongoDBClient).AtlasV2
 	ids := conversion.DecodeStateID(d.Id())
-	if err := deleteContainer(ctx, connV2, ids["project_id"], ids["container_id"], 1*time.Hour, 2*time.Minute, 10*time.Second); err != nil {
+	if err := deleteContainer(ctx, connV2, ids["project_id"], ids["container_id"], retrystrategy.TimeConfig{
+		Timeout:    1 * time.Hour,
+		MinTimeout: 10 * time.Second,
+		Delay:      2 * time.Minute,
+	}); err != nil {
 		return diag.FromErr(fmt.Errorf(errorContainerDelete, ids["container_id"], err))
 	}
 	return nil
 }
 
-type deleteRetryState struct {
-	err         error
-	provisioned *bool
-	mu          sync.Mutex
-}
-
-func (s *deleteRetryState) record(err error, container *admin.CloudProviderContainer) {
-	var provisioned *bool
-	if container != nil && container.Provisioned != nil {
-		v := *container.Provisioned
-		provisioned = &v
-	}
-	s.mu.Lock()
-	s.err = err
-	s.provisioned = provisioned
-	s.mu.Unlock()
-}
-
-func (s *deleteRetryState) snapshot() (*bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.provisioned, s.err
-}
-
-func deleteContainer(ctx context.Context, client *admin.APIClient, projectID, containerID string, timeout, delay, minTimeout time.Duration) error {
-	refreshCtx, cancel := context.WithTimeout(ctx, timeout)
+func deleteContainer(ctx context.Context, client *admin.APIClient, projectID, containerID string, timeConfig retrystrategy.TimeConfig) error {
+	refreshCtx, cancel := context.WithTimeout(ctx, timeConfig.Timeout)
 	defer cancel()
 
-	var retryState deleteRetryState
+	var (
+		mu      sync.Mutex
+		lastErr error
+	)
+	recordRetryErr := func(err error) {
+		mu.Lock()
+		lastErr = err
+		mu.Unlock()
+	}
 	stateConf := &retry.StateChangeConf{
 		Pending:    []string{"provisioned_container"},
 		Target:     []string{"deleted"},
-		Refresh:    resourceDeleteRefreshFunc(refreshCtx, client, projectID, containerID, &retryState),
-		Timeout:    timeout,
-		MinTimeout: minTimeout,
-		Delay:      delay,
+		Refresh:    resourceDeleteRefreshFunc(refreshCtx, client, projectID, containerID, recordRetryErr),
+		Timeout:    timeConfig.Timeout,
+		MinTimeout: timeConfig.MinTimeout,
+		Delay:      timeConfig.Delay,
 	}
 
 	_, err := stateConf.WaitForStateContext(ctx)
@@ -310,12 +299,11 @@ func deleteContainer(ctx context.Context, client *admin.APIClient, projectID, co
 		return nil
 	}
 	if isWaitTimeoutOrCancel(err) {
-		lastProvisioned, lastErr := retryState.snapshot()
-		if lastErr != nil {
-			if lastProvisioned != nil {
-				return fmt.Errorf("%w (provisioned=%t, last error: %w)", err, *lastProvisioned, lastErr)
-			}
-			return fmt.Errorf("%w (last error: %w)", err, lastErr)
+		mu.Lock()
+		retryErr := lastErr
+		mu.Unlock()
+		if retryErr != nil {
+			return fmt.Errorf("%w (last error: %w)", err, retryErr)
 		}
 	}
 	return err
@@ -374,7 +362,7 @@ func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*s
 	return []*schema.ResourceData{d}, nil
 }
 
-func resourceDeleteRefreshFunc(ctx context.Context, client *admin.APIClient, projectID, containerID string, retryState *deleteRetryState) retry.StateRefreshFunc {
+func resourceDeleteRefreshFunc(ctx context.Context, client *admin.APIClient, projectID, containerID string, onRetryErr func(error)) retry.StateRefreshFunc {
 	return func() (any, string, error) {
 		container, res, err := client.NetworkPeeringAPI.GetGroupContainer(ctx, projectID, containerID).Execute()
 		if err != nil {
@@ -392,9 +380,7 @@ func resourceDeleteRefreshFunc(ctx context.Context, client *admin.APIClient, pro
 				return "", "deleted", nil
 			}
 			if isRetryableDeleteConflict(deleteResp, err) {
-				if retryState != nil {
-					retryState.record(err, container)
-				}
+				onRetryErr(err)
 				if container == nil {
 					container = &admin.CloudProviderContainer{}
 				}
