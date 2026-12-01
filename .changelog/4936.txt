@@ -1,0 +1,7 @@
+```release-note:bug
+resource/mongodbatlas_search_index: Fixes `status` attribute not being populated in read, so it was always empty
+```
+
+```release-note:bug
+data-source/mongodbatlas_search_index: Fixes `status` attribute not being populated in read, so it was always empty
+```
