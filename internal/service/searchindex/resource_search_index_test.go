@@ -129,6 +129,7 @@ func checkTypeSetsOmittedConfigDynamic() resource.TestCheckFunc {
 func checkTypeSetsPreservedAfterOtherFieldUpdate(typeSetsJSON string) resource.TestCheckFunc {
 	return resource.ComposeAggregateTestCheckFunc(
 		resource.TestCheckResourceAttr(resourceName, "search_analyzer", "lucene.english"),
+		resource.TestCheckResourceAttrWith(resourceName, "mappings_dynamic_config", acc.JSONEquals(dynamicTypeSet)),
 		resource.TestCheckResourceAttr(resourceName, "type_sets.#", "1"),
 		resource.TestCheckResourceAttr(resourceName, "type_sets.0.name", "ts_acc"),
 		resource.TestCheckResourceAttrWith(resourceName, "type_sets.0.types", acc.JSONEquals(typeSetsJSON)),
