@@ -28,7 +28,7 @@ require (
 	github.com/hashicorp/terraform-plugin-testing v1.16.0
 	github.com/jarcoal/httpmock v1.4.2
 	github.com/mongodb-forks/digest v1.2.1
-	github.com/mongodb/atlas-sdk-go v1.0.1-0.20261127083420-793a672c7fa6
+	github.com/mongodb/atlas-sdk-go v1.0.1-0.20261130083708-21b60a7c29b4
 	github.com/pb33f/libopenapi v0.44.0
 	github.com/sebdah/goldie/v2 v2.8.0
 	github.com/spf13/cast v1.10.0
