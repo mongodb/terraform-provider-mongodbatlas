@@ -91,7 +91,7 @@ func TestAccSearchIndex_withTypeSets_ConfigurableDynamic(t *testing.T) {
 				Check:  resource.ComposeAggregateTestCheckFunc(checkExists(resourceName), checkTypeSetsConfigurableDynamic(typeSetsJSONTwo)),
 			},
 			{
-				// Regression test for CLOUDP-484558: updating an unrelated field (search_analyzer)
+				// Regression test for updating an unrelated field (search_analyzer)
 				// must not reset type_sets, since the PATCH body is built from a fresh GET.
 				Config: configWithTypeSetsAndSearchAnalyzer(projectID, clusterName, indexName, dynamicTypeSet, typeSetsJSONTwo, "lucene.english"),
 				Check:  resource.ComposeAggregateTestCheckFunc(checkExists(resourceName), checkTypeSetsPreservedAfterOtherFieldUpdate(typeSetsJSONTwo)),
