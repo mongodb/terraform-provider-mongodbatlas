@@ -401,6 +401,10 @@ func checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic str
 	checks = acc.AddAttrChecks(datasourceName, checks, attributes)
 	checks = acc.AddAttrSetChecks(resourceName, checks, "index_id")
 	checks = acc.AddAttrSetChecks(datasourceName, checks, "index_id")
+	checks = append(checks,
+		resource.TestCheckResourceAttrSet(resourceName, "status"),
+		resource.TestCheckResourceAttrSet(datasourceName, "status"),
+	)
 	checks = append(checks, extra...)
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
