@@ -1,3 +1,3 @@
 ```release-note:bug
-resource/mongodbatlas_search_index: Fixes updates to other fields (e.g. `mappings`, `search_analyzer`) resetting `type_sets` on the server
+resource/mongodbatlas_search_index: Fixes updates to other fields (e.g. `mappings`, `search_analyzer`) resetting `type_sets` (and API-only `sort`, `nested_root`) on the server
 ```

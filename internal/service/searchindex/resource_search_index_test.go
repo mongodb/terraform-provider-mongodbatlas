@@ -94,7 +94,7 @@ func TestAccSearchIndex_withTypeSets_ConfigurableDynamic(t *testing.T) {
 				// Regression test for updating an unrelated field (search_analyzer)
 				// must not reset type_sets, since the PATCH body is built from a fresh GET.
 				Config: configWithTypeSetsAndSearchAnalyzer(projectID, clusterName, indexName, dynamicTypeSet, typeSetsJSONTwo, "lucene.english"),
-				Check:  resource.ComposeAggregateTestCheckFunc(checkExists(resourceName), checkTypeSetsPreservedAfterOtherFieldUpdate(typeSetsJSONTwo)),
+				Check:  resource.ComposeAggregateTestCheckFunc(checkExists(resourceName), checkTypeSetsPreservedAfterOtherFieldUpdate(typeSetsJSONTwo, "lucene.english")),
 			},
 			{
 				Config: configWithTypeSetsOmitted(projectID, clusterName, indexName, dynamicTypeSet),
@@ -126,9 +126,9 @@ func checkTypeSetsOmittedConfigDynamic() resource.TestCheckFunc {
 	)
 }
 
-func checkTypeSetsPreservedAfterOtherFieldUpdate(typeSetsJSON string) resource.TestCheckFunc {
+func checkTypeSetsPreservedAfterOtherFieldUpdate(typeSetsJSON, searchAnalyzer string) resource.TestCheckFunc {
 	return resource.ComposeAggregateTestCheckFunc(
-		resource.TestCheckResourceAttr(resourceName, "search_analyzer", "lucene.english"),
+		resource.TestCheckResourceAttr(resourceName, "search_analyzer", searchAnalyzer),
 		resource.TestCheckResourceAttrWith(resourceName, "mappings_dynamic_config", acc.JSONEquals(dynamicTypeSet)),
 		resource.TestCheckResourceAttr(resourceName, "type_sets.#", "1"),
 		resource.TestCheckResourceAttr(resourceName, "type_sets.0.name", "ts_acc"),
