@@ -20,6 +20,7 @@ BUG FIXES:
 * resource/mongodbatlas_network_container: Fixes `terraform destroy` failing when container deletion takes longer than 20 minutes, and returns the Atlas error when Atlas rejects the deletion ([#4928](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4928))
 * resource/mongodbatlas_network_container: Fixes `terraform destroy` failing when the container still has a peering, or its deletion is still in progress ([#4923](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4923))
 * resource/mongodbatlas_search_index: Fixes `status` attribute not being populated in read, so it was always empty ([#4936](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4936))
+* resource/mongodbatlas_search_index: Fixes updates to other fields (e.g. `mappings`, `search_analyzer`) resetting `type_sets` on the server ([#4935](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4935))
 * resource/mongodbatlas_stream_connection: Skips connection API updates when migrating between equivalent `instance_name` and `workspace_name` values ([#4739](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4739))
 
 ## 2.22.0 (November 17, 2026)
