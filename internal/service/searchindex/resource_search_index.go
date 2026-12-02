@@ -475,6 +475,10 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 		return diag.Errorf("error setting `name` for search index (%s): %s", d.Id(), err)
 	}
 
+	if err := d.Set("status", searchIndex.Status); err != nil {
+		return diag.Errorf("error setting `status` for search index (%s): %s", d.Id(), err)
+	}
+
 	if err := d.Set("search_analyzer", searchIndex.LatestDefinition.SearchAnalyzer); err != nil {
 		return diag.Errorf("error setting `searchAnalyzer` for search index (%s): %s", d.Id(), err)
 	}
