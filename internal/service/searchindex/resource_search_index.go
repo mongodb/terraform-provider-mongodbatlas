@@ -304,12 +304,6 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 			Fields:         searchRead.LatestDefinition.Fields,
 			NumPartitions:  searchRead.LatestDefinition.NumPartitions,
 			TypeSets:       searchRead.LatestDefinition.TypeSets,
-			// Sort and NestedRoot are not exposed in the provider schema, but the update
-			// API resets any definition field omitted from the PATCH body. Copying them from
-			// the GET response preserves values set out-of-band (e.g. via the Atlas UI/API)
-			// when Terraform updates any other field.
-			Sort:       searchRead.LatestDefinition.Sort,
-			NestedRoot: searchRead.LatestDefinition.NestedRoot,
 		},
 	}
 
