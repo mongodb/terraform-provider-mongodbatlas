@@ -284,7 +284,7 @@ func (d *alertConfigurationDS) Read(ctx context.Context, req datasource.ReadRequ
 	}
 
 	resultAlertConfigModel := NewTfAlertConfigurationDSModel(alert, projectID)
-	resultAlertConfigModel.Output = computeAlertConfigurationOutput(alert, outputs, *alert.EventTypeName)
+	resultAlertConfigModel.Output = computeAlertConfigurationOutput(alert, outputs, conversion.SafeValue(alert.EventTypeName))
 
 	// setting initial value for backwards compatibility, but setting the alert_configuration resource id here is not consistent with the resource
 	resultAlertConfigModel.AlertConfigurationID = alertConfigurationConfig.AlertConfigurationID
@@ -327,7 +327,7 @@ func outputAlertConfigurationResourceHcl(label string, alert *admin.GroupAlertsC
 	resource := root.AppendNewBlock("resource", []string{"mongodbatlas_alert_configuration", label}).Body()
 
 	resource.SetAttributeValue("project_id", cty.StringVal(*alert.GroupId))
-	resource.SetAttributeValue("event_type", cty.StringVal(*alert.EventTypeName))
+	resource.SetAttributeValue("event_type", cty.StringVal(conversion.SafeValue(alert.EventTypeName)))
 
 	if alert.Enabled != nil {
 		resource.SetAttributeValue("enabled", cty.BoolVal(*alert.Enabled))

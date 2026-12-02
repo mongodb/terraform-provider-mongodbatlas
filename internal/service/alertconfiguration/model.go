@@ -287,7 +287,7 @@ func NewTfAlertConfigurationDSModel(apiRespConfig *admin.GroupAlertsConfig, proj
 		})),
 		ProjectID:             types.StringValue(projectID),
 		AlertConfigurationID:  types.StringValue(*apiRespConfig.Id),
-		EventType:             types.StringValue(*apiRespConfig.EventTypeName),
+		EventType:             types.StringValue(conversion.SafeValue(apiRespConfig.EventTypeName)),
 		Created:               types.StringPointerValue(conversion.TimePtrToStringPtr(apiRespConfig.Created)),
 		Updated:               types.StringPointerValue(conversion.TimePtrToStringPtr(apiRespConfig.Updated)),
 		Enabled:               types.BoolPointerValue(apiRespConfig.Enabled),
@@ -311,7 +311,7 @@ func NewTFAlertConfigurationDSModelList(alerts []admin.GroupAlertsConfig, projec
 
 	for i := range len(alerts) {
 		alert := alerts[i]
-		label := fmt.Sprintf("%s_%d", *alert.EventTypeName, i)
+		label := fmt.Sprintf("%s_%d", conversion.SafeValue(alert.EventTypeName), i)
 		resultAlertConfigModel := NewTfAlertConfigurationDSModel(&alerts[i], projectID)
 		computedOutputs := computeAlertConfigurationOutput(&alert, outputConfigurations, label)
 		resultAlertConfigModel.Output = computedOutputs

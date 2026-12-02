@@ -600,6 +600,28 @@ func TestAlertConfigurationSdkToTFDSModel(t *testing.T) {
 				Notification:          []alertconfiguration.TfNotificationModel{},
 			},
 		},
+		"SDK model with nil EventTypeName (regression: CLOUDP-482918 backend returns default alert configs with null eventTypeName)": {
+			apiRespConfig: &admin.GroupAlertsConfig{
+				Enabled: new(true),
+				GroupId: new("projectId"),
+				Id:      new("alertConfigurationId"),
+			},
+			projectID: "projectId",
+			expectedTFModel: alertconfiguration.TFAlertConfigurationDSModel{
+				ID: types.StringValue(conversion.EncodeStateID(map[string]string{
+					"id":         "alertConfigurationId",
+					"project_id": "projectId",
+				})),
+				ProjectID:             types.StringValue("projectId"),
+				AlertConfigurationID:  types.StringValue("alertConfigurationId"),
+				EventType:             types.StringValue(""),
+				Enabled:               types.BoolValue(true),
+				Matcher:               []alertconfiguration.TfMatcherModel{},
+				MetricThresholdConfig: []alertconfiguration.TfMetricThresholdConfigModel{},
+				ThresholdConfig:       []alertconfiguration.TfThresholdConfigModel{},
+				Notification:          []alertconfiguration.TfNotificationModel{},
+			},
+		},
 	}
 
 	for name, tc := range testCases {
@@ -697,6 +719,34 @@ func TestAlertConfigurationSdkToDSModelList(t *testing.T) {
 						},
 					},
 					SeverityOverride: types.StringValue("WARNING"),
+				},
+			},
+		},
+		"SDK model with nil EventTypeName (regression: CLOUDP-482918 backend returns default alert configs with null eventTypeName)": {
+			alerts: []admin.GroupAlertsConfig{
+				{
+					Enabled: new(true),
+					GroupId: new("projectId"),
+					Id:      new("alertConfigurationId"),
+				},
+			},
+			projectID:      "projectId",
+			definedOutputs: nil,
+			expectedTfModel: []alertconfiguration.TFAlertConfigurationDSModel{
+				{
+					ID: types.StringValue(conversion.EncodeStateID(map[string]string{
+						"id":         "alertConfigurationId",
+						"project_id": "projectId",
+					})),
+					ProjectID:             types.StringValue("projectId"),
+					AlertConfigurationID:  types.StringValue("alertConfigurationId"),
+					EventType:             types.StringValue(""),
+					Enabled:               types.BoolValue(true),
+					Matcher:               []alertconfiguration.TfMatcherModel{},
+					MetricThresholdConfig: []alertconfiguration.TfMetricThresholdConfigModel{},
+					ThresholdConfig:       []alertconfiguration.TfThresholdConfigModel{},
+					Notification:          []alertconfiguration.TfNotificationModel{},
+					Output:                []alertconfiguration.TfAlertConfigurationOutputModel{},
 				},
 			},
 		},
