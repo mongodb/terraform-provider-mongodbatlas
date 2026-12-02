@@ -192,6 +192,10 @@ func TestAccSearchIndex_withVectorAutoEmbed(t *testing.T) {
 				ImportStateIdFunc: importStateIDFunc(resourceName, "--"),
 				ImportState:       true,
 				ImportStateVerify: true,
+				// `status` is transient (e.g. BUILDING -> READY) and can change between the
+				// apply and import reads, so it is excluded from the comparison. The non-empty
+				// `status` assertions run in the apply step's check.
+				ImportStateVerifyIgnore: []string{"status"},
 			},
 		},
 	})
@@ -292,6 +296,9 @@ func basicTestCase(tb testing.TB, assertStatus bool) *resource.TestCase {
 				ImportStateIdFunc: importStateIDFunc(resourceName, "/"),
 				ImportState:       true,
 				ImportStateVerify: true,
+				// See the import step in TestAccSearchIndex_withVectorAutoEmbed for why
+				// `status` is excluded from the comparison.
+				ImportStateVerifyIgnore: []string{"status"},
 			},
 		},
 	}
