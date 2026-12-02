@@ -6,6 +6,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
@@ -20,8 +22,27 @@ func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan *TFSearchD
 			NodeCount:    new(int(spec.NodeCount.ValueInt64())),
 		}
 	}
+	// autoScaling is sent only when the plan has a known value; on update UseStateForUnknown fills it from prior state, so a config without the block echoes what the API last returned.
+	var autoScaling *admin.ApiSearchAutoScaling
+	if !searchDeploymentPlan.AutoScaling.IsNull() && !searchDeploymentPlan.AutoScaling.IsUnknown() {
+		var as TFAutoScalingModel
+		searchDeploymentPlan.AutoScaling.As(ctx, &as, basetypes.ObjectAsOptions{})
+		if !as.Compute.IsNull() && !as.Compute.IsUnknown() {
+			var compute TFComputeAutoScalingModel
+			as.Compute.As(ctx, &compute, basetypes.ObjectAsOptions{})
+			autoScaling = &admin.ApiSearchAutoScaling{
+				Compute: &admin.ApiSearchComputeAutoScaling{
+					Enabled:          conversion.NilForUnknown(compute.Enabled, compute.Enabled.ValueBoolPointer()),
+					MaxInstanceTier:  conversion.NilForUnknown(compute.MaxInstanceTier, compute.MaxInstanceTier.ValueStringPointer()),
+					MinInstanceTier:  conversion.NilForUnknown(compute.MinInstanceTier, compute.MinInstanceTier.ValueStringPointer()),
+					ScaleDownEnabled: conversion.NilForUnknown(compute.ScaleDownEnabled, compute.ScaleDownEnabled.ValueBoolPointer()),
+				},
+			}
+		}
+	}
 	return admin.ApiSearchDeploymentRequest{
-		Specs: resultSpecs,
+		Specs:       resultSpecs,
+		AutoScaling: autoScaling,
 	}
 }
 
@@ -47,7 +68,19 @@ func NewTFSearchDeployment(ctx context.Context, clusterName string, deployResp *
 		return nil, diagnostics
 	}
 	result.Specs = specsList
-	return &result, diagnostics
+
+	autoScaling, autoScalingDiags := newTFAutoScaling(ctx, deployResp.AutoScaling)
+	if autoScalingDiags.HasError() {
+		return nil, autoScalingDiags
+	}
+	result.AutoScaling = autoScaling
+
+	effectiveSpecsList, effectiveDiags := types.ListValueFrom(ctx, EffectiveSpecObjectType, newTFEffectiveSpecsModel(deployResp.GetEffectiveSpecs()))
+	if effectiveDiags.HasError() {
+		return nil, effectiveDiags
+	}
+	result.EffectiveSpecs = effectiveSpecsList
+	return &result, nil
 }
 
 func newTFSpecsModel(specs []admin.ApiSearchDeploymentSpec) []TFSearchNodeSpecModel {
@@ -59,5 +92,44 @@ func newTFSpecsModel(specs []admin.ApiSearchDeploymentSpec) []TFSearchNodeSpecMo
 		}
 	}
 
+	return result
+}
+
+// newTFAutoScaling maps exactly what the API returned: no block -> null, no compute -> null compute, no invented defaults.
+func newTFAutoScaling(ctx context.Context, respAutoScaling *admin.ApiSearchAutoScaling) (types.Object, diag.Diagnostics) {
+	if respAutoScaling == nil {
+		return types.ObjectNull(AutoScalingObjectType.AttrTypes), nil
+	}
+	compute := types.ObjectNull(ComputeAutoScalingObjectType.AttrTypes)
+	if respAutoScaling.Compute != nil {
+		computeValue, diags := types.ObjectValueFrom(ctx, ComputeAutoScalingObjectType.AttrTypes, newTFComputeAutoScalingModel(respAutoScaling.Compute))
+		if diags.HasError() {
+			return types.Object{}, diags
+		}
+		compute = computeValue
+	}
+	return types.ObjectValueFrom(ctx, AutoScalingObjectType.AttrTypes, TFAutoScalingModel{Compute: compute})
+}
+
+func newTFComputeAutoScalingModel(compute *admin.ApiSearchComputeAutoScaling) TFComputeAutoScalingModel {
+	return TFComputeAutoScalingModel{
+		Enabled:          types.BoolPointerValue(compute.Enabled),
+		MaxInstanceTier:  types.StringPointerValue(compute.MaxInstanceTier),
+		MinInstanceTier:  types.StringPointerValue(compute.MinInstanceTier),
+		ScaleDownEnabled: types.BoolPointerValue(compute.ScaleDownEnabled),
+	}
+}
+
+func newTFEffectiveSpecsModel(specs []admin.ApiSearchDeploymentEffectiveSpec) []TFEffectiveSpecModel {
+	result := make([]TFEffectiveSpecModel, len(specs))
+	for i, v := range specs {
+		result[i] = TFEffectiveSpecModel{
+			CloudProvider: types.StringPointerValue(v.CloudProvider),
+			InstanceSize:  types.StringPointerValue(v.InstanceSize),
+			NodeCount:     types.Int64PointerValue(conversion.IntPtrToInt64Ptr(v.NodeCount)),
+			RegionName:    types.StringPointerValue(v.RegionName),
+			ShardID:       types.StringPointerValue(v.ShardId),
+		}
+	}
 	return result
 }

@@ -70,6 +70,8 @@ func convertToDSModel(inputModel *TFSearchDeploymentRSModel) TFSearchDeploymentD
 		ClusterName:              inputModel.ClusterName,
 		ProjectID:                inputModel.ProjectID,
 		Specs:                    inputModel.Specs,
+		AutoScaling:              inputModel.AutoScaling,
+		EffectiveSpecs:           inputModel.EffectiveSpecs,
 		StateName:                inputModel.StateName,
 		EncryptionAtRestProvider: inputModel.EncryptionAtRestProvider,
 	}

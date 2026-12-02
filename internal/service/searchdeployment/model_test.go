@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/searchdeployment"
@@ -50,6 +51,8 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 				ProjectID:                types.StringValue(dummyProjectID),
 				StateName:                types.StringValue(stateName),
 				Specs:                    tfSpecsList(t, instanceSize, nodeCount),
+				AutoScaling:              types.ObjectNull(searchdeployment.AutoScalingObjectType.AttrTypes),
+				EffectiveSpecs:           tfEffectiveSpecsList(t, []searchdeployment.TFEffectiveSpecModel{}),
 				EncryptionAtRestProvider: types.StringValue(earProvider),
 			},
 		},
@@ -82,12 +85,42 @@ func TestSearchDeploymentTFModelToSDK(t *testing.T) {
 				ProjectID:   types.StringValue(dummyProjectID),
 				StateName:   types.StringValue(stateName),
 				Specs:       tfSpecsList(t, instanceSize, nodeCount),
+				AutoScaling: types.ObjectNull(searchdeployment.AutoScalingObjectType.AttrTypes),
 			},
 			expectedSDKReq: admin.ApiSearchDeploymentRequest{
 				Specs: []admin.ApiSearchDeploymentRequestSpec{
 					{
 						InstanceSize: instanceSize,
 						NodeCount:    new(nodeCount),
+					},
+				},
+			},
+		},
+		{
+			name: "Auto scaling with unknown leaves omits them",
+			tfModel: &searchdeployment.TFSearchDeploymentRSModel{
+				ID:          types.StringValue(dummyDeploymentID),
+				ClusterName: types.StringValue(clusterName),
+				ProjectID:   types.StringValue(dummyProjectID),
+				StateName:   types.StringValue(stateName),
+				Specs:       tfSpecsList(t, instanceSize, nodeCount),
+				AutoScaling: types.ObjectValueMust(searchdeployment.AutoScalingObjectType.AttrTypes, map[string]attr.Value{
+					"compute": types.ObjectValueMust(searchdeployment.ComputeAutoScalingObjectType.AttrTypes, map[string]attr.Value{
+						"enabled":            types.BoolValue(true),
+						"max_instance_tier":  types.StringValue("S40"),
+						"min_instance_tier":  types.StringUnknown(),
+						"scale_down_enabled": types.BoolUnknown(),
+					}),
+				}),
+			},
+			expectedSDKReq: admin.ApiSearchDeploymentRequest{
+				Specs: []admin.ApiSearchDeploymentRequestSpec{
+					{InstanceSize: instanceSize, NodeCount: new(nodeCount)},
+				},
+				AutoScaling: &admin.ApiSearchAutoScaling{
+					Compute: &admin.ApiSearchComputeAutoScaling{
+						Enabled:         new(true),
+						MaxInstanceTier: new("S40"),
 					},
 				},
 			},
@@ -116,4 +149,13 @@ func tfSpecsList(t *testing.T, instanceSize string, nodeCount int64) basetypes.L
 		t.Errorf("failed to create terraform spec lists model: %s", diags.Errors()[0].Summary())
 	}
 	return tfSpecsList
+}
+
+func tfEffectiveSpecsList(t *testing.T, effectiveSpecs []searchdeployment.TFEffectiveSpecModel) basetypes.ListValue {
+	t.Helper()
+	tfEffectiveSpecsList, diags := types.ListValueFrom(t.Context(), searchdeployment.EffectiveSpecObjectType, effectiveSpecs)
+	if diags.HasError() {
+		t.Errorf("failed to create terraform effective specs list model: %s", diags.Errors()[0].Summary())
+	}
+	return tfEffectiveSpecsList
 }
