@@ -600,7 +600,7 @@ func TestAlertConfigurationSdkToTFDSModel(t *testing.T) {
 				Notification:          []alertconfiguration.TfNotificationModel{},
 			},
 		},
-		"SDK model with nil EventTypeName (regression: CLOUDP-482918 backend returns default alert configs with null eventTypeName)": {
+		"SDK model with nil EventTypeName": {
 			apiRespConfig: &admin.GroupAlertsConfig{
 				Enabled: new(true),
 				GroupId: new("projectId"),
@@ -722,7 +722,7 @@ func TestAlertConfigurationSdkToDSModelList(t *testing.T) {
 				},
 			},
 		},
-		"SDK model with nil EventTypeName (regression: CLOUDP-482918 backend returns default alert configs with null eventTypeName)": {
+		"SDK model with nil EventTypeName": {
 			alerts: []admin.GroupAlertsConfig{
 				{
 					Enabled: new(true),
@@ -731,7 +731,7 @@ func TestAlertConfigurationSdkToDSModelList(t *testing.T) {
 				},
 			},
 			projectID:      "projectId",
-			definedOutputs: nil,
+			definedOutputs: []string{"resource_hcl"},
 			expectedTfModel: []alertconfiguration.TFAlertConfigurationDSModel{
 				{
 					ID: types.StringValue(conversion.EncodeStateID(map[string]string{
@@ -746,7 +746,18 @@ func TestAlertConfigurationSdkToDSModelList(t *testing.T) {
 					MetricThresholdConfig: []alertconfiguration.TfMetricThresholdConfigModel{},
 					ThresholdConfig:       []alertconfiguration.TfThresholdConfigModel{},
 					Notification:          []alertconfiguration.TfNotificationModel{},
-					Output:                []alertconfiguration.TfAlertConfigurationOutputModel{},
+					Output: []alertconfiguration.TfAlertConfigurationOutputModel{
+						{
+							Type:  types.StringValue("resource_hcl"),
+							Label: types.StringValue("_0"),
+							Value: types.StringValue(`resource "mongodbatlas_alert_configuration" "_0" {
+  project_id = "projectId"
+  event_type = ""
+  enabled    = true
+}
+`),
+						},
+					},
 				},
 			},
 		},
