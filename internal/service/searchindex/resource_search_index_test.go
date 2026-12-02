@@ -15,7 +15,7 @@ import (
 )
 
 func TestAccSearchIndex_basic(t *testing.T) {
-	resource.Test(t, *basicTestCase(t))
+	resource.Test(t, *basicTestCase(t, true))
 }
 
 func TestAccSearchIndex_withSearchType(t *testing.T) {
@@ -30,7 +30,7 @@ func TestAccSearchIndex_withSearchType(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: configBasic(projectID, clusterName, indexName, "search", ""),
-				Check:  checkBasic(projectID, clusterName, indexName, "search", ""),
+				Check:  checkBasic(projectID, clusterName, indexName, "search", "", true),
 			},
 		},
 	})
@@ -169,7 +169,7 @@ func TestAccSearchIndex_updatedToEmptyAnalyzers(t *testing.T) {
 }
 
 func TestAccSearchIndex_withVector(t *testing.T) {
-	resource.Test(t, *basicVectorTestCase(t))
+	resource.Test(t, *basicVectorTestCase(t, true))
 }
 
 func TestAccSearchIndex_withVectorAutoEmbed(t *testing.T) {
@@ -184,7 +184,7 @@ func TestAccSearchIndex_withVectorAutoEmbed(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: configVector(projectID, indexName, clusterName, autoEmbedFieldsJSON),
-				Check:  checkVector(projectID, indexName, clusterName, autoEmbedFieldsJSON),
+				Check:  checkVector(projectID, indexName, clusterName, autoEmbedFieldsJSON, true),
 			},
 			{
 				Config:            configVector(projectID, indexName, clusterName, autoEmbedFieldsJSON),
@@ -271,7 +271,7 @@ func TestAccVectorSearchIndex_withNumPartitions(t *testing.T) {
 		},
 	})
 }
-func basicTestCase(tb testing.TB) *resource.TestCase {
+func basicTestCase(tb testing.TB, assertStatus bool) *resource.TestCase {
 	tb.Helper()
 	var (
 		projectID, clusterName = acc.ClusterNameExecution(tb, true)
@@ -284,7 +284,7 @@ func basicTestCase(tb testing.TB) *resource.TestCase {
 		Steps: []resource.TestStep{
 			{
 				Config: configBasic(projectID, clusterName, indexName, "", ""),
-				Check:  checkBasic(projectID, clusterName, indexName, "", ""),
+				Check:  checkBasic(projectID, clusterName, indexName, "", "", assertStatus),
 			},
 			{
 				Config:            configBasic(projectID, clusterName, indexName, "", ""),
@@ -334,7 +334,7 @@ func storedSourceTestCase(tb testing.TB, storedSource string) *resource.TestCase
 		Steps: []resource.TestStep{
 			{
 				Config: configBasic(projectID, clusterName, indexName, "search", storedSource),
-				Check:  checkBasic(projectID, clusterName, indexName, "search", storedSource),
+				Check:  checkBasic(projectID, clusterName, indexName, "search", storedSource, true),
 			},
 		},
 	}
@@ -353,17 +353,17 @@ func storedSourceTestCaseUpdate(tb testing.TB, searchType string) *resource.Test
 		Steps: []resource.TestStep{
 			{
 				Config: configBasic(projectID, clusterName, indexName, searchType, "false"),
-				Check:  checkBasic(projectID, clusterName, indexName, searchType, "false"),
+				Check:  checkBasic(projectID, clusterName, indexName, searchType, "false", true),
 			},
 			{
 				Config: configBasic(projectID, clusterName, indexName, searchType, "true"),
-				Check:  checkBasic(projectID, clusterName, indexName, searchType, "true"),
+				Check:  checkBasic(projectID, clusterName, indexName, searchType, "true", true),
 			},
 		},
 	}
 }
 
-func basicVectorTestCase(tb testing.TB) *resource.TestCase {
+func basicVectorTestCase(tb testing.TB, assertStatus bool) *resource.TestCase {
 	tb.Helper()
 	var (
 		projectID, clusterName = acc.ClusterNameExecution(tb, true)
@@ -376,13 +376,13 @@ func basicVectorTestCase(tb testing.TB) *resource.TestCase {
 		Steps: []resource.TestStep{
 			{
 				Config: configVector(projectID, indexName, clusterName, fieldsJSON),
-				Check:  checkVector(projectID, indexName, clusterName, fieldsJSON),
+				Check:  checkVector(projectID, indexName, clusterName, fieldsJSON, assertStatus),
 			},
 		},
 	}
 }
 
-func checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic string, extra ...resource.TestCheckFunc) resource.TestCheckFunc {
+func checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic string, assertStatus bool, extra ...resource.TestCheckFunc) resource.TestCheckFunc {
 	attributes := map[string]string{
 		"project_id":      projectID,
 		"cluster_name":    clusterName,
@@ -401,10 +401,14 @@ func checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic str
 	checks = acc.AddAttrChecks(datasourceName, checks, attributes)
 	checks = acc.AddAttrSetChecks(resourceName, checks, "index_id")
 	checks = acc.AddAttrSetChecks(datasourceName, checks, "index_id")
-	checks = append(checks,
-		resource.TestCheckResourceAttrSet(resourceName, "status"),
-		resource.TestCheckResourceAttrSet(datasourceName, "status"),
-	)
+	if assertStatus {
+		// Only the current provider populates `status` (CLOUDP-484570), so migration tests
+		// running the latest released provider in their first step must pass false here.
+		checks = append(checks,
+			resource.TestCheckResourceAttrSet(resourceName, "status"),
+			resource.TestCheckResourceAttrSet(datasourceName, "status"),
+		)
+	}
 	checks = append(checks, extra...)
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
@@ -461,7 +465,7 @@ func configBasic(projectID, clusterName, indexName, indexType, storedSource stri
 	`, clusterName, projectID, indexName, database, collection, searchAnalyzer, extra, testTimeoutsBlock)
 }
 
-func checkBasic(projectID, clusterName, indexName, indexType, storedSource string) resource.TestCheckFunc {
+func checkBasic(projectID, clusterName, indexName, indexType, storedSource string, assertStatus bool) resource.TestCheckFunc {
 	mappingsDynamic := "true"
 	checks := []resource.TestCheckFunc{
 		resource.TestCheckResourceAttr(resourceName, "stored_source", storedSource),
@@ -473,7 +477,7 @@ func checkBasic(projectID, clusterName, indexName, indexType, storedSource strin
 			resource.TestCheckResourceAttrWith(datasourceName, "stored_source", acc.JSONEquals(storedSource)),
 		}
 	}
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, checks...)
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, assertStatus, checks...)
 }
 
 func configWithMapping(projectID, indexName, clusterName string) string {
@@ -505,7 +509,7 @@ func checkWithMapping(projectID, indexName, clusterName string) resource.TestChe
 	attrNames := []string{"mappings_fields", "analyzers"}
 	checks := acc.AddAttrSetChecks(resourceName, nil, attrNames...)
 	checks = acc.AddAttrSetChecks(datasourceName, checks, attrNames...)
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, checks...)
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, checks...)
 }
 
 // Note: configWithSynonyms requires a synonyms source collection to be setup in the database (not being done in the test), current configuration returns successful creation but eventually reaches an error state.
@@ -556,7 +560,7 @@ func checkWithSynonyms(projectID, indexName, clusterName string, has bool) resou
 	}
 	checks := acc.AddAttrChecks(resourceName, nil, attrs)
 	checks = acc.AddAttrChecks(datasourceName, checks, attrs)
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, checks...)
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, checks...)
 }
 
 func configAdditional(projectID, indexName, clusterName, additional string) string {
@@ -588,7 +592,7 @@ func checkAdditionalAnalyzers(projectID, indexName, clusterName string, has bool
 	if has {
 		check = resource.TestCheckResourceAttrWith(resourceName, "analyzers", acc.JSONEquals(analyzersJSON))
 	}
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, check)
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, check)
 }
 
 func checkAdditionalMappingsFields(projectID, indexName, clusterName string, has bool) resource.TestCheckFunc {
@@ -598,7 +602,7 @@ func checkAdditionalMappingsFields(projectID, indexName, clusterName string, has
 	if has {
 		check = resource.TestCheckResourceAttrWith(resourceName, "mappings_fields", acc.JSONEquals(mappingsFieldsJSON))
 	}
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, check)
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, check)
 }
 
 func configVector(projectID, indexName, clusterName, fields string) string {
@@ -731,11 +735,11 @@ func checkVectorSearchWithNumPartitions(projectID, indexName, clusterName string
 		)
 	}
 
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, checks...)
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, checks...)
 }
 
-func checkVector(projectID, indexName, clusterName, fields string) resource.TestCheckFunc {
-	return checkAggr(projectID, clusterName, indexName, "vectorSearch", "",
+func checkVector(projectID, indexName, clusterName, fields string, assertStatus bool) resource.TestCheckFunc {
+	return checkAggr(projectID, clusterName, indexName, "vectorSearch", "", assertStatus,
 		resource.TestCheckResourceAttrWith(resourceName, "fields", acc.JSONEquals(fields)),
 		resource.TestCheckResourceAttrWith(datasourceName, "fields", acc.JSONEquals(fields)))
 }
@@ -761,7 +765,7 @@ func checkSearchWithNumPartitions(projectID, indexName, clusterName string, numP
 			resource.TestCheckResourceAttr(datasourceName, "num_partitions", "0"),
 		)
 	}
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, checks...)
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, checks...)
 }
 
 func importStateIDFunc(resourceName, separator string) resource.ImportStateIdFunc {
