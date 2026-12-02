@@ -306,6 +306,7 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 			Synonyms:       searchRead.LatestDefinition.Synonyms,
 			Fields:         searchRead.LatestDefinition.Fields,
 			NumPartitions:  searchRead.LatestDefinition.NumPartitions,
+			TypeSets:       searchRead.LatestDefinition.TypeSets,
 		},
 	}
 
