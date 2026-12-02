@@ -427,8 +427,8 @@ github.com/mitchellh/reflectwalk v1.0.2/go.mod h1:mSTlrgnPZtwu0c4WaC2kGObEpuNDbx
 github.com/mmcloughlin/avo v0.5.0/go.mod h1:ChHFdoV7ql95Wi7vuq2YT1bwCJqiWdZrQ1im3VujLYM=
 github.com/mongodb-forks/digest v1.2.1 h1:0luzO2o6pYTRKssS6nXQNW3IJhy9zEUWhgJjc7ii3ek=
 github.com/mongodb-forks/digest v1.2.1/go.mod h1:2DybgaymXifU4fyhwS/aBr83nBAvFUpbnb9THQ0VIvU=
-github.com/mongodb/atlas-sdk-go v1.0.1-0.20261127083420-793a672c7fa6 h1:PU5tzVTsPfa4yGkjK51uY2T8NMMQZHTPNDLvrbCySiE=
-github.com/mongodb/atlas-sdk-go v1.0.1-0.20261127083420-793a672c7fa6/go.mod h1:kb2zjDkUEHJNXpGHkPNx3kY5fmLTA3/0LMPzba7R+zI=
+github.com/mongodb/atlas-sdk-go v1.0.1-0.20261130083708-21b60a7c29b4 h1:F5aqwiASIZrw2gBXa681fXKVH0aiBBw81NfW6p9v5EU=
+github.com/mongodb/atlas-sdk-go v1.0.1-0.20261130083708-21b60a7c29b4/go.mod h1:kb2zjDkUEHJNXpGHkPNx3kY5fmLTA3/0LMPzba7R+zI=
 github.com/niemeyer/pretty v0.0.0-20200227124842-a10e7caefd8e/go.mod h1:zD1mROLANZcx1PVRCS0qkT7pwLkGfwJo4zjcN/Tysno=
 github.com/nxadm/tail v1.4.4/go.mod h1:kenIhsEOeOJmVchQTgglprH7qJGnHDVpk1VPCcaMI8A=
 github.com/nxadm/tail v1.4.8/go.mod h1:+ncqLTQzXmGhMZNUePPaPqPvBxHAIsmXswZKocGu+AU=
