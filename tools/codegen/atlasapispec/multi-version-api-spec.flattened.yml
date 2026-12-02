@@ -6066,43 +6066,23 @@ components:
           readOnly: true
           type: string
         featureId:
-          $ref: "#/components/schemas/CloudProviderAccessFeatureUsagePushBasedLogExportFeatureId"
+          $ref: "#/components/schemas/BaseCloudProviderAccessFeatureUsageFeatureId"
       type: object
       x-xgen-discriminator:
         propertyName: featureType
         mapping:
           ATLAS_DATA_LAKE:
-            properties:
-              - featureId
+            properties: []
           ATLAS_LOG_INTEGRATION:
-            properties:
-              - featureId
+            properties: []
           ENCRYPTION_AT_REST:
-            properties:
-              - featureId
+            properties: []
           EXPORT_SNAPSHOT:
-            properties:
-              - featureId
+            properties: []
           OBJECT_STORAGE_PRIVATE_ENDPOINT:
-            properties:
-              - featureId
+            properties: []
           PUSH_BASED_LOG_EXPORT:
-            properties:
-              - featureId
-    CloudProviderAccessFeatureUsagePushBasedLogExportFeatureId:
-      description: Identifying characteristics about the Amazon Web Services (AWS) Simple Storage Service (S3) export bucket linked to this AWS Identity and Access Management (IAM) role.
-      properties:
-        bucketName:
-          description: Name of the AWS S3 bucket to which your logs will be exported to.
-          readOnly: true
-          type: string
-        groupId:
-          description: Unique 24-hexadecimal digit string that identifies your project.
-          example: 32b6e34b3d91647abb20e7b8
-          pattern: ^([a-f0-9]{24})$
-          readOnly: true
-          type: string
-      type: object
+            properties: []
     CloudProviderAccessGCPServiceAccount:
       allOf:
         - $ref: "#/components/schemas/CloudProviderAccessRole"
@@ -7364,15 +7344,13 @@ components:
       properties:
         awsPrivateLink:
           additionalProperties:
-            deprecated: true
-            description: "Deprecated: Use the Private Endpoint Connection Strings resource instead. Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to MongoDB Cloud through the interface endpoint that the key names."
+            description: Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to MongoDB Cloud through the interface endpoint that the key names.
             externalDocs:
               description: Private Endpoints
               url: https://www.mongodb.com/docs/atlas/security-private-endpoint
             readOnly: true
             type: string
-          deprecated: true
-          description: "Deprecated: Use the Private Endpoint Connection Strings resource instead. Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to MongoDB Cloud through the interface endpoint that the key names."
+          description: Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to MongoDB Cloud through the interface endpoint that the key names.
           externalDocs:
             description: Private Endpoints
             url: https://www.mongodb.com/docs/atlas/security-private-endpoint
@@ -7380,15 +7358,13 @@ components:
           type: object
         awsPrivateLinkSrv:
           additionalProperties:
-            deprecated: true
-            description: "Deprecated: Use the Private Endpoint Connection Strings resource instead. Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to Atlas through the interface endpoint that the key names. If the cluster uses an optimized connection string, `awsPrivateLinkSrv` contains the optimized connection string. If the cluster has the non-optimized (legacy) connection string, `awsPrivateLinkSrv` contains the non-optimized connection string even if an optimized connection string is also present."
+            description: Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to Atlas through the interface endpoint that the key names. If the cluster uses an optimized connection string, `awsPrivateLinkSrv` contains the optimized connection string. If the cluster has the non-optimized (legacy) connection string, `awsPrivateLinkSrv` contains the non-optimized connection string even if an optimized connection string is also present.
             externalDocs:
               description: Private Endpoints
               url: https://www.mongodb.com/docs/atlas/security-private-endpoint
             readOnly: true
             type: string
-          deprecated: true
-          description: "Deprecated: Use the Private Endpoint Connection Strings resource instead. Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to Atlas through the interface endpoint that the key names. If the cluster uses an optimized connection string, `awsPrivateLinkSrv` contains the optimized connection string. If the cluster has the non-optimized (legacy) connection string, `awsPrivateLinkSrv` contains the non-optimized connection string even if an optimized connection string is also present."
+          description: Private endpoint-aware connection strings that use AWS-hosted clusters with Amazon Web Services (AWS) PrivateLink. Each key identifies an Amazon Web Services (AWS) interface endpoint. Each value identifies the related `mongodb://` connection string that you use to connect to Atlas through the interface endpoint that the key names. If the cluster uses an optimized connection string, `awsPrivateLinkSrv` contains the optimized connection string. If the cluster has the non-optimized (legacy) connection string, `awsPrivateLinkSrv` contains the non-optimized connection string even if an optimized connection string is also present.
           externalDocs:
             description: Private Endpoints
             url: https://www.mongodb.com/docs/atlas/security-private-endpoint
@@ -7402,8 +7378,7 @@ components:
           readOnly: true
           type: string
         privateEndpoint:
-          deprecated: true
-          description: "Deprecated: Use the Private Endpoint Connection Strings resource instead. List of private endpoint-aware connection strings that you can use to connect to this cluster through a private endpoint. This parameter returns only if you deployed a private endpoint to all regions to which you deployed this clusters' nodes."
+          description: List of private endpoint-aware connection strings that you can use to connect to this cluster through a private endpoint. This parameter returns only if you deployed a private endpoint to all regions to which you deployed this clusters' nodes.
           externalDocs:
             description: Private Endpoints
             url: https://www.mongodb.com/docs/atlas/security-private-endpoint
@@ -29463,6 +29438,43 @@ components:
           description: Top-level path to the array that contains vector fields. When provided, vector fields under this path are treated as nested.
           example: sections
           type: string
+    BaseCloudProviderAccessFeatureUsageFeatureId:
+      properties:
+        groupId:
+          description: Unique 24-hexadecimal digit string that identifies your project.
+          example: 32b6e34b3d91647abb20e7b8
+          pattern: ^([a-f0-9]{24})$
+          readOnly: true
+          type: string
+        name:
+          description: Human-readable label that identifies the data lake.
+          type: string
+        configId:
+          description: Unique 24-hexadecimal digit string that identifies the Atlas log integration configuration.
+          example: 32b6e34b3d91647abb20e7b8
+          pattern: ^([a-f0-9]{24})$
+          readOnly: true
+          type: string
+        sinkName:
+          description: Human-readable label that identifies the sink, such as an S3/GCS bucket or Azure container name.
+          readOnly: true
+          type: string
+        exportBucketId:
+          description: Unique 24-hexadecimal digit string that identifies the AWS S3 bucket to which you export your snapshots.
+          example: 32b6e34b3d91647abb20e7b8
+          pattern: ^([a-f0-9]{24})$
+          readOnly: true
+          type: string
+        privateEndpointId:
+          description: Unique 24-hexadecimal digit string that identifies the object storage private endpoint.
+          example: 32b6e34b3d91647abb20e7b8
+          pattern: ^([a-f0-9]{24})$
+          readOnly: true
+          type: string
+        bucketName:
+          description: Name of the AWS S3 bucket to which your logs will be exported to.
+          readOnly: true
+          type: string
   securitySchemes:
     DigestAuth:
       scheme: digest
@@ -29507,7 +29519,7 @@ info:
   termsOfService: https://www.mongodb.com/mongodb-management-service-terms-and-conditions
   title: MongoDB Atlas Administration API
   version: "2.0"
-  x-xgen-sha: 1b4e4b5231481bf19b4ed3004a09e767be4ac36c
+  x-xgen-sha: 546d31c00991f62bfe984019d2412e7e2251ccd8
 openapi: 3.0.1
 paths:
   /api/atlas/v2:
