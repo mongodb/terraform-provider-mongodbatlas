@@ -8,9 +8,12 @@ import (
 
 func TestMigSearchIndex_basic(t *testing.T) {
 	mig.SkipIfVersionBelow(t, "1.17.4")
-	mig.CreateAndRunTest(t, basicTestCase(t))
+	// assertStatus=false: the first step runs the latest released provider, which does not
+	// populate `status` yet (fixed by CLOUDP-484570 in the current provider).
+	mig.CreateAndRunTest(t, basicTestCase(t, false))
 }
 
 func TestMigSearchIndex_withVector(t *testing.T) {
-	mig.CreateAndRunTest(t, basicVectorTestCase(t))
+	// See TestMigSearchIndex_basic for why status is not asserted.
+	mig.CreateAndRunTest(t, basicVectorTestCase(t, false))
 }

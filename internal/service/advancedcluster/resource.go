@@ -431,7 +431,7 @@ func (r *rs) applyClusterChanges(ctx context.Context, diags *diag.Diagnostics, p
 }
 
 // clearAdaptiveCapacity sends a PATCH with `adaptiveCapacity: null` to clear the value.
-// SetAdaptiveCapacityNil is used so a nil pointer is serialized as null instead of omitted.
+// TODO (CLOUDP-485058): Remove this additional call and include the explicit null in the main PATCH. Standalone call currently needed due to an API bug.
 func clearAdaptiveCapacity(ctx context.Context, diags *diag.Diagnostics, client *config.MongoDBClient, waitParams *ClusterWaitParams) *admin.ClusterDescription20240805 {
 	patchReq := &admin.ClusterDescription20240805{}
 	patchReq.SetAdaptiveCapacityNil()

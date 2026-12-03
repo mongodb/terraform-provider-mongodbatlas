@@ -1,0 +1,3 @@
+```release-note:bug
+resource/mongodbatlas_network_container: Fixes `terraform destroy` failing when container deletion takes longer than 20 minutes, and returns the Atlas error when Atlas rejects the deletion
+```

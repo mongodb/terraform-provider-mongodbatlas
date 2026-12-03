@@ -32,10 +32,10 @@ const (
 
 func Resource() *schema.Resource {
 	return &schema.Resource{
-		CreateContext: resourceCreate,
-		ReadContext:   resourceRead,
-		UpdateContext: resourceUpdate,
-		DeleteContext: resourceDelete,
+		CreateContext:        resourceCreate,
+		ReadContext:          resourceRead,
+		UpdateContext:        resourceUpdate,
+		DeleteWithoutTimeout: resourceDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceImport,
 		},
@@ -277,16 +277,24 @@ func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.
 	return nil
 }
 
+func isRetryableDeleteConflict(resp *http.Response, err error) bool {
+	if resp == nil || resp.StatusCode != http.StatusConflict {
+		return false
+	}
+	return admin.IsErrorCode(err, "CONTAINERS_IN_USE") ||
+		admin.IsErrorCode(err, "CANNOT_DELETE_RECENTLY_CREATED_CONTAINER")
+}
+
 func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*schema.ResourceData, error) {
 	connV2 := meta.(*config.MongoDBClient).AtlasV2
 
-	parts := strings.SplitN(d.Id(), "-", 2)
-	if len(parts) != 2 {
-		return nil, errors.New("import format error: to import a container, use the format {project_id}-{container_id}")
+	projectID, containerID, legacy, err := splitNetworkContainerImportID(d.Id())
+	if err != nil {
+		return nil, err
 	}
-
-	projectID := parts[0]
-	containerID := parts[1]
+	if legacy {
+		log.Printf("[WARN] %s: %s", conversion.LegacyImportFormatWarningSummary, conversion.LegacyImportFormatWarningDetail("{project_id}-{container_id}", "{project_id}/{container_id}"))
+	}
 
 	networkContainer, _, err := connV2.NetworkPeeringAPI.GetGroupContainer(ctx, projectID, containerID).Execute()
 	if err != nil {
@@ -317,6 +325,19 @@ func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*s
 	return []*schema.ResourceData{d}, nil
 }
 
+func splitNetworkContainerImportID(id string) (projectID, containerID string, legacy bool, err error) {
+	if ok, parts := conversion.ImportSplit(id, 2); ok {
+		return parts[0], parts[1], false, nil
+	}
+	parts := strings.SplitN(id, "-", 2)
+	if len(parts) != 2 {
+		legacy = false
+		err = errors.New("import format error: to import a container, use the format {project_id}/{container_id} or the legacy format {project_id}-{container_id}")
+		return
+	}
+	return parts[0], parts[1], true, nil
+}
+
 func resourceDeleteRefreshFunc(ctx context.Context, d *schema.ResourceData, client *admin.APIClient) retry.StateRefreshFunc {
 	return func() (any, string, error) {
 		ids := conversion.DecodeStateID(d.Id())
@@ -332,13 +353,17 @@ func resourceDeleteRefreshFunc(ctx context.Context, d *schema.ResourceData, clie
 			return nil, "", err
 		}
 
-		// Delete every poll because provisioned can lag behind peering removal; retry only on 409 CONTAINERS_IN_USE.
+		// Delete every poll because provisioned can lag behind peering removal; retry only on retryable 409 errors.
 		deleteResp, err := client.NetworkPeeringAPI.DeleteGroupContainer(ctx, projectID, containerID).Execute()
 		if err != nil {
 			if validate.StatusNotFound(deleteResp) {
 				return "", "deleted", nil
 			}
-			if deleteResp != nil && deleteResp.StatusCode == http.StatusConflict {
+			if isRetryableDeleteConflict(deleteResp, err) {
+				log.Printf("[DEBUG] retrying MongoDB Network Peering Container deletion (%s): %s", containerID, err)
+				if container == nil {
+					container = &admin.CloudProviderContainer{}
+				}
 				return container, "provisioned_container", nil
 			}
 			return nil, "", err

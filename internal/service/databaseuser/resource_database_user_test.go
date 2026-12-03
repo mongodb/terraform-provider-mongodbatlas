@@ -645,7 +645,7 @@ func checkDestroy(s *terraform.State) error {
 			continue
 		}
 
-		projectID, username, authDatabaseName, err := databaseuser.SplitDatabaseUserImportID(rs.Primary.ID)
+		projectID, username, authDatabaseName, _, err := databaseuser.SplitDatabaseUserImportID(rs.Primary.ID)
 		if err != nil {
 			continue
 		}
@@ -666,7 +666,7 @@ func importStateIDFunc(resourceName string) resource.ImportStateIdFunc {
 			return "", fmt.Errorf("not found: %s", resourceName)
 		}
 		ids := conversion.DecodeStateID(rs.Primary.ID)
-		return fmt.Sprintf("%s-%s-%s", ids["project_id"], ids["username"], ids["auth_database_name"]), nil
+		return fmt.Sprintf("%s/%s/%s", ids["project_id"], ids["username"], ids["auth_database_name"]), nil
 	}
 }
 
