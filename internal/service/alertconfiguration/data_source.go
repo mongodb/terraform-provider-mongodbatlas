@@ -298,13 +298,7 @@ func computeAlertConfigurationOutput(alert *admin.GroupAlertsConfig, definedOutp
 		resultOutput := TfAlertConfigurationOutputModel{}
 		resultOutput.Type = defined.Type
 		if defined.Label.IsNull() {
-			label := defaultLabel
-			if label == "" {
-				// EventTypeName can be null (e.g. default alert configurations), so the default label would be empty,
-				// which would produce an invalid resource address in the output value.
-				label = fmt.Sprintf("alert_%s", conversion.SafeValue(alert.Id))
-			}
-			resultOutput.Label = types.StringValue(label)
+			resultOutput.Label = types.StringValue(defaultLabel)
 		} else {
 			resultOutput.Label = defined.Label
 		}
