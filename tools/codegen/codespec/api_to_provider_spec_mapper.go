@@ -8,7 +8,6 @@ import (
 
 	high "github.com/pb33f/libopenapi/datamodel/high/v3"
 	low "github.com/pb33f/libopenapi/datamodel/low/v3"
-	"github.com/pb33f/libopenapi/orderedmap"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/config"
@@ -191,7 +190,7 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 
 	operations := getOperationsFromConfig(resourceConfig)
 	if operations.VersionHeader == "" && readOp != nil { // version was not defined in config file
-		operations.VersionHeader = getLatestVersionFromAPISpec(readOp)
+		operations.VersionHeader = newestResponseVersionHeader(readOp)
 	}
 
 	var moveState *MoveState
@@ -218,16 +217,16 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	return resource, nil
 }
 
-func getLatestVersionFromAPISpec(readOp *high.Operation) string {
-	okResponse, ok := readOp.Responses.Codes.Get(OASResponseCodeOK)
+// newestResponseVersionHeader returns the media type of the newest version of the operation's 200 response (read and list operations).
+// It uses the same newest-version selection as the schema generated when version_header is not configured,
+// so the request header is for the version the schema was derived from. Returns "" if there is no 200 response content.
+func newestResponseVersionHeader(op *high.Operation) string {
+	okResponse, ok := op.Responses.Codes.Get(OASResponseCodeOK)
 	if !ok {
 		return ""
 	}
-	versionsMap := okResponse.Content
-	if versionsMap == nil {
-		return ""
-	}
-	return orderedmap.SortAlpha(versionsMap).First().Key()
+	key, _ := newestMediaType(okResponse.Content)
+	return key
 }
 
 func getOperationsFromConfig(resourceConfig *config.Resource) APIOperations {
@@ -505,7 +504,7 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 		}
 
 		if conversion.IsEmpty(configuredVersion) {
-			versionHeader = getLatestVersionFromAPISpec(oasReadOp)
+			versionHeader = newestResponseVersionHeader(oasReadOp)
 		}
 	}
 
@@ -541,7 +540,7 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 		}
 
 		if conversion.IsEmpty(configuredVersion) {
-			versionHeader = getLatestVersionFromAPISpec(oasListOp)
+			versionHeader = newestResponseVersionHeader(oasListOp)
 		}
 	}
 
