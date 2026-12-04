@@ -2454,3 +2454,117 @@ func TestConvertToProviderSpec_mapsWaitErrorDescriptionProperty(t *testing.T) {
 	assert.Equal(t, []string{"PENDING"}, wait.PendingStates)
 	assert.Equal(t, []string{"IDLE"}, wait.TargetStates)
 }
+
+// TestConvertToProviderSpec_versionHeaderMatchesSchemaVersion verifies that the version header and the generated schema are derived
+// from the same API version when a GET operation declares several versioned media types (CLOUDP-436553).
+// Singular read versions: 2023-01-01 and 2024-05-30 (newer_version_only_attr is only in 2024-05-30).
+// List versions: 2023-01-01 and 2025-01-01 (newer_version_only_attr and list_newest_only_attr are only in 2025-01-01).
+// Limitation: the data source model keeps a single shared version header, so when both singular and list are configured with
+// different newest versions it cannot match both schemas. The shared data source header is therefore not asserted for the omitted case;
+// each data source surface is checked independently in TestConvertToProviderSpec_versionHeaderMatchesSchemaVersion_dataSourceSurfaces.
+// For pinned cases the header is the pin on every surface, so it is asserted.
+func TestConvertToProviderSpec_versionHeaderMatchesSchemaVersion(t *testing.T) {
+	const (
+		oldestVersionHeader = "application/vnd.atlas.2023-01-01+json"
+		pinBetweenHeader    = "application/vnd.atlas.2024-01-01+json"
+		readNewestHeader    = "application/vnd.atlas.2024-05-30+json"
+		newerOnlyAttr       = "newer_version_only_attr"
+		listNewestOnlyAttr  = "list_newest_only_attr"
+	)
+	testCases := map[string]struct {
+		resourceName             string
+		expectedResourceHeader   string
+		expectedDSHeader         string // empty: not asserted
+		expectNewerOnlyAttr      bool   // resource and singular data source
+		expectListNewestOnlyAttr bool   // plural data source
+		expectPluralNewerAttr    bool
+	}{
+		"version_header omitted uses the newest version for schema and header": {
+			resourceName:             "test_resource_multi_version_default",
+			expectedResourceHeader:   readNewestHeader,
+			expectNewerOnlyAttr:      true,
+			expectPluralNewerAttr:    true,
+			expectListNewestOnlyAttr: true,
+		},
+		"explicit version_header remains a pin": {
+			resourceName:           "test_resource_multi_version_pinned",
+			expectedResourceHeader: oldestVersionHeader,
+			expectedDSHeader:       oldestVersionHeader,
+		},
+		"explicit version_header between versions uses closest older schema and keeps the pin": {
+			resourceName:           "test_resource_multi_version_pinned_between",
+			expectedResourceHeader: pinBetweenHeader,
+			expectedDSHeader:       pinBetweenHeader,
+		},
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, "testdata/config-multi-version.yml", &tc.resourceName, nil)
+			require.NoError(t, err)
+			require.Len(t, result.Resources, 1)
+			res := result.Resources[0]
+
+			require.NotNil(t, res.Schema)
+			assert.Equal(t, tc.expectNewerOnlyAttr, findAttr(res.Schema.Attributes, newerOnlyAttr) != nil,
+				"resource schema newest-version attribute presence")
+			assert.Equal(t, tc.expectedResourceHeader, res.Operations.VersionHeader, "resource version header")
+
+			ds := res.DataSources
+			require.NotNil(t, ds)
+			require.NotNil(t, ds.Singular)
+			require.NotNil(t, ds.Plural)
+			assert.Equal(t, tc.expectNewerOnlyAttr, findAttr(ds.Singular.Attributes, newerOnlyAttr) != nil,
+				"singular data source schema newest-version attribute presence")
+			results := findAttr(ds.Plural.Attributes, "results")
+			require.NotNil(t, results)
+			require.NotNil(t, results.ListNested)
+			pluralAttrs := results.ListNested.NestedObject.Attributes
+			assert.Equal(t, tc.expectPluralNewerAttr, findAttr(pluralAttrs, newerOnlyAttr) != nil,
+				"plural data source schema newest-version attribute presence")
+			assert.Equal(t, tc.expectListNewestOnlyAttr, findAttr(pluralAttrs, listNewestOnlyAttr) != nil,
+				"plural data source list-newest attribute presence")
+			if tc.expectedDSHeader != "" {
+				assert.Equal(t, tc.expectedDSHeader, ds.Operations.VersionHeader, "data source version header")
+			}
+		})
+	}
+}
+
+// TestConvertToProviderSpec_versionHeaderMatchesSchemaVersion_dataSourceSurfaces checks the singular read and plural list
+// header derivations independently, as the data source model keeps a single shared version header.
+func TestConvertToProviderSpec_versionHeaderMatchesSchemaVersion_dataSourceSurfaces(t *testing.T) {
+	testCases := map[string]struct {
+		resourceName          string
+		expectedVersionHeader string
+		singular              bool
+	}{
+		"singular read derives header from its newest version": {
+			resourceName:          "test_resource_multi_version_singular_ds_only",
+			expectedVersionHeader: "application/vnd.atlas.2024-05-30+json",
+			singular:              true,
+		},
+		"plural list derives header from its newest version": {
+			resourceName:          "test_resource_multi_version_list_ds_only",
+			expectedVersionHeader: "application/vnd.atlas.2025-01-01+json",
+		},
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, "testdata/config-multi-version.yml", &tc.resourceName, nil)
+			require.NoError(t, err)
+			require.Len(t, result.Resources, 1)
+			ds := result.Resources[0].DataSources
+			require.NotNil(t, ds)
+
+			if tc.singular {
+				require.NotNil(t, ds.Singular)
+				assert.NotNil(t, findAttr(ds.Singular.Attributes, "newer_version_only_attr"), "singular schema must come from the newest version")
+				assert.Nil(t, findAttr(ds.Singular.Attributes, "list_newest_only_attr"))
+			} else {
+				require.NotNil(t, ds.Plural)
+				assert.NotNil(t, findAttr(ds.Plural.Attributes, "list_newest_only_attr"), "plural schema must come from the newest version")
+			}
+			assert.Equal(t, tc.expectedVersionHeader, ds.Operations.VersionHeader, "data source version header")
+		})
+	}
+}

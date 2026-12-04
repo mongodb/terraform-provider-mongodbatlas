@@ -1419,6 +1419,85 @@ paths:
       summary: Update a user
       tags:
         - Test Resource
+  "/api/atlas/v2/groups/{groupId}/multiVersionResource":
+    get:
+      description: GET API description
+      operationId: getMultiVersionResource
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/MultiVersionResourceV1"
+              x-xgen-version: 2023-01-01
+            application/vnd.atlas.2024-05-30+json:
+              schema:
+                $ref: "#/components/schemas/MultiVersionResourceV2"
+              x-xgen-version: 2024-05-30
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Get a multi version resource
+      tags:
+        - Test Resource
+    post:
+      description: POST API description
+      operationId: createMultiVersionResource
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/MultiVersionResourceV1"
+            x-xgen-version: 2023-01-01
+          application/vnd.atlas.2024-05-30+json:
+            schema:
+              $ref: "#/components/schemas/MultiVersionResourceV2"
+            x-xgen-version: 2024-05-30
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/MultiVersionResourceV1"
+              x-xgen-version: 2023-01-01
+            application/vnd.atlas.2024-05-30+json:
+              schema:
+                $ref: "#/components/schemas/MultiVersionResourceV2"
+              x-xgen-version: 2024-05-30
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create a multi version resource
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/multiVersionResources":
+    get:
+      description: LIST API description
+      operationId: listMultiVersionResources
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/PaginatedMultiVersionResourceV1"
+              x-xgen-version: 2023-01-01
+            application/vnd.atlas.2025-01-01+json:
+              schema:
+                $ref: "#/components/schemas/PaginatedMultiVersionListNewest"
+              x-xgen-version: 2025-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: List multi version resources
+      tags:
+        - Test Resource
 components:
   parameters:
     groupId:
@@ -1882,6 +1961,47 @@ components:
       required:
         - requiredComputedWhenOmitted
         - nestedObject
+    MultiVersionResourceV1:
+      type: object
+      properties:
+        commonAttr:
+          type: string
+          description: Attribute present in all versions
+    MultiVersionResourceV2:
+      type: object
+      properties:
+        commonAttr:
+          type: string
+          description: Attribute present in all versions
+        newerVersionOnlyAttr:
+          type: string
+          description: Attribute only present in the newest version
+    PaginatedMultiVersionResourceV1:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/MultiVersionResourceV1"
+    MultiVersionListItemNewest:
+      type: object
+      properties:
+        commonAttr:
+          type: string
+          description: Attribute present in all versions
+        newerVersionOnlyAttr:
+          type: string
+          description: Attribute only present in the newest version
+        listNewestOnlyAttr:
+          type: string
+          description: Attribute only present in the newest version of the list operation
+    PaginatedMultiVersionListNewest:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/MultiVersionListItemNewest"
     SimpleTestResource:
       type: object
       properties:

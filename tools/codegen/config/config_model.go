@@ -13,7 +13,7 @@ type Resource struct {
 	IDAttributes       []string      `yaml:"id_attributes"`
 	DeprecationMessage *string       `yaml:"deprecation_message"`
 	DataSources        *DataSources  `yaml:"datasources"`    // when defined, data source(s) are generated with independent schema options
-	VersionHeader      string        `yaml:"version_header"` // when not defined latest version defined in API Spec of the resource is used
+	VersionHeader      string        `yaml:"version_header"` // pins the API version; when not defined, each operation uses its newest version in the API Spec (same as for its schema)
 	SchemaOptions      SchemaOptions `yaml:"schema"`
 }
 
