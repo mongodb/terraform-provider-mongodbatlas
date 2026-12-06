@@ -140,7 +140,7 @@ jobs:
       - name: Summarize test run
         id: summary
         timeout-minutes: 15
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c
+        uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df
         with:
           anthropic_api_key: ${{ secrets.AI_GATEWAY_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
