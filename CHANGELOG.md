@@ -1,5 +1,7 @@
 ## (Unreleased)
 
+## 2.23.0 (December 03, 2026)
+
 ENHANCEMENTS:
 
 * data-source/mongodbatlas_federated_database_instances: Adds `type` attribute to support listing `ONLINE_ARCHIVE` federated database instances ([#4884](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4884))
