@@ -1,0 +1,7 @@
+```release-note:enhancement
+resource/mongodbatlas_search_deployment: Adds `auto_scaling` to let Atlas change the Search Node tier on its own and `effective_specs` with the sizes currently running. Removing the `auto_scaling` block does not disable autoscaling, set `compute.enabled` to `false` instead
+```
+
+```release-note:enhancement
+data-source/mongodbatlas_search_deployment: Adds `auto_scaling` and `effective_specs` attributes
+```
