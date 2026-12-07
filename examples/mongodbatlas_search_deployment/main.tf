@@ -30,6 +30,13 @@ resource "mongodbatlas_search_deployment" "example" {
       node_count    = 2
     }
   ]
+
+  auto_scaling = {
+    compute = {
+      enabled           = true
+      max_instance_tier = "S30"
+    }
+  }
 }
 
 data "mongodbatlas_search_deployment" "example" {

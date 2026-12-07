@@ -10,6 +10,8 @@ subcategory: "Atlas Search"
 
 -> **NOTE:** Only a single search deployment resource can be defined for each cluster.
 
+-> **NOTE:** `specs` is the baseline size of the search deployment. When `auto_scaling` is enabled, Atlas can run a different tier, which is shown in `effective_specs`. To disable autoscaling, set `auto_scaling.compute.enabled` to `false`: removing the `auto_scaling` block from the configuration does not disable it, Atlas keeps the last applied setting. If autoscaling is enabled outside of Terraform, the next refresh records `auto_scaling` and `effective_specs` in the state.
+
 ## Example Usages
 
 {{ tffile (printf "examples/%s/main.tf" .Name )}}

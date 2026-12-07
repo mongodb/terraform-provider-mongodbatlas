@@ -40,6 +40,13 @@ resource "mongodbatlas_search_deployment" "example" {
       node_count    = 2
     }
   ]
+
+  auto_scaling = {
+    compute = {
+      enabled           = true
+      max_instance_tier = "S30"
+    }
+  }
 }
 
 data "mongodbatlas_search_deployment" "example" {
@@ -66,10 +73,43 @@ output "mongodbatlas_search_deployment_encryption_at_rest_provider" {
 
 ### Read-Only
 
+- `auto_scaling` (Attributes) Settings that let Atlas change the Search Node tier of this search deployment on its own. Bounds apply to the whole deployment and Atlas scales each region and shard independently within them. (see [below for nested schema](#nestedatt--auto_scaling))
+- `effective_specs` (Attributes List) Current sizes that the search deployment is actually running. When `auto_scaling` is enabled, Atlas scales each region and shard independently, so these values can differ from the baseline configured in `specs`. (see [below for nested schema](#nestedatt--effective_specs))
 - `encryption_at_rest_provider` (String) Cloud service provider that manages your customer keys to provide an additional layer of Encryption At Rest for the cluster.
 - `id` (String) Unique 24-hexadecimal digit string that identifies the search deployment.
-- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. (see [below for nested schema](#nestedatt--specs))
+- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, shown in `effective_specs`. (see [below for nested schema](#nestedatt--specs))
 - `state_name` (String) Human-readable label that indicates the current operating condition of this search deployment.
+
+<a id="nestedatt--auto_scaling"></a>
+### Nested Schema for `auto_scaling`
+
+Read-Only:
+
+- `compute` (Attributes) Settings that control Search Node tier scaling based on load. (see [below for nested schema](#nestedatt--auto_scaling--compute))
+
+<a id="nestedatt--auto_scaling--compute"></a>
+### Nested Schema for `auto_scaling.compute`
+
+Read-Only:
+
+- `enabled` (Boolean) Flag that indicates whether Atlas raises the Search Node tier when the nodes are under sustained load. If set to `true`, you must also set `max_instance_tier`.
+- `max_instance_tier` (String) Highest Search Node tier that Atlas can scale up to, such as `S30` or `S140`. Required when `enabled` is `true`. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs` (e.g. `S30_HIGHCPU_NVME`).
+- `min_instance_tier` (String) Lowest Search Node tier that Atlas can scale down to, such as `S30`. Required when `scale_down_enabled` is `true`. The Atlas API does not support scaling down yet, so setting this value currently returns an error. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs`.
+- `scale_down_enabled` (Boolean) Flag that indicates whether Atlas lowers the Search Node tier when load drops. Takes effect only when `enabled` is `true`. If set to `true`, you must also set `min_instance_tier`. The Atlas API does not support scaling down yet, so setting this to `true` currently returns an error. Default is `false`.
+
+
+
+<a id="nestedatt--effective_specs"></a>
+### Nested Schema for `effective_specs`
+
+Read-Only:
+
+- `cloud_provider` (String) Cloud service provider on which the Search Nodes are provisioned.
+- `instance_size` (String) Hardware specification (instance size) that the Search Nodes currently run.
+- `node_count` (Number) Number of Search Nodes currently running for this configuration.
+- `region_name` (String) Cloud provider region where the Search Nodes are provisioned.
+- `shard_id` (String) Shard that owns this Search Node configuration.
+
 
 <a id="nestedatt--specs"></a>
 ### Nested Schema for `specs`
