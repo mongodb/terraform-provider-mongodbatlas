@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 
@@ -153,6 +155,100 @@ func TestAccSearchDeployment_multiRegion(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestAccSearchDeployment_autoScaling(t *testing.T) {
+	var (
+		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
+		specsConfig            = configBasic(projectID, clusterName, "S20_HIGHCPU_NVME", 2, false)
+		configWithAutoScaling  = func(autoScalingHCL string) string {
+			return acc.ConfigAddResourceStr(t, specsConfig, resourceID, autoScalingHCL)
+		}
+		enabledWithMax = `auto_scaling = {
+			compute = {
+				enabled           = true
+				max_instance_tier = %q
+			}
+		}`
+		disabled = `auto_scaling = {
+			compute = {
+				enabled = false
+			}
+		}`
+	)
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			// Create with scale-up enabled: the API returns min_instance_tier null and scale_down_enabled false.
+			{
+				Config: configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S30")),
+				Check: resource.ComposeAggregateTestCheckFunc(append(
+					append(searchNodeChecks(resourceID, clusterName, "S20_HIGHCPU_NVME", 2), searchNodeChecks(dataSourceID, clusterName, "S20_HIGHCPU_NVME", 2)...),
+					append(autoScalingChecks(resourceID, true, false, "S30", ""), autoScalingChecks(dataSourceID, true, false, "S30", "")...)...,
+				)...),
+			},
+			// Raising the max tier is an in-place update, the baseline specs are untouched.
+			{
+				Config: configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S40")),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(resourceID, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(append(
+					autoScalingChecks(resourceID, true, false, "S40", ""),
+					resource.TestCheckResourceAttr(resourceID, "specs.0.instance_size", "S20_HIGHCPU_NVME"),
+				)...),
+			},
+			// shortcut: no step sets scale_down_enabled/min_instance_tier, the API documents scale-down as unsupported and it is not verified at the media types the provider sends (CLOUDP-483240)
+			// Disable by setting enabled = false: the API returns null tiers.
+			{
+				Config: configWithAutoScaling(disabled),
+				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, false, false, "", "")...),
+			},
+			// Removing the block does not disable autoscaling: the PATCH omits autoScaling, Atlas keeps the
+			// last setting and the Optional+Computed schema plans no change.
+			{
+				Config: specsConfig,
+				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, false, false, "", "")...),
+			},
+			acc.TestStepCheckEmptyPlan(specsConfig),
+			importStep(),
+			// API validation errors surface at apply time; there are no plan-time validators by design.
+			{
+				Config:      configWithAutoScaling(`auto_scaling = { compute = { enabled = true } }`),
+				ExpectError: regexp.MustCompile(`(?i)maxInstanceTier`),
+			},
+			{
+				Config:      configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S10")), // below the S20 baseline
+				ExpectError: regexp.MustCompile(`(?i)starting tier`),
+			},
+			{
+				Config:      configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S999")),
+				ExpectError: regexp.MustCompile(`(?i)S999|invalid enum`),
+			},
+		},
+	})
+}
+
+// autoScalingChecks asserts the auto_scaling block in state. An empty tier means the attribute is null,
+// which the framework omits from state entirely, so absence is checked instead of an empty string.
+func autoScalingChecks(targetName string, enabled, scaleDown bool, maxTier, minTier string) []resource.TestCheckFunc {
+	checks := []resource.TestCheckFunc{
+		resource.TestCheckResourceAttr(targetName, "auto_scaling.compute.enabled", strconv.FormatBool(enabled)),
+		resource.TestCheckResourceAttr(targetName, "auto_scaling.compute.scale_down_enabled", strconv.FormatBool(scaleDown)),
+	}
+	for _, tier := range []struct{ path, value string }{
+		{"auto_scaling.compute.max_instance_tier", maxTier},
+		{"auto_scaling.compute.min_instance_tier", minTier},
+	} {
+		if tier.value == "" {
+			checks = append(checks, resource.TestCheckNoResourceAttr(targetName, tier.path))
+		} else {
+			checks = append(checks, resource.TestCheckResourceAttr(targetName, tier.path, tier.value))
+		}
+	}
+	return checks
 }
 
 func newSearchNodeTestStep(resourceName, projectID, clusterName, instanceSize string, searchNodeCount int) resource.TestStep {
