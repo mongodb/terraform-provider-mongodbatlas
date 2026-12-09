@@ -81,6 +81,9 @@ func Schema() map[string]*schema.Schema {
 			Type:       schema.TypeString,
 			Optional:   true, // attribute is only used as a computed, this is called out in docs and configuration of optional argument can be eventually removed implying a breaking change. To be removed in https://jira.mongodb.org/browse/CLOUDP-293142
 			Computed:   true,
+			DiffSuppressFunc: func(_, oldValue, _ string, _ *schema.ResourceData) bool {
+				return oldValue != ""
+			},
 		},
 		"require_private_networking": {
 			Type:     schema.TypeBool,
