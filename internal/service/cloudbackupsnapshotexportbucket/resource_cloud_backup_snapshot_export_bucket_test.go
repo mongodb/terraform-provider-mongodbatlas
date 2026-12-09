@@ -23,7 +23,15 @@ var (
 )
 
 func TestAccBackupSnapshotExportBucket_basicAWS(t *testing.T) {
-	resource.Test(t, *basicAWSTestCase(t))
+	tc := basicAWSTestCase(t)
+	// Not part of the shared case: the migration test reuses it with a previous provider version that lacks the attribute.
+	tc.Steps[0].Check = resource.ComposeAggregateTestCheckFunc(
+		tc.Steps[0].Check,
+		resource.TestCheckResourceAttr(resourceName, "require_private_networking", "false"),
+		resource.TestCheckResourceAttr(dataSourceName, "require_private_networking", "false"),
+		resource.TestCheckResourceAttr(dataSourcePluralName, "results.0.require_private_networking", "false"),
+	)
+	resource.Test(t, *tc)
 }
 
 func TestAccBackupSnapshotExportBucket_basicAzure(t *testing.T) {
@@ -39,17 +47,15 @@ func basicAWSTestCase(tb testing.TB) *resource.TestCase {
 		policyName   = acc.RandomName()
 		roleName     = acc.RandomIAMRole()
 		attrMapCheck = map[string]string{
-			"project_id":                 projectID,
-			"bucket_name":                bucketName,
-			"cloud_provider":             "AWS",
-			"require_private_networking": "false",
+			"project_id":     projectID,
+			"bucket_name":    bucketName,
+			"cloud_provider": "AWS",
 		}
 		pluralAttrMapCheck = map[string]string{
-			"project_id":                           projectID,
-			"results.#":                            "1",
-			"results.0.bucket_name":                bucketName,
-			"results.0.cloud_provider":             "AWS",
-			"results.0.require_private_networking": "false",
+			"project_id":               projectID,
+			"results.#":                "1",
+			"results.0.bucket_name":    bucketName,
+			"results.0.cloud_provider": "AWS",
 		}
 		attrsSet = []string{
 			"iam_role_id",
