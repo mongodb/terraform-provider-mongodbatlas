@@ -311,23 +311,73 @@ func configAzureBasic(projectID, atlasAzureAppID, servicePrincipalID, tenantID, 
 	`, projectID, atlasAzureAppID, servicePrincipalID, tenantID, bucketName, serviceURL)
 }
 
-func TestBackupSnapshotExportBucket_tenantIDChangeIsSuppressed(t *testing.T) {
-	state := &sdkterraform.InstanceState{
-		ID: "project/bucket",
-		Attributes: map[string]string{
-			"id": "project/bucket", "project_id": "project", "bucket_name": "bucket",
-			"cloud_provider": "AZURE", "tenant_id": "tenant-from-atlas",
+func TestBackupSnapshotExportBucket_diff(t *testing.T) {
+	base := map[string]string{
+		"id": "project/bucket", "project_id": "project", "bucket_name": "bucket",
+		"cloud_provider": "AZURE", "tenant_id": "tenant-from-atlas", "require_private_networking": "false",
+	}
+	baseCfg := map[string]any{"project_id": "project", "bucket_name": "bucket", "cloud_provider": "AZURE"}
+	withState := func(overrides map[string]string) *sdkterraform.InstanceState {
+		attrs := map[string]string{}
+		for k, v := range base {
+			attrs[k] = v
+		}
+		for k, v := range overrides {
+			attrs[k] = v
+		}
+		return &sdkterraform.InstanceState{ID: "project/bucket", Attributes: attrs}
+	}
+	withCfg := func(extra map[string]any) *sdkterraform.ResourceConfig {
+		cfg := map[string]any{}
+		for k, v := range baseCfg {
+			cfg[k] = v
+		}
+		for k, v := range extra {
+			cfg[k] = v
+		}
+		return sdkterraform.NewResourceConfigRaw(cfg)
+	}
+	tests := map[string]struct {
+		state       *sdkterraform.InstanceState
+		cfg         *sdkterraform.ResourceConfig
+		wantChanged []string
+	}{
+		"tenant_id change is suppressed": {
+			state: withState(nil),
+			cfg:   withCfg(map[string]any{"tenant_id": "other-tenant"}),
+		},
+		"tenant_id change is suppressed when state tenant_id is empty": {
+			state: withState(map[string]string{"tenant_id": ""}),
+			cfg:   withCfg(map[string]any{"tenant_id": "other-tenant"}),
+		},
+		"tenant_id is not suppressed on create": {
+			state:       nil,
+			cfg:         withCfg(map[string]any{"tenant_id": "other-tenant"}),
+			wantChanged: []string{"tenant_id"},
+		},
+		"require_private_networking change produces a diff": {
+			state:       withState(nil),
+			cfg:         withCfg(map[string]any{"require_private_networking": true}),
+			wantChanged: []string{"require_private_networking"},
 		},
 	}
-	cfg := sdkterraform.NewResourceConfigRaw(map[string]any{
-		"project_id": "project", "bucket_name": "bucket",
-		"cloud_provider": "AZURE", "tenant_id": "other-tenant",
-	})
-	diff, err := cloudbackupsnapshotexportbucket.Resource().Diff(t.Context(), state, cfg, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if diff != nil && !diff.Empty() {
-		t.Fatalf("expected no diff when tenant_id changes, got %v", diff.Attributes)
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			diff, err := cloudbackupsnapshotexportbucket.Resource().Diff(t.Context(), tc.state, tc.cfg, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []string{}
+			if diff != nil {
+				for k := range diff.Attributes {
+					if k == "tenant_id" || k == "require_private_networking" {
+						got = append(got, k)
+					}
+				}
+			}
+			if len(got) != len(tc.wantChanged) || (len(got) == 1 && got[0] != tc.wantChanged[0]) {
+				t.Fatalf("expected changed %v, got %v", tc.wantChanged, got)
+			}
+		})
 	}
 }
