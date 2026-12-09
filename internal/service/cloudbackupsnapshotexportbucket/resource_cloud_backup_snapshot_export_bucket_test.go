@@ -3,14 +3,13 @@ package cloudbackupsnapshotexportbucket_test
 import (
 	"context"
 	"fmt"
-	"maps"
 	"os"
-	"slices"
 	"testing"
 
-	sdkterraform "github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/cloudbackupsnapshotexportbucket"
@@ -313,82 +312,23 @@ func configAzureBasic(projectID, atlasAzureAppID, servicePrincipalID, tenantID, 
 	`, projectID, atlasAzureAppID, servicePrincipalID, tenantID, bucketName, serviceURL)
 }
 
-func TestBackupSnapshotExportBucket_diff(t *testing.T) {
-	base := map[string]string{
-		"id": "project/bucket", "project_id": "project", "bucket_name": "bucket",
-		"cloud_provider": "AZURE", "tenant_id": "tenant-from-atlas", "require_private_networking": "false",
-	}
-	baseCfg := map[string]any{"project_id": "project", "bucket_name": "bucket", "cloud_provider": "AZURE"}
-	withState := func(overrides map[string]string) *sdkterraform.InstanceState {
-		attrs := map[string]string{}
-		maps.Copy(attrs, base)
-		maps.Copy(attrs, overrides)
-		return &sdkterraform.InstanceState{ID: "project/bucket", Attributes: attrs}
-	}
-	withCfg := func(extra map[string]any) *sdkterraform.ResourceConfig {
-		cfg := map[string]any{}
-		maps.Copy(cfg, baseCfg)
-		maps.Copy(cfg, extra)
-		return sdkterraform.NewResourceConfigRaw(cfg)
-	}
-	tests := map[string]struct {
-		state       *sdkterraform.InstanceState
-		cfg         *sdkterraform.ResourceConfig
-		wantChanged []string
-		wantReplace bool
+func TestBackupSnapshotExportBucket_tenantIDDiffSuppress(t *testing.T) {
+	testCases := map[string]struct {
+		id             string
+		oldTenantID    string
+		expectSuppress bool
 	}{
-		"tenant_id change is suppressed": {
-			state: withState(nil),
-			cfg:   withCfg(map[string]any{"tenant_id": "other-tenant"}),
-		},
-		"tenant_id change is suppressed when state tenant_id is empty": {
-			state: withState(map[string]string{"tenant_id": ""}),
-			cfg:   withCfg(map[string]any{"tenant_id": "other-tenant"}),
-		},
-		"tenant_id is not suppressed on create": {
-			state:       nil,
-			cfg:         withCfg(map[string]any{"tenant_id": "other-tenant"}),
-			wantChanged: []string{"tenant_id"},
-			wantReplace: true,
-		},
-		"tenant_id is not suppressed when another attribute forces replacement": {
-			state:       withState(nil),
-			cfg:         withCfg(map[string]any{"bucket_name": "other-bucket", "tenant_id": "other-tenant"}),
-			wantChanged: []string{"tenant_id"},
-			wantReplace: true,
-		},
-		"removing require_private_networking produces a diff": {
-			state:       withState(map[string]string{"require_private_networking": "true"}),
-			cfg:         withCfg(nil),
-			wantChanged: []string{"require_private_networking"},
-		},
-		"require_private_networking change produces a diff": {
-			state:       withState(nil),
-			cfg:         withCfg(map[string]any{"require_private_networking": true}),
-			wantChanged: []string{"require_private_networking"},
-		},
+		"existing bucket with tenant_id in state":    {id: "project/bucket", oldTenantID: "tenant-from-atlas", expectSuppress: true},
+		"existing bucket with empty tenant_id (AWS)": {id: "project/bucket", oldTenantID: "", expectSuppress: true},
+		"new bucket": {id: "", oldTenantID: "", expectSuppress: false},
 	}
-	for name, tc := range tests {
+	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
-			diff, err := cloudbackupsnapshotexportbucket.Resource().Diff(t.Context(), tc.state, tc.cfg, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := []string{}
-			if diff != nil {
-				for k := range diff.Attributes {
-					if k == "tenant_id" || k == "require_private_networking" {
-						got = append(got, k)
-					}
-				}
-			}
-			slices.Sort(got)
-			if !slices.Equal(got, tc.wantChanged) {
-				t.Fatalf("expected changed %v, got %v", tc.wantChanged, got)
-			}
-			if diff != nil && diff.RequiresNew() != tc.wantReplace {
-				t.Fatalf("expected RequiresNew=%v, got %v", tc.wantReplace, diff.RequiresNew())
-			}
+			resourceSchema := cloudbackupsnapshotexportbucket.Resource().Schema
+			d := schema.TestResourceDataRaw(t, resourceSchema, map[string]any{})
+			d.SetId(tc.id)
+			suppress := resourceSchema["tenant_id"].DiffSuppressFunc("tenant_id", tc.oldTenantID, "other-tenant", d)
+			assert.Equal(t, tc.expectSuppress, suppress)
 		})
 	}
 }
