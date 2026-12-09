@@ -44,12 +44,15 @@ var (
 	keptPrefixes = []string{
 		"test-acc-tf-p-keep",
 	}
-	// defaultServiceAccountNamePrefixes are the names the CFN contract tests give to the service accounts they create.
-	// The prefix "cfn-test-sa" covers "cfn-test-sa-" and "cfn-test-sa-accesslist-".
+	// defaultServiceAccountNamePrefixes are the names the acceptance tests give to the service accounts they create.
+	// The prefix "cfn-test-sa" covers "cfn-test-sa-" and "cfn-test-sa-accesslist-", "test-acc-tf-" is the prefix of
+	// acc.RandomName and "tf-acc-test-sa" is a name hardcoded in the service account project assignment tests.
 	defaultServiceAccountNamePrefixes = []string{
 		"cfn-test-sa",
 		"cfn-test-service-account-",
 		"cfn-test-project-sa-",
+		"test-acc-tf-",
+		"tf-acc-test-sa",
 	}
 )
 
