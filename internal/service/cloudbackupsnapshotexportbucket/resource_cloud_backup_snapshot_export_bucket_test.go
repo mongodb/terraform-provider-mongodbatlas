@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"testing"
 
 	sdkterraform "github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -334,6 +335,7 @@ func TestBackupSnapshotExportBucket_diff(t *testing.T) {
 		state       *sdkterraform.InstanceState
 		cfg         *sdkterraform.ResourceConfig
 		wantChanged []string
+		wantReplace bool
 	}{
 		"tenant_id change is suppressed": {
 			state: withState(nil),
@@ -347,6 +349,18 @@ func TestBackupSnapshotExportBucket_diff(t *testing.T) {
 			state:       nil,
 			cfg:         withCfg(map[string]any{"tenant_id": "other-tenant"}),
 			wantChanged: []string{"tenant_id"},
+			wantReplace: true,
+		},
+		"tenant_id is not suppressed when another attribute forces replacement": {
+			state:       withState(nil),
+			cfg:         withCfg(map[string]any{"bucket_name": "other-bucket", "tenant_id": "other-tenant"}),
+			wantChanged: []string{"tenant_id"},
+			wantReplace: true,
+		},
+		"removing require_private_networking produces a diff": {
+			state:       withState(map[string]string{"require_private_networking": "true"}),
+			cfg:         withCfg(nil),
+			wantChanged: []string{"require_private_networking"},
 		},
 		"require_private_networking change produces a diff": {
 			state:       withState(nil),
@@ -368,8 +382,12 @@ func TestBackupSnapshotExportBucket_diff(t *testing.T) {
 					}
 				}
 			}
-			if len(got) != len(tc.wantChanged) || (len(got) == 1 && got[0] != tc.wantChanged[0]) {
+			slices.Sort(got)
+			if !slices.Equal(got, tc.wantChanged) {
 				t.Fatalf("expected changed %v, got %v", tc.wantChanged, got)
+			}
+			if diff != nil && diff.RequiresNew() != tc.wantReplace {
+				t.Fatalf("expected RequiresNew=%v, got %v", tc.wantReplace, diff.RequiresNew())
 			}
 		})
 	}
