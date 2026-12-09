@@ -46,6 +46,7 @@ In addition to all arguments above, the following attributes are exported:
 * `role_id` - Unique identifier of the Azure Service Principal that Atlas can use to access the Azure Blob Storage Container.
 * `service_url` - URL that identifies the blob Endpoint of the Azure Blob Storage Account.
 * `tenant_id` - UUID that identifies the Azure Active Directory Tenant ID.
+* `require_private_networking` - Indicates whether exports use private endpoints as opposed to public IPs.
 
 
 For more information see: [MongoDB Atlas API Reference.](https://www.mongodb.com/docs/atlas/reference/api/cloud-backup/export/create-one-export-bucket/)
