@@ -18,6 +18,7 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/constant"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/deletenotfound"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/sdkv2config"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
 )
@@ -26,6 +27,7 @@ func Resource() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceCreate,
 		ReadContext:   resourceRead,
+		UpdateContext: resourceUpdate,
 		DeleteContext: resourceDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceImportState,
@@ -80,6 +82,10 @@ func Schema() map[string]*schema.Schema {
 			Optional:   true, // attribute is only used as a computed, this is called out in docs and configuration of optional argument can be eventually removed implying a breaking change. To be removed in https://jira.mongodb.org/browse/CLOUDP-293142
 			Computed:   true,
 		},
+		"require_private_networking": {
+			Type:     schema.TypeBool,
+			Optional: true,
+		},
 	}
 }
 
@@ -96,6 +102,9 @@ func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		ServiceUrl:    conversion.StringPtr(d.Get("service_url").(string)),
 		TenantId:      conversion.StringPtr(d.Get("tenant_id").(string)),
 		CloudProvider: cloudProvider,
+	}
+	if v := sdkv2config.Bool(d, "require_private_networking"); v.Set() {
+		request.RequirePrivateNetworking = new(v.ValueBool())
 	}
 	bucketResponse, _, err := conn.CloudBackupsAPI.CreateExportBucket(ctx, projectID, request).Execute()
 	if err != nil {
@@ -160,7 +169,29 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 		return diag.Errorf("error setting `tenant_id` for snapshot export bucket (%s): %s", d.Id(), err)
 	}
 
+	if err := d.Set("require_private_networking", exportBackup.GetRequirePrivateNetworking()); err != nil {
+		return diag.Errorf("error setting `require_private_networking` for snapshot export bucket (%s): %s", d.Id(), err)
+	}
+
 	return nil
+}
+
+func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
+	conn := meta.(*config.MongoDBClient).AtlasV2
+	ids := conversion.DecodeStateID(d.Id())
+	projectID := ids["project_id"]
+	bucketID := ids["id"]
+
+	if v := sdkv2config.Bool(d, "require_private_networking"); v.HasChange() && v.SetOrRemoved() {
+		request := &admin.UpdateRequirePrivateNetworkingRequest{
+			RequirePrivateNetworking: v.ValueBool(),
+		}
+		if _, _, err := conn.CloudBackupsAPI.UpdateBackupExportBucket(ctx, projectID, bucketID, request).Execute(); err != nil {
+			return diag.Errorf("error updating snapshot export bucket (%s): %s", bucketID, err)
+		}
+	}
+
+	return resourceRead(ctx, d, meta)
 }
 
 func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {

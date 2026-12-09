@@ -64,6 +64,10 @@ func PluralDataSource() *schema.Resource {
 							Type:       schema.TypeString,
 							Computed:   true,
 						},
+						"require_private_networking": {
+							Type:     schema.TypeBool,
+							Computed: true,
+						},
 					},
 				},
 			},
@@ -115,13 +119,14 @@ func flattenBuckets(buckets []admin.DiskBackupSnapshotExportBucketResponse) []ma
 	for k := range buckets {
 		bucket := &buckets[k]
 		results[k] = map[string]any{
-			"export_bucket_id": bucket.GetId(),
-			"bucket_name":      bucket.GetBucketName(),
-			"cloud_provider":   bucket.GetCloudProvider(),
-			"iam_role_id":      bucket.GetIamRoleId(),
-			"role_id":          bucket.GetRoleId(),
-			"service_url":      bucket.GetServiceUrl(),
-			"tenant_id":        bucket.GetTenantId(),
+			"export_bucket_id":           bucket.GetId(),
+			"bucket_name":                bucket.GetBucketName(),
+			"cloud_provider":             bucket.GetCloudProvider(),
+			"iam_role_id":                bucket.GetIamRoleId(),
+			"role_id":                    bucket.GetRoleId(),
+			"service_url":                bucket.GetServiceUrl(),
+			"tenant_id":                  bucket.GetTenantId(),
+			"require_private_networking": bucket.GetRequirePrivateNetworking(),
 		}
 	}
 
