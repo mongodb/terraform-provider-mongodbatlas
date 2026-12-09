@@ -6,10 +6,12 @@ import (
 	"os"
 	"testing"
 
+	sdkterraform "github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/cloudbackupsnapshotexportbucket"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 )
 
@@ -36,15 +38,17 @@ func basicAWSTestCase(tb testing.TB) *resource.TestCase {
 		policyName   = acc.RandomName()
 		roleName     = acc.RandomIAMRole()
 		attrMapCheck = map[string]string{
-			"project_id":     projectID,
-			"bucket_name":    bucketName,
-			"cloud_provider": "AWS",
+			"project_id":                 projectID,
+			"bucket_name":                bucketName,
+			"cloud_provider":             "AWS",
+			"require_private_networking": "false",
 		}
 		pluralAttrMapCheck = map[string]string{
-			"project_id":               projectID,
-			"results.#":                "1",
-			"results.0.bucket_name":    bucketName,
-			"results.0.cloud_provider": "AWS",
+			"project_id":                           projectID,
+			"results.#":                            "1",
+			"results.0.bucket_name":                bucketName,
+			"results.0.cloud_provider":             "AWS",
+			"results.0.require_private_networking": "false",
 		}
 		attrsSet = []string{
 			"iam_role_id",
@@ -89,19 +93,21 @@ func basicAzureTestCase(t *testing.T) *resource.TestCase {
 		atlasAzureAppID    = os.Getenv("AZURE_ATLAS_APP_ID")
 		servicePrincipalID = os.Getenv("AZURE_SERVICE_PRINCIPAL_ID")
 		attrMapCheck       = map[string]string{
-			"project_id":     projectID,
-			"bucket_name":    bucketName,
-			"service_url":    serviceURL,
-			"tenant_id":      tenantID,
-			"cloud_provider": "AZURE",
+			"project_id":                 projectID,
+			"bucket_name":                bucketName,
+			"service_url":                serviceURL,
+			"tenant_id":                  tenantID,
+			"cloud_provider":             "AZURE",
+			"require_private_networking": "false",
 		}
 		pluralAttrMapCheck = map[string]string{
-			"project_id":               projectID,
-			"results.#":                "1",
-			"results.0.bucket_name":    bucketName,
-			"results.0.service_url":    serviceURL,
-			"results.0.cloud_provider": "AZURE",
-			"results.0.tenant_id":      tenantID,
+			"project_id":                           projectID,
+			"results.#":                            "1",
+			"results.0.bucket_name":                bucketName,
+			"results.0.service_url":                serviceURL,
+			"results.0.cloud_provider":             "AZURE",
+			"results.0.tenant_id":                  tenantID,
+			"results.0.require_private_networking": "false",
 		}
 		attrsSet = []string{
 			"role_id",
@@ -303,4 +309,25 @@ func configAzureBasic(projectID, atlasAzureAppID, servicePrincipalID, tenantID, 
             project_id   =  mongodbatlas_cloud_backup_snapshot_export_bucket.test.project_id
         }
 	`, projectID, atlasAzureAppID, servicePrincipalID, tenantID, bucketName, serviceURL)
+}
+
+func TestBackupSnapshotExportBucket_tenantIDChangeIsSuppressed(t *testing.T) {
+	state := &sdkterraform.InstanceState{
+		ID: "project/bucket",
+		Attributes: map[string]string{
+			"id": "project/bucket", "project_id": "project", "bucket_name": "bucket",
+			"cloud_provider": "AZURE", "tenant_id": "tenant-from-atlas",
+		},
+	}
+	cfg := sdkterraform.NewResourceConfigRaw(map[string]any{
+		"project_id": "project", "bucket_name": "bucket",
+		"cloud_provider": "AZURE", "tenant_id": "other-tenant",
+	})
+	diff, err := cloudbackupsnapshotexportbucket.Resource().Diff(t.Context(), state, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff != nil && !diff.Empty() {
+		t.Fatalf("expected no diff when tenant_id changes, got %v", diff.Attributes)
+	}
 }
