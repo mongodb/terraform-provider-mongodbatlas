@@ -3,6 +3,7 @@ package cloudbackupsnapshotexportbucket_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"testing"
 
@@ -319,22 +320,14 @@ func TestBackupSnapshotExportBucket_diff(t *testing.T) {
 	baseCfg := map[string]any{"project_id": "project", "bucket_name": "bucket", "cloud_provider": "AZURE"}
 	withState := func(overrides map[string]string) *sdkterraform.InstanceState {
 		attrs := map[string]string{}
-		for k, v := range base {
-			attrs[k] = v
-		}
-		for k, v := range overrides {
-			attrs[k] = v
-		}
+		maps.Copy(attrs, base)
+		maps.Copy(attrs, overrides)
 		return &sdkterraform.InstanceState{ID: "project/bucket", Attributes: attrs}
 	}
 	withCfg := func(extra map[string]any) *sdkterraform.ResourceConfig {
 		cfg := map[string]any{}
-		for k, v := range baseCfg {
-			cfg[k] = v
-		}
-		for k, v := range extra {
-			cfg[k] = v
-		}
+		maps.Copy(cfg, baseCfg)
+		maps.Copy(cfg, extra)
 		return sdkterraform.NewResourceConfigRaw(cfg)
 	}
 	tests := map[string]struct {
