@@ -14,6 +14,8 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 )
 
+const ErrorCodeResourceNotFound = "RESOURCE_NOT_FOUND"
+
 // ErrUnauthorized signals a transient HTTP 401 while accessing a project's resources (e.g. a
 // project a concurrent run is creating or tearing down). Callers skip the project and retry next run.
 var ErrUnauthorized = errors.New("unauthorized accessing project resources, skipping for this run")
@@ -52,9 +54,8 @@ func RemoveOrgServiceAccounts(ctx context.Context, logf func(format string, args
 		return 0, err
 	}
 	removed := 0
-	deleteErrors := []error{}
-	for i := range serviceAccounts {
-		serviceAccount := serviceAccounts[i]
+	deleteErrors := make([]error, 0, len(serviceAccounts))
+	for _, serviceAccount := range serviceAccounts {
 		name := serviceAccount.GetName()
 		if !HasAnyPrefix(name, prefixes) {
 			continue
@@ -71,7 +72,7 @@ func RemoveOrgServiceAccounts(ctx context.Context, logf func(format string, args
 		}
 		resp, err := client.ServiceAccountsAPI.DeleteOrgServiceAccount(ctx, clientID, orgID).Execute()
 		if err != nil {
-			if validate.StatusNotFound(resp) || admin.IsErrorCode(err, "RESOURCE_NOT_FOUND") {
+			if validate.StatusNotFound(resp) || admin.IsErrorCode(err, ErrorCodeResourceNotFound) {
 				continue // already removed by a concurrent run
 			}
 			deleteErrors = append(deleteErrors, fmt.Errorf("delete service account %s (%s): %w", name, clientID, err))

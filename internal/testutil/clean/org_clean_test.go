@@ -22,6 +22,7 @@ import (
 )
 
 const (
+	serviceAccountPrefixesEnv      = "MONGODB_ATLAS_CLEAN_SERVICE_ACCOUNT_PREFIXES"
 	itemsPerPage                   = 100
 	keepProjectsCreatedWithinHours = 5
 	// keepServiceAccountsCreatedWithinHours avoids deleting a service account that a test is using right now.
@@ -237,7 +238,7 @@ func removeTestUsers(ctx context.Context, t *testing.T, dryRun bool, client *adm
 		}
 		resp, err := client.MongoDBCloudUsersAPI.RemoveOrgUser(ctx, orgID, user.GetId()).Execute()
 		if err != nil {
-			if admin.IsErrorCode(err, "RESOURCE_NOT_FOUND") {
+			if admin.IsErrorCode(err, clean.ErrorCodeResourceNotFound) {
 				continue // already removed by a concurrent run
 			}
 			return removed, clean.SkipUnauthorizedErr(resp, err)
@@ -272,7 +273,7 @@ func userEmailPrefixes() []string {
 }
 
 func serviceAccountNamePrefixes() []string {
-	if prefixes := envPrefixes("MONGODB_ATLAS_CLEAN_SERVICE_ACCOUNT_PREFIXES"); len(prefixes) > 0 {
+	if prefixes := envPrefixes(serviceAccountPrefixesEnv); len(prefixes) > 0 {
 		return prefixes
 	}
 	return defaultServiceAccountNamePrefixes
