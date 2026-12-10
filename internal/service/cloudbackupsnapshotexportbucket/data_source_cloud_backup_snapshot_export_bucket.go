@@ -99,7 +99,7 @@ func datasourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.
 	}
 
 	if err = d.Set("require_private_networking", bucket.GetRequirePrivateNetworking()); err != nil {
-		return diag.FromErr(fmt.Errorf("error setting `require_private_networking` for CloudProviderSnapshotExportBuckets (%s): %s", d.Id(), err))
+		return diag.FromErr(fmt.Errorf("error setting `require_private_networking` for CloudProviderSnapshotExportBuckets (%s): %s", bucket.GetId(), err))
 	}
 
 	d.SetId(bucket.GetId())

@@ -174,7 +174,7 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 	}
 
 	if err := d.Set("require_private_networking", exportBackup.GetRequirePrivateNetworking()); err != nil {
-		return diag.Errorf("error setting `require_private_networking` for snapshot export bucket (%s): %s", d.Id(), err)
+		return diag.Errorf("error setting `require_private_networking` for snapshot export bucket (%s): %s", bucketID, err)
 	}
 
 	return nil
