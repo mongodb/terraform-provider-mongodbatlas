@@ -188,7 +188,7 @@ module "log_export" {
 
 ### Log Duplications
 
-Atlas guarantees **at least once delivery** of logs. During the overlap period when both resources are active, there will be duplicated logs in the destination, particularly if the prefix paths are the same. To manage this:
+Atlas delivers logs on a best-effort basis. During the overlap period when both resources are active, there will be duplicated logs in the destination, particularly if the prefix paths are the same. To manage this:
 
 - **Use distinct paths** for the old and new configurations until the old resource is fully removed.
 
