@@ -3,12 +3,18 @@ package clean
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/dsschema"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 )
+
+const ErrorCodeResourceNotFound = "RESOURCE_NOT_FOUND"
 
 // ErrUnauthorized signals a transient HTTP 401 while accessing a project's resources (e.g. a
 // project a concurrent run is creating or tearing down). Callers skip the project and retry next run.
@@ -21,6 +27,61 @@ func SkipUnauthorizedErr(resp *http.Response, err error) error {
 		return ErrUnauthorized
 	}
 	return err
+}
+
+// HasAnyPrefix reports whether value starts with one of the given prefixes.
+func HasAnyPrefix(value string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(value, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoveOrgServiceAccounts deletes the organization-level service accounts whose name starts with one of the given
+// prefixes. Service accounts created at or after createdBefore are kept, so a cleanup run does not delete the account a
+// running test is using. It returns the number of service accounts removed.
+func RemoveOrgServiceAccounts(ctx context.Context, logf func(format string, args ...any), dryRun bool, client *admin.APIClient, orgID string, prefixes []string, createdBefore time.Time) (int, error) {
+	serviceAccounts, err := dsschema.AllPages(ctx, func(ctx context.Context, pageNum int) (dsschema.PaginateResponse[admin.OrgServiceAccount], *http.Response, error) {
+		serviceAccounts, resp, err := client.ServiceAccountsAPI.ListOrgServiceAccounts(ctx, orgID).ItemsPerPage(itemsPerPage).PageNum(pageNum).Execute()
+		if err != nil {
+			return nil, resp, SkipUnauthorizedErr(resp, err)
+		}
+		return serviceAccounts, resp, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	deleteErrors := make([]error, 0, len(serviceAccounts))
+	for _, serviceAccount := range serviceAccounts {
+		name := serviceAccount.GetName()
+		if !HasAnyPrefix(name, prefixes) {
+			continue
+		}
+		clientID := serviceAccount.GetClientId()
+		if serviceAccount.GetCreatedAt().After(createdBefore) {
+			logf("skip service account %s (%s), created after %s", name, clientID, createdBefore.Format(time.RFC3339))
+			continue
+		}
+		if dryRun {
+			logf("would remove service account %s (%s)", name, clientID)
+			removed++
+			continue
+		}
+		resp, err := client.ServiceAccountsAPI.DeleteOrgServiceAccount(ctx, clientID, orgID).Execute()
+		if err != nil {
+			if validate.StatusNotFound(resp) || admin.IsErrorCode(err, ErrorCodeResourceNotFound) {
+				continue // already removed by a concurrent run
+			}
+			deleteErrors = append(deleteErrors, fmt.Errorf("delete service account %s (%s): %w", name, clientID, err))
+			continue
+		}
+		logf("removed service account %s (%s)", name, clientID)
+		removed++
+	}
+	return removed, errors.Join(deleteErrors...)
 }
 
 // RemoveStreamInstances deletes all stream instances in the project.

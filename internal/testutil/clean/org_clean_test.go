@@ -22,8 +22,11 @@ import (
 )
 
 const (
+	serviceAccountPrefixesEnv      = "MONGODB_ATLAS_CLEAN_SERVICE_ACCOUNT_PREFIXES"
 	itemsPerPage                   = 100
 	keepProjectsCreatedWithinHours = 5
+	// keepServiceAccountsCreatedWithinHours avoids deleting a service account that a test is using right now.
+	keepServiceAccountsCreatedWithinHours = 5
 	// Resource cleanup for a project can be slow, especially when there are active clusters, that can take more than 10 minutes to delete
 	// Once 5 minutes are passed, we give up deleting and hope for the project to be deleted within the next run
 	retryInterval = 60 * time.Second
@@ -41,6 +44,16 @@ var (
 	// Useful when a feature flag or cloud provider is configured outside of the test
 	keptPrefixes = []string{
 		"test-acc-tf-p-keep",
+	}
+	// defaultServiceAccountNamePrefixes are the names the acceptance tests give to the service accounts they create.
+	// The prefix "cfn-test-sa" covers "cfn-test-sa-" and "cfn-test-sa-accesslist-", "test-acc-tf-" is the prefix of
+	// acc.RandomName and "tf-acc-test-sa" is a name hardcoded in the service account project assignment tests.
+	defaultServiceAccountNamePrefixes = []string{
+		"cfn-test-sa",
+		"cfn-test-service-account-",
+		"cfn-test-project-sa-",
+		"test-acc-tf-",
+		"tf-acc-test-sa",
 	}
 )
 
@@ -171,6 +184,30 @@ func TestCleanOrgUsers(t *testing.T) {
 	t.Logf("SUMMARY\nremoved_users=%d\nDRY_RUN=%t", removedUsers, dryRun)
 }
 
+// Using a test to simplify logging; kept separate from TestCleanProjectAndClusters so service accounts are cleaned even when project cleanup fails.
+func TestCleanOrgServiceAccounts(t *testing.T) {
+	cleanOrg, _ := strconv.ParseBool(os.Getenv("MONGODB_ATLAS_CLEAN_ORG"))
+	if !cleanOrg {
+		t.Skip("skipping test; set MONGODB_ATLAS_CLEAN_ORG=true to run")
+	}
+	dryRun, _ := strconv.ParseBool(os.Getenv("DRY_RUN"))
+	skipGracePeriod, _ := strconv.ParseBool(os.Getenv("MONGODB_ATLAS_CLEAN_SKIP_GRACE_PERIOD"))
+	orgID := os.Getenv("MONGODB_ATLAS_ORG_ID")
+	require.NotEmpty(t, orgID, "MONGODB_ATLAS_ORG_ID must be set")
+	prefixes := serviceAccountNamePrefixes()
+	createdBefore := time.Now().Add(-keepServiceAccountsCreatedWithinHours * time.Hour)
+	if skipGracePeriod {
+		createdBefore = time.Now()
+	}
+	t.Logf("cleaning service accounts with name prefixes %v created before %s (DRY_RUN=%t)", prefixes, createdBefore.Format(time.RFC3339), dryRun)
+	removed, err := clean.RemoveOrgServiceAccounts(t.Context(), t.Logf, dryRun, acc.ConnV2(), orgID, prefixes, createdBefore)
+	if errors.Is(err, clean.ErrUnauthorized) {
+		t.Skipf("skipping test; unauthorized accessing org service accounts (transient, will retry next run): %s", err)
+	}
+	require.NoError(t, err)
+	t.Logf("SUMMARY\nremoved_service_accounts=%d\nDRY_RUN=%t", removed, dryRun)
+}
+
 // defaultUserEmailPrefixes mirrors the emails built by acc.RandomEmail (`acc.prefixName` + "-").
 var defaultUserEmailPrefixes = []string{"test-acc-tf-"}
 
@@ -191,7 +228,7 @@ func removeTestUsers(ctx context.Context, t *testing.T, dryRun bool, client *adm
 	removed := 0
 	for i := range users {
 		user := users[i]
-		if email := user.GetUsername(); !hasAnyPrefix(email, prefixes) {
+		if email := user.GetUsername(); !clean.HasAnyPrefix(email, prefixes) {
 			continue
 		}
 		if dryRun {
@@ -201,7 +238,7 @@ func removeTestUsers(ctx context.Context, t *testing.T, dryRun bool, client *adm
 		}
 		resp, err := client.MongoDBCloudUsersAPI.RemoveOrgUser(ctx, orgID, user.GetId()).Execute()
 		if err != nil {
-			if admin.IsErrorCode(err, "RESOURCE_NOT_FOUND") {
+			if admin.IsErrorCode(err, clean.ErrorCodeResourceNotFound) {
 				continue // already removed by a concurrent run
 			}
 			return removed, clean.SkipUnauthorizedErr(resp, err)
@@ -235,6 +272,13 @@ func userEmailPrefixes() []string {
 	return defaultUserEmailPrefixes
 }
 
+func serviceAccountNamePrefixes() []string {
+	if prefixes := envPrefixes(serviceAccountPrefixesEnv); len(prefixes) > 0 {
+		return prefixes
+	}
+	return defaultServiceAccountNamePrefixes
+}
+
 // envPrefixes reads a comma-separated prefix list, dropping blanks. Returns nil when unset or empty.
 func envPrefixes(envVar string) []string {
 	prefixes := []string{}
@@ -246,17 +290,8 @@ func envPrefixes(envVar string) []string {
 	return prefixes
 }
 
-func hasAnyPrefix(value string, prefixes []string) bool {
-	for _, prefix := range prefixes {
-		if strings.HasPrefix(value, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 func projectSkipReason(p *admin.Group, skipProjectsAfter time.Time, onlyEmpty bool, prefixes []string) string {
-	if !hasAnyPrefix(p.GetName(), prefixes) {
+	if !clean.HasAnyPrefix(p.GetName(), prefixes) {
 		return "name does not match cleanup prefixes"
 	}
 	if p.GetCreated().After(skipProjectsAfter) {
