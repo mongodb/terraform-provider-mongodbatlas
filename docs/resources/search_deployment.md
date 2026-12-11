@@ -61,6 +61,23 @@ output "mongodbatlas_search_deployment_encryption_at_rest_provider" {
 }
 ```
 
+### Storage-Optimized Search Nodes
+
+The following example deploys search nodes with a storage-optimized instance size. Storage-optimized sizes (`S*_STORAGE_NVME`, such as `S40_STORAGE_NVME`) provide higher storage capacity for large search indexes. For the full list of valid sizes per cloud provider, see the [MongoDB Atlas API](https://www.mongodb.com/docs/atlas/reference/api-resources-spec/#tag/Atlas-Search/operation/createAtlasSearchDeployment).
+
+```terraform
+resource "mongodbatlas_search_deployment" "storage_optimized" {
+  project_id   = mongodbatlas_project.example.id
+  cluster_name = mongodbatlas_advanced_cluster.example.name
+  specs = [
+    {
+      instance_size = "S40_STORAGE_NVME"
+      node_count    = 2
+    }
+  ]
+}
+```
+
 ### Further Examples
 - [Atlas Cluster with dedicated Search Nodes Deployment](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_search_deployment)
 
