@@ -49,6 +49,7 @@ resource "mongodbatlas_cloud_backup_snapshot_export_bucket" "test" {
 * `role_id` - Unique identifier of the Azure Service Principal that Atlas can use to access the Azure Blob Storage Container. Required if `cloud_provider` is set to `AZURE`.
 * `service_url` - URL that identifies the blob Endpoint of the Azure Blob Storage Account. Required if `cloud_provider` is set to `AZURE`.
 * `tenant_id` - (Deprecated) This field is ignored; the `mongodbatlas_cloud_provider_access_authorization.azure.tenant_id` is used instead and returned as an attribute. UUID that identifies the Azure Active Directory Tenant ID.
+* `require_private_networking` - (Optional) Indicates whether to do exports over private endpoints as opposed to public IPs. Defaults to `false`. If `true`, an active private endpoint must exist for the cloud provider and region.
 
 ## Attributes Reference
 

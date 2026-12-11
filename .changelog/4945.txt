@@ -1,0 +1,11 @@
+```release-note:enhancement
+resource/mongodbatlas_cloud_backup_snapshot_export_bucket: Adds `require_private_networking` argument
+```
+
+```release-note:enhancement
+data-source/mongodbatlas_cloud_backup_snapshot_export_bucket: Adds `require_private_networking` attribute
+```
+
+```release-note:enhancement
+data-source/mongodbatlas_cloud_backup_snapshot_export_buckets: Adds `require_private_networking` attribute to `results`
+```

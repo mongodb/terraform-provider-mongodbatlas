@@ -6,10 +6,13 @@ import (
 	"os"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/cloudbackupsnapshotexportbucket"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 )
 
@@ -20,7 +23,15 @@ var (
 )
 
 func TestAccBackupSnapshotExportBucket_basicAWS(t *testing.T) {
-	resource.Test(t, *basicAWSTestCase(t))
+	tc := basicAWSTestCase(t)
+	// Not part of the shared case: the migration test reuses it with a previous provider version that lacks the attribute.
+	tc.Steps[0].Check = resource.ComposeAggregateTestCheckFunc(
+		tc.Steps[0].Check,
+		resource.TestCheckResourceAttr(resourceName, "require_private_networking", "false"),
+		resource.TestCheckResourceAttr(dataSourceName, "require_private_networking", "false"),
+		resource.TestCheckResourceAttr(dataSourcePluralName, "results.0.require_private_networking", "false"),
+	)
+	resource.Test(t, *tc)
 }
 
 func TestAccBackupSnapshotExportBucket_basicAzure(t *testing.T) {
@@ -89,19 +100,21 @@ func basicAzureTestCase(t *testing.T) *resource.TestCase {
 		atlasAzureAppID    = os.Getenv("AZURE_ATLAS_APP_ID")
 		servicePrincipalID = os.Getenv("AZURE_SERVICE_PRINCIPAL_ID")
 		attrMapCheck       = map[string]string{
-			"project_id":     projectID,
-			"bucket_name":    bucketName,
-			"service_url":    serviceURL,
-			"tenant_id":      tenantID,
-			"cloud_provider": "AZURE",
+			"project_id":                 projectID,
+			"bucket_name":                bucketName,
+			"service_url":                serviceURL,
+			"tenant_id":                  tenantID,
+			"cloud_provider":             "AZURE",
+			"require_private_networking": "false",
 		}
 		pluralAttrMapCheck = map[string]string{
-			"project_id":               projectID,
-			"results.#":                "1",
-			"results.0.bucket_name":    bucketName,
-			"results.0.service_url":    serviceURL,
-			"results.0.cloud_provider": "AZURE",
-			"results.0.tenant_id":      tenantID,
+			"project_id":                           projectID,
+			"results.#":                            "1",
+			"results.0.bucket_name":                bucketName,
+			"results.0.service_url":                serviceURL,
+			"results.0.cloud_provider":             "AZURE",
+			"results.0.tenant_id":                  tenantID,
+			"results.0.require_private_networking": "false",
 		}
 		attrsSet = []string{
 			"role_id",
@@ -303,4 +316,25 @@ func configAzureBasic(projectID, atlasAzureAppID, servicePrincipalID, tenantID, 
             project_id   =  mongodbatlas_cloud_backup_snapshot_export_bucket.test.project_id
         }
 	`, projectID, atlasAzureAppID, servicePrincipalID, tenantID, bucketName, serviceURL)
+}
+
+func TestBackupSnapshotExportBucket_tenantIDDiffSuppress(t *testing.T) {
+	testCases := map[string]struct {
+		id             string
+		oldTenantID    string
+		expectSuppress bool
+	}{
+		"existing bucket with tenant_id in state":    {id: "project/bucket", oldTenantID: "tenant-from-atlas", expectSuppress: true},
+		"existing bucket with empty tenant_id (AWS)": {id: "project/bucket", oldTenantID: "", expectSuppress: true},
+		"new bucket": {id: "", oldTenantID: "", expectSuppress: false},
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			resourceSchema := cloudbackupsnapshotexportbucket.Resource().Schema
+			d := schema.TestResourceDataRaw(t, resourceSchema, map[string]any{})
+			d.SetId(tc.id)
+			suppress := resourceSchema["tenant_id"].DiffSuppressFunc("tenant_id", tc.oldTenantID, "other-tenant", d)
+			assert.Equal(t, tc.expectSuppress, suppress)
+		})
+	}
 }
