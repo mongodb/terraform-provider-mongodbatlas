@@ -331,7 +331,7 @@ func requiresReplaceOverrideTransformation(attr *Attribute, paths *attrPaths, sc
 	if !ok || override.RequiresReplace == nil || !*override.RequiresReplace {
 		return nil
 	}
-	// a computed-only value is unknown in every update plan, so RequiresReplace would replace the resource on any change
+	// a computed-only value cannot be configured, so RequiresReplace would only replace the resource on server-side changes
 	if attr.ComputedOptionalRequired == Computed {
 		return fmt.Errorf("requires_replace is not allowed on computed attribute %q", paths.schemaPath)
 	}
