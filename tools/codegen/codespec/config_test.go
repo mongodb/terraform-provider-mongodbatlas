@@ -320,6 +320,7 @@ func TestApplyTransformationsToResource_RequiresReplaceOverride(t *testing.T) {
 											String:                   &codespec.StringAttribute{},
 											ComputedOptionalRequired: tc.computability,
 											ReqBodyUsage:             tc.reqBodyUsage,
+											PresentInAnyResponse:     true, // keeps RequestOnlyRequiredOnCreate out of the cases
 										},
 									},
 								},

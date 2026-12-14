@@ -191,7 +191,7 @@ var dataSourceTransformations = []AttributeTransformation{
 	aliasTransformation,
 	commonRSAndDSOverridesTransformation,
 	tagsAndLabelsAsMapTypeTransformation,
-	// Note: resource-specific transformations (createOnly, requestOnlyRequiredOnCreate, immutableComputed) are excluded for data sources
+	// Note: resource-specific transformations (createOnly, requiresReplace, requestOnlyRequiredOnCreate, immutableComputed) are excluded for data sources
 }
 
 func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attributes *Attributes, parentPaths *attrPaths, transformationList []AttributeTransformation) error {
