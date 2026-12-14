@@ -1,0 +1,359 @@
+schema:
+    description: Creates one scaling schedule for the specified cluster. To use this resource, the requesting Service Account or API Key must have the Project Cluster Manager role.
+    attributes:
+        - string: {}
+          description: Human-readable label that identifies the cluster.
+          computed_optional_required: required
+          tf_schema_name: cluster_name
+          tf_model_name: ClusterName
+          api_name: clusterName
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: true
+          present_in_any_response: false
+          request_only_required_on_create: false
+        - string: {}
+          description: Date and time when Atlas created the scaling schedule. This parameter expresses its value in the ISO 8601 timestamp format in UTC.
+          computed_optional_required: computed
+          tf_schema_name: created_at
+          tf_model_name: CreatedAt
+          api_name: createdAt
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+          immutable_computed: true
+        - string: {}
+          description: Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
+          computed_optional_required: required
+          tf_schema_name: project_id
+          tf_model_name: ProjectId
+          api_name: groupId
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: true
+          present_in_any_response: false
+          request_only_required_on_create: false
+        - string: {}
+          description: Unique 24-hexadecimal digit string that identifies the scaling schedule.
+          computed_optional_required: computed
+          tf_schema_name: schedule_id
+          tf_model_name: ScheduleId
+          api_name: id
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+          immutable_computed: true
+        - string: {}
+          description: Date and time when the scaling schedule next fires. This parameter expresses its value in the ISO 8601 timestamp format in UTC.
+          computed_optional_required: computed
+          tf_schema_name: next_scheduled_time
+          tf_model_name: NextScheduledTime
+          api_name: nextScheduledTime
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - single_nested:
+            nested_object:
+                discriminator:
+                    mapping:
+                        ONE_TIME:
+                            allowed:
+                                - api_name: scheduledTime
+                                  tf_schema_name: scheduled_time
+                            required:
+                                - api_name: scheduledTime
+                                  tf_schema_name: scheduled_time
+                        WEEKLY:
+                            allowed:
+                                - api_name: daysOfWeek
+                                  tf_schema_name: days_of_week
+                                - api_name: endDate
+                                  tf_schema_name: end_date
+                                - api_name: localTime
+                                  tf_schema_name: local_time
+                                - api_name: startDate
+                                  tf_schema_name: start_date
+                                - api_name: timeZoneId
+                                  tf_schema_name: time_zone_id
+                            required:
+                                - api_name: daysOfWeek
+                                  tf_schema_name: days_of_week
+                                - api_name: localTime
+                                  tf_schema_name: local_time
+                                - api_name: timeZoneId
+                                  tf_schema_name: time_zone_id
+                    property_name:
+                        api_name: type
+                        tf_schema_name: type
+                attributes:
+                    - set:
+                        element_type: 4
+                      description: 'Required for type: WEEKLY. Days of the week when the scaling schedule fires. Each day can appear only once.'
+                      custom_type:
+                        model: customtypes.SetValue[types.String]
+                        schema: customtypes.NewSetType[types.String](ctx)
+                        packages:
+                            - customtypes
+                      computed_optional_required: optional
+                      tf_schema_name: days_of_week
+                      tf_model_name: DaysOfWeek
+                      api_name: daysOfWeek
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - string: {}
+                      description: 'Optional for type: WEEKLY. Last date, in `YYYY-MM-DD` format, on which the scaling schedule can fire. Atlas interprets this date in the time zone that `timeZoneId` specifies. If omitted, the scaling schedule fires indefinitely.'
+                      computed_optional_required: optional
+                      tf_schema_name: end_date
+                      tf_model_name: EndDate
+                      api_name: endDate
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - string: {}
+                      description: 'Required for type: WEEKLY. Time of day, in 24-hour `HH:mm` format, when the scaling schedule fires. Atlas interprets this value in the time zone that `timeZoneId` specifies.'
+                      computed_optional_required: optional
+                      tf_schema_name: local_time
+                      tf_model_name: LocalTime
+                      api_name: localTime
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - string: {}
+                      description: 'Required for type: ONE_TIME. Date and time when the scaling schedule fires. The value must be in the future and no more than six months from now. This parameter expresses its value in the ISO 8601 timestamp format in UTC, to the second, with a `Z` suffix.'
+                      computed_optional_required: optional
+                      tf_schema_name: scheduled_time
+                      tf_model_name: ScheduledTime
+                      api_name: scheduledTime
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - string: {}
+                      description: 'Optional for type: WEEKLY. First date, in `YYYY-MM-DD` format, on which the scaling schedule can fire. Atlas interprets this date in the time zone that `timeZoneId` specifies. This date can''t be in the past or more than six months from now. If this date is today and `localTime` has already passed, the scaling schedule first fires on the next matching day. If omitted, the scaling schedule can fire as soon as you create it.'
+                      computed_optional_required: optional
+                      tf_schema_name: start_date
+                      tf_model_name: StartDate
+                      api_name: startDate
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - string: {}
+                      description: 'Required for type: WEEKLY. IANA time zone identifier that Atlas uses to interpret `localTime`.'
+                      computed_optional_required: optional
+                      tf_schema_name: time_zone_id
+                      tf_model_name: TimeZoneId
+                      api_name: timeZoneId
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - string: {}
+                      description: Type of scaling schedule.
+                      computed_optional_required: required
+                      tf_schema_name: type
+                      tf_model_name: Type
+                      api_name: type
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+          description: Timing that determines when a scaling schedule fires.
+          custom_type:
+            name: Schedule
+            model: customtypes.ObjectValue[TFScheduleModel]
+            schema: customtypes.NewObjectType[TFScheduleModel](ctx)
+            packages:
+                - customtypes
+          computed_optional_required: required
+          tf_schema_name: schedule
+          tf_model_name: Schedule
+          api_name: schedule
+          req_body_usage: omit_in_update_body
+          sensitive: false
+          create_only: true
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: Current state of the scaling schedule. `ACTIVE` schedules fire at `nextScheduledTime`. `INVALID` schedules fail validation because of changes to the cluster. `EXPIRED` schedules are one-time schedules that already fired or weekly schedules that are past their `endDate`.
+          computed_optional_required: computed
+          tf_schema_name: status
+          tf_model_name: Status
+          api_name: status
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - single_nested:
+            nested_object:
+                attributes:
+                    - string: {}
+                      description: Human-readable explanation of the error code.
+                      computed_optional_required: computed
+                      tf_schema_name: detail
+                      tf_model_name: Detail
+                      api_name: detail
+                      req_body_usage: omit_always
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - string: {}
+                      description: Validation error code that explains why the scaling schedule is invalid.
+                      computed_optional_required: computed
+                      tf_schema_name: error_code
+                      tf_model_name: ErrorCode
+                      api_name: errorCode
+                      req_body_usage: omit_always
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+          description: Reason that a scaling schedule is invalid.
+          custom_type:
+            name: StatusReason
+            model: customtypes.ObjectValue[TFStatusReasonModel]
+            schema: customtypes.NewObjectType[TFStatusReasonModel](ctx)
+            packages:
+                - customtypes
+          computed_optional_required: computed
+          tf_schema_name: status_reason
+          tf_model_name: StatusReason
+          api_name: statusReason
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - list_nested:
+            nested_object:
+                attributes:
+                    - list_nested:
+                        nested_object:
+                            attributes:
+                                - int64: {}
+                                  description: Maximum input/output operations per second (IOPS) for storage attached to the nodes after scaling.
+                                  computed_optional_required: optional
+                                  tf_schema_name: disk_iops
+                                  tf_model_name: DiskIOPS
+                                  api_name: diskIOPS
+                                  req_body_usage: ""
+                                  sensitive: false
+                                  create_only: false
+                                  present_in_any_response: true
+                                  request_only_required_on_create: false
+                                - string: {}
+                                  description: Type of storage to attach to the nodes after scaling. Applies only to AWS.
+                                  computed_optional_required: optional
+                                  tf_schema_name: ebs_volume_type
+                                  tf_model_name: EbsVolumeType
+                                  api_name: ebsVolumeType
+                                  req_body_usage: ""
+                                  sensitive: false
+                                  create_only: false
+                                  present_in_any_response: true
+                                  request_only_required_on_create: false
+                                - string: {}
+                                  description: Cloud service provider that hosts dedicated cluster nodes.
+                                  computed_optional_required: required
+                                  tf_schema_name: provider_name
+                                  tf_model_name: ProviderName
+                                  api_name: providerName
+                                  req_body_usage: ""
+                                  sensitive: false
+                                  create_only: false
+                                  present_in_any_response: true
+                                  request_only_required_on_create: false
+                      description: List of cloud provider specific options to apply to all nodes in the cluster after scaling.
+                      custom_type:
+                        name: TargetsCloudProviderOptions
+                        model: customtypes.NestedListValue[TFTargetsCloudProviderOptionsModel]
+                        schema: customtypes.NewNestedListType[TFTargetsCloudProviderOptionsModel](ctx)
+                        packages:
+                            - customtypes
+                      computed_optional_required: optional
+                      tf_schema_name: cloud_provider_options
+                      tf_model_name: CloudProviderOptions
+                      api_name: cloudProviderOptions
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+                    - single_nested:
+                        nested_object:
+                            attributes:
+                                - string: {}
+                                  description: Instance size for the nodes after scaling.
+                                  computed_optional_required: required
+                                  tf_schema_name: instance_size
+                                  tf_model_name: InstanceSize
+                                  api_name: instanceSize
+                                  req_body_usage: ""
+                                  sensitive: false
+                                  create_only: false
+                                  present_in_any_response: true
+                                  request_only_required_on_create: false
+                      description: Hardware specification that a set of cluster nodes scales to.
+                      custom_type:
+                        name: TargetsElectableSpecs
+                        model: customtypes.ObjectValue[TFTargetsElectableSpecsModel]
+                        schema: customtypes.NewObjectType[TFTargetsElectableSpecsModel](ctx)
+                        packages:
+                            - customtypes
+                      computed_optional_required: required
+                      tf_schema_name: electable_specs
+                      tf_model_name: ElectableSpecs
+                      api_name: electableSpecs
+                      req_body_usage: ""
+                      sensitive: false
+                      create_only: false
+                      present_in_any_response: true
+                      request_only_required_on_create: false
+          description: List of configurations that the cluster scales to when the scaling schedule fires.
+          custom_type:
+            name: Targets
+            model: customtypes.NestedListValue[TFTargetsModel]
+            schema: customtypes.NewNestedListType[TFTargetsModel](ctx)
+            packages:
+                - customtypes
+          computed_optional_required: required
+          tf_schema_name: targets
+          tf_model_name: Targets
+          api_name: targets
+          req_body_usage: omit_in_update_body
+          sensitive: false
+          create_only: true
+          present_in_any_response: true
+          request_only_required_on_create: false
+operations:
+    delete:
+        http_method: DELETE
+        path: /api/atlas/v2/groups/{projectId}/clusters/{clusterName}/scalingSchedules/{scheduleId}
+    create:
+        http_method: POST
+        path: /api/atlas/v2/groups/{projectId}/clusters/{clusterName}/scalingSchedules
+    read:
+        http_method: GET
+        path: /api/atlas/v2/groups/{projectId}/clusters/{clusterName}/scalingSchedules/{scheduleId}
+    version_header: application/vnd.atlas.2026-12-09+json
+name: cluster_scaling_schedule
+packageName: clusterscalingschedule

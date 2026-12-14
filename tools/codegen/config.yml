@@ -182,6 +182,30 @@ resources:
           effective_adaptive_settings:
             description: *effective_adaptive_settings_description
 
+  # Schedules are immutable, so there is no update operation: every descriptive attribute is create-only and changes require delete and recreate.
+  cluster_scaling_schedule:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/scalingSchedules
+      method: POST
+    read: &cluster-scaling-schedule-read
+      path: &cluster-scaling-schedule-item-path /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/scalingSchedules/{scheduleId}
+      method: GET
+    delete:
+      path: *cluster-scaling-schedule-item-path
+      method: DELETE
+    version_header: application/vnd.atlas.2026-12-09+json
+    schema:
+      aliases:
+        groupId: projectId
+        id: scheduleId # Path parameter is `scheduleId` while the response body property is `id`.
+      overrides:
+        project_id:
+          description: *project_id_description
+        created_at:
+          immutable_computed: true # Reduces plan verbosity.
+        schedule_id:
+          immutable_computed: true # Reduces plan verbosity.
+
   cluster_old_api:
     deprecation_message: "This resource is deprecated. Please use the mongodbatlas_cluster_api resource instead."
     read:
