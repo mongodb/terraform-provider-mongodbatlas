@@ -183,6 +183,7 @@ var resourceTransformations = []AttributeTransformation{
 	immutableComputedOverrideTransformation,
 	tagsAndLabelsAsMapTypeTransformation,
 	createOnlyTransformation,
+	requiresReplaceOverrideTransformation,
 	requestOnlyRequiredOnCreateTransformation,
 }
 
@@ -322,6 +323,20 @@ func immutableComputedOverrideTransformation(attr *Attribute, paths *attrPaths, 
 
 func createOnlyTransformation(attr *Attribute, _ *attrPaths, _ config.SchemaOptions) error {
 	setCreateOnlyValue(attr)
+	return nil
+}
+
+func requiresReplaceOverrideTransformation(attr *Attribute, paths *attrPaths, schemaOptions config.SchemaOptions) error {
+	override, ok := schemaOptions.Overrides[paths.schemaPath]
+	if !ok || override.RequiresReplace == nil || !*override.RequiresReplace {
+		return nil
+	}
+	// a computed-only value is unknown in every update plan, so RequiresReplace would replace the resource on any change
+	if attr.ComputedOptionalRequired == Computed {
+		return fmt.Errorf("requires_replace is not allowed on computed attribute %q", paths.schemaPath)
+	}
+	attr.RequiresReplace = true
+	attr.CreateOnly = false
 	return nil
 }
 
