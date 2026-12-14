@@ -280,11 +280,20 @@ func planModifierStatement(attr *codespec.Attribute, planModifierType string) (*
 		modifiers = append(modifiers, "customplanmodifier.RequestOnlyRequiredOnCreate()")
 		imports[importCustomPlanModifier] = struct{}{}
 	}
+	typedPkg := strings.ToLower(strings.TrimPrefix(planModifierType, "planmodifier.")) + "planmodifier"
+	importTypedPlanModifier := "github.com/hashicorp/terraform-plugin-framework/resource/schema/" + typedPkg
+	if attr.RequiresReplace {
+		// on computed_optional attributes an omitted value is filled in by the API, so it must not force a replace
+		fn := "RequiresReplace()"
+		if attr.ComputedOptionalRequired == codespec.ComputedOptional {
+			fn = "RequiresReplaceIfConfigured()"
+		}
+		modifiers = append(modifiers, typedPkg+"."+fn)
+		imports[importTypedPlanModifier] = struct{}{}
+	}
 	if attr.ImmutableComputed {
-		typeName := strings.TrimPrefix(planModifierType, "planmodifier.")
-		lowerTypeName := strings.ToLower(typeName)
-		modifiers = append(modifiers, fmt.Sprintf("%splanmodifier.UseStateForUnknown()", lowerTypeName))
-		imports[fmt.Sprintf("github.com/hashicorp/terraform-plugin-framework/resource/schema/%splanmodifier", lowerTypeName)] = struct{}{}
+		modifiers = append(modifiers, typedPkg+".UseStateForUnknown()")
+		imports[importTypedPlanModifier] = struct{}{}
 	}
 
 	if len(modifiers) == 0 {
