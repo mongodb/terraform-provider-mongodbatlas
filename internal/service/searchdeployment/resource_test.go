@@ -385,7 +385,7 @@ func TestAccSearchDeployment_autoScalingEmptyBlock(t *testing.T) {
 			)},
 			acc.TestStepCheckEmptyPlan(emptyCompute),
 			// Refresh must keep the configured empty container (no perpetual diff).
-			{Config: emptyCompute, RefreshState: true, ExpectNonEmptyPlan: false},
+			{RefreshState: true},
 			// Atlas returns the empty compute container, so import matches state.
 			{
 				ResourceName:            resourceID,
