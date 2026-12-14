@@ -1,7 +1,9 @@
 package searchdeployment_test
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -57,7 +59,7 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 			},
 		},
 		{
-			name:        "Auto scaling enabled with specs different from effective specs",
+			name:        "Auto scaling enabled with specs different from effective specs, scale-down fields in the response are ignored",
 			clusterName: clusterName,
 			SDKResp: &admin.ApiSearchDeploymentResponse{
 				Id:        new(dummyDeploymentID),
@@ -81,7 +83,7 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 				ProjectID:   types.StringValue(dummyProjectID),
 				StateName:   types.StringValue(stateName),
 				Specs:       tfSpecsList(t, "S40_HIGHCPU_NVME", nodeCount),
-				AutoScaling: tfAutoScaling(types.BoolValue(true), types.StringValue("S60"), types.StringValue("S40"), types.BoolValue(true)),
+				AutoScaling: tfAutoScaling(types.BoolValue(true), types.StringValue("S60")),
 				EffectiveSpecs: tfEffectiveSpecsList(t, []searchdeployment.TFEffectiveSpecModel{
 					{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S60_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_EAST_1"), ShardID: types.StringValue("shard0")},
 					{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S40_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_WEST_2"), ShardID: types.StringValue("shard1")},
@@ -98,7 +100,7 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 				StateName: new(stateName),
 				Specs:     &[]admin.ApiSearchDeploymentSpec{{InstanceSize: instanceSize, NodeCount: nodeCount}},
 				AutoScaling: &admin.ApiSearchAutoScaling{Compute: &admin.ApiSearchComputeAutoScaling{
-					Enabled: new(false), ScaleDownEnabled: new(false),
+					Enabled: new(false),
 				}},
 			},
 			expectedTFModel: &searchdeployment.TFSearchDeploymentRSModel{
@@ -107,7 +109,7 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 				ProjectID:                types.StringValue(dummyProjectID),
 				StateName:                types.StringValue(stateName),
 				Specs:                    tfSpecsList(t, instanceSize, nodeCount),
-				AutoScaling:              tfAutoScaling(types.BoolValue(false), types.StringNull(), types.StringNull(), types.BoolValue(false)),
+				AutoScaling:              tfAutoScaling(types.BoolValue(false), types.StringNull()),
 				EffectiveSpecs:           tfEffectiveSpecsList(t, []searchdeployment.TFEffectiveSpecModel{}),
 				EncryptionAtRestProvider: types.StringNull(),
 			},
@@ -131,6 +133,7 @@ func TestSearchDeploymentTFModelToSDK(t *testing.T) {
 	testCases := []struct {
 		name           string
 		tfModel        *searchdeployment.TFSearchDeploymentRSModel
+		priorState     *searchdeployment.TFSearchDeploymentRSModel
 		expectedSDKReq admin.ApiSearchDeploymentRequest
 	}{
 		{
@@ -162,10 +165,8 @@ func TestSearchDeploymentTFModelToSDK(t *testing.T) {
 				Specs:       tfSpecsList(t, instanceSize, nodeCount),
 				AutoScaling: types.ObjectValueMust(searchdeployment.AutoScalingObjectType.AttrTypes, map[string]attr.Value{
 					"compute": types.ObjectValueMust(searchdeployment.ComputeAutoScalingObjectType.AttrTypes, map[string]attr.Value{
-						"enabled":            types.BoolValue(true),
-						"max_instance_tier":  types.StringValue("S40"),
-						"min_instance_tier":  types.StringUnknown(),
-						"scale_down_enabled": types.BoolUnknown(),
+						"enabled":           types.BoolValue(true),
+						"max_instance_tier": types.StringUnknown(),
 					}),
 				}),
 			},
@@ -175,8 +176,7 @@ func TestSearchDeploymentTFModelToSDK(t *testing.T) {
 				},
 				AutoScaling: &admin.ApiSearchAutoScaling{
 					Compute: &admin.ApiSearchComputeAutoScaling{
-						Enabled:         new(true),
-						MaxInstanceTier: new("S40"),
+						Enabled: new(true),
 					},
 				},
 			},
@@ -189,20 +189,37 @@ func TestSearchDeploymentTFModelToSDK(t *testing.T) {
 				ProjectID:   types.StringValue(dummyProjectID),
 				StateName:   types.StringValue(stateName),
 				Specs:       tfSpecsList(t, instanceSize, nodeCount),
-				AutoScaling: tfAutoScaling(types.BoolValue(true), types.StringValue("S60"), types.StringValue("S40"), types.BoolValue(true)),
+				AutoScaling: tfAutoScaling(types.BoolValue(true), types.StringValue("S60")),
 			},
 			expectedSDKReq: admin.ApiSearchDeploymentRequest{
 				Specs: []admin.ApiSearchDeploymentRequestSpec{{InstanceSize: instanceSize, NodeCount: new(nodeCount)}},
 				AutoScaling: &admin.ApiSearchAutoScaling{Compute: &admin.ApiSearchComputeAutoScaling{
-					Enabled: new(true), MaxInstanceTier: new("S60"), MinInstanceTier: new("S40"), ScaleDownEnabled: new(true),
+					Enabled: new(true), MaxInstanceTier: new("S60"),
 				}},
+			},
+		},
+		{
+			name:       "Auto scaling block removed with state non-null sends explicit null",
+			tfModel:    &searchdeployment.TFSearchDeploymentRSModel{Specs: tfSpecsList(t, instanceSize, nodeCount)},
+			priorState: &searchdeployment.TFSearchDeploymentRSModel{AutoScaling: tfAutoScaling(types.BoolValue(true), types.StringValue("S60"))},
+			expectedSDKReq: admin.ApiSearchDeploymentRequest{
+				Specs:      []admin.ApiSearchDeploymentRequestSpec{{InstanceSize: instanceSize, NodeCount: new(nodeCount)}},
+				NullFields: []string{"AutoScaling"},
+			},
+		},
+		{
+			name:       "Auto scaling null in plan and state sends no null",
+			tfModel:    &searchdeployment.TFSearchDeploymentRSModel{Specs: tfSpecsList(t, instanceSize, nodeCount)},
+			priorState: &searchdeployment.TFSearchDeploymentRSModel{},
+			expectedSDKReq: admin.ApiSearchDeploymentRequest{
+				Specs: []admin.ApiSearchDeploymentRequestSpec{{InstanceSize: instanceSize, NodeCount: new(nodeCount)}},
 			},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			apiReqResult := searchdeployment.NewSearchDeploymentReq(t.Context(), tc.tfModel)
+			apiReqResult := searchdeployment.NewSearchDeploymentReq(t.Context(), tc.tfModel, tc.priorState)
 			if !reflect.DeepEqual(apiReqResult, tc.expectedSDKReq) {
 				t.Errorf("created sdk model did not match expected output")
 			}
@@ -233,13 +250,24 @@ func tfEffectiveSpecsList(t *testing.T, effectiveSpecs []searchdeployment.TFEffe
 	return tfEffectiveSpecsList
 }
 
-func tfAutoScaling(enabled types.Bool, maxTier, minTier types.String, scaleDown types.Bool) types.Object {
+func tfAutoScaling(enabled types.Bool, maxTier types.String) types.Object {
 	return types.ObjectValueMust(searchdeployment.AutoScalingObjectType.AttrTypes, map[string]attr.Value{
 		"compute": types.ObjectValueMust(searchdeployment.ComputeAutoScalingObjectType.AttrTypes, map[string]attr.Value{
-			"enabled":            enabled,
-			"max_instance_tier":  maxTier,
-			"min_instance_tier":  minTier,
-			"scale_down_enabled": scaleDown,
+			"enabled":           enabled,
+			"max_instance_tier": maxTier,
 		}),
 	})
+}
+
+func TestSearchDeploymentReqMarshalsExplicitNull(t *testing.T) {
+	plan := &searchdeployment.TFSearchDeploymentRSModel{Specs: tfSpecsList(t, "S20_HIGHCPU_NVME", 2)}
+	state := &searchdeployment.TFSearchDeploymentRSModel{AutoScaling: tfAutoScaling(types.BoolValue(true), types.StringValue("S30"))}
+	req := searchdeployment.NewSearchDeploymentReq(t.Context(), plan, state)
+	b, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"autoScaling":null`) {
+		t.Errorf("expected explicit autoScaling null, got %s", b)
+	}
 }

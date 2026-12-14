@@ -7,7 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -58,40 +57,20 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 				MarkdownDescription: "List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, shown in `effective_specs`.",
 			},
 			"auto_scaling": schema.SingleNestedAttribute{
-				Optional: true,
-				Computed: true,
-				PlanModifiers: []planmodifier.Object{
-					objectplanmodifier.UseStateForUnknown(),
-				},
+				Optional:            true,
 				MarkdownDescription: "Settings that let Atlas change the Search Node tier of this search deployment on its own. Bounds apply to the whole deployment and Atlas scales each region and shard independently within them.",
 				Attributes: map[string]schema.Attribute{
 					"compute": schema.SingleNestedAttribute{
-						Optional: true,
-						Computed: true,
-						PlanModifiers: []planmodifier.Object{
-							objectplanmodifier.UseStateForUnknown(),
-						},
+						Required:            true,
 						MarkdownDescription: "Settings that control Search Node tier scaling based on load.",
 						Attributes: map[string]schema.Attribute{
 							"enabled": schema.BoolAttribute{
 								Optional:            true,
-								Computed:            true,
 								MarkdownDescription: "Flag that indicates whether Atlas raises the Search Node tier when the nodes are under sustained load. If set to `true`, you must also set `max_instance_tier`.",
 							},
 							"max_instance_tier": schema.StringAttribute{
 								Optional:            true,
-								Computed:            true,
 								MarkdownDescription: "Highest Search Node tier that Atlas can scale up to, such as `S30` or `S140`. Required when `enabled` is `true`. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs` (e.g. `S30_HIGHCPU_NVME`).",
-							},
-							"min_instance_tier": schema.StringAttribute{
-								Optional:            true,
-								Computed:            true,
-								MarkdownDescription: "Lowest Search Node tier that Atlas can scale down to, such as `S30`. Required when `scale_down_enabled` is `true`. The Atlas API does not support scaling down yet, so setting this value currently returns an error. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs`.",
-							},
-							"scale_down_enabled": schema.BoolAttribute{
-								Optional:            true,
-								Computed:            true,
-								MarkdownDescription: "Flag that indicates whether Atlas lowers the Search Node tier when load drops. Takes effect only when `enabled` is `true`. If set to `true`, you must also set `min_instance_tier`. The Atlas API does not support scaling down yet, so setting this to `true` currently returns an error. Default is `false`.",
 							},
 						},
 					},
@@ -186,10 +165,8 @@ type TFAutoScalingModel struct {
 }
 
 type TFComputeAutoScalingModel struct {
-	MaxInstanceTier  types.String `tfsdk:"max_instance_tier"`
-	MinInstanceTier  types.String `tfsdk:"min_instance_tier"`
-	Enabled          types.Bool   `tfsdk:"enabled"`
-	ScaleDownEnabled types.Bool   `tfsdk:"scale_down_enabled"`
+	MaxInstanceTier types.String `tfsdk:"max_instance_tier"`
+	Enabled         types.Bool   `tfsdk:"enabled"`
 }
 
 type TFEffectiveSpecModel struct {
@@ -205,10 +182,8 @@ var AutoScalingObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
 }}
 
 var ComputeAutoScalingObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
-	"enabled":            types.BoolType,
-	"max_instance_tier":  types.StringType,
-	"min_instance_tier":  types.StringType,
-	"scale_down_enabled": types.BoolType,
+	"enabled":           types.BoolType,
+	"max_instance_tier": types.StringType,
 }}
 
 var EffectiveSpecObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{

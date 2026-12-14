@@ -94,8 +94,6 @@ Read-Only:
 
 - `enabled` (Boolean) Flag that indicates whether Atlas raises the Search Node tier when the nodes are under sustained load. If set to `true`, you must also set `max_instance_tier`.
 - `max_instance_tier` (String) Highest Search Node tier that Atlas can scale up to, such as `S30` or `S140`. Required when `enabled` is `true`. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs` (e.g. `S30_HIGHCPU_NVME`).
-- `min_instance_tier` (String) Lowest Search Node tier that Atlas can scale down to, such as `S30`. Required when `scale_down_enabled` is `true`. The Atlas API does not support scaling down yet, so setting this value currently returns an error. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs`.
-- `scale_down_enabled` (Boolean) Flag that indicates whether Atlas lowers the Search Node tier when load drops. Takes effect only when `enabled` is `true`. If set to `true`, you must also set `min_instance_tier`. The Atlas API does not support scaling down yet, so setting this to `true` currently returns an error. Default is `false`.
 
 
 

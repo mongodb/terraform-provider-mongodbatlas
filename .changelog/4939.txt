@@ -1,5 +1,5 @@
 ```release-note:enhancement
-resource/mongodbatlas_search_deployment: Adds `auto_scaling` to let Atlas change the Search Node tier on its own and `effective_specs` with the sizes currently running. Removing the `auto_scaling` block does not disable autoscaling, set `compute.enabled` to `false` instead
+resource/mongodbatlas_search_deployment: Adds `auto_scaling` to let Atlas change the Search Node tier on its own and `effective_specs` with the sizes currently running. Removing the `auto_scaling` block disables autoscaling. If autoscaling was enabled outside of Terraform, add the `auto_scaling` block to the configuration, otherwise the next apply disables it
 ```
 
 ```release-note:enhancement

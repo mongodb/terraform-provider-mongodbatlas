@@ -11,7 +11,7 @@ import (
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
-func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan *TFSearchDeploymentRSModel) admin.ApiSearchDeploymentRequest {
+func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan, priorState *TFSearchDeploymentRSModel) admin.ApiSearchDeploymentRequest {
 	var specs []TFSearchNodeSpecModel
 	searchDeploymentPlan.Specs.ElementsAs(ctx, &specs, true)
 
@@ -22,7 +22,6 @@ func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan *TFSearchD
 			NodeCount:    new(int(spec.NodeCount.ValueInt64())),
 		}
 	}
-	// autoScaling is sent only when the plan has a known value; on update UseStateForUnknown fills it from prior state, so a config without the block echoes what the API last returned.
 	var autoScaling *admin.ApiSearchAutoScaling
 	if !searchDeploymentPlan.AutoScaling.IsNull() && !searchDeploymentPlan.AutoScaling.IsUnknown() {
 		var as TFAutoScalingModel
@@ -32,18 +31,21 @@ func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan *TFSearchD
 			as.Compute.As(ctx, &compute, basetypes.ObjectAsOptions{})
 			autoScaling = &admin.ApiSearchAutoScaling{
 				Compute: &admin.ApiSearchComputeAutoScaling{
-					Enabled:          conversion.NilForUnknown(compute.Enabled, compute.Enabled.ValueBoolPointer()),
-					MaxInstanceTier:  conversion.NilForUnknown(compute.MaxInstanceTier, compute.MaxInstanceTier.ValueStringPointer()),
-					MinInstanceTier:  conversion.NilForUnknown(compute.MinInstanceTier, compute.MinInstanceTier.ValueStringPointer()),
-					ScaleDownEnabled: conversion.NilForUnknown(compute.ScaleDownEnabled, compute.ScaleDownEnabled.ValueBoolPointer()),
+					Enabled:         conversion.NilForUnknown(compute.Enabled, compute.Enabled.ValueBoolPointer()),
+					MaxInstanceTier: conversion.NilForUnknown(compute.MaxInstanceTier, compute.MaxInstanceTier.ValueStringPointer()),
 				},
 			}
 		}
 	}
-	return admin.ApiSearchDeploymentRequest{
+	req := admin.ApiSearchDeploymentRequest{
 		Specs:       resultSpecs,
 		AutoScaling: autoScaling,
 	}
+	// Omitting autoScaling keeps Atlas's settings, so a removed block sends null; gated on state so never-configured deployments are untouched.
+	if priorState != nil && searchDeploymentPlan.AutoScaling.IsNull() && !priorState.AutoScaling.IsNull() {
+		req.NullFields = []string{"AutoScaling"}
+	}
+	return req
 }
 
 func NewTFSearchDeployment(ctx context.Context, clusterName string, deployResp *admin.ApiSearchDeploymentResponse, timeout *timeouts.Value, allowMultipleSpecs bool) (*TFSearchDeploymentRSModel, diag.Diagnostics) {
@@ -95,7 +97,6 @@ func newTFSpecsModel(specs []admin.ApiSearchDeploymentSpec) []TFSearchNodeSpecMo
 	return result
 }
 
-// newTFAutoScaling maps exactly what the API returned: no block -> null, no compute -> null compute, no invented defaults.
 func newTFAutoScaling(ctx context.Context, respAutoScaling *admin.ApiSearchAutoScaling) (types.Object, diag.Diagnostics) {
 	if respAutoScaling == nil {
 		return types.ObjectNull(AutoScalingObjectType.AttrTypes), nil
@@ -113,10 +114,8 @@ func newTFAutoScaling(ctx context.Context, respAutoScaling *admin.ApiSearchAutoS
 
 func newTFComputeAutoScalingModel(compute *admin.ApiSearchComputeAutoScaling) TFComputeAutoScalingModel {
 	return TFComputeAutoScalingModel{
-		Enabled:          types.BoolPointerValue(compute.Enabled),
-		MaxInstanceTier:  types.StringPointerValue(compute.MaxInstanceTier),
-		MinInstanceTier:  types.StringPointerValue(compute.MinInstanceTier),
-		ScaleDownEnabled: types.BoolPointerValue(compute.ScaleDownEnabled),
+		Enabled:         types.BoolPointerValue(compute.Enabled),
+		MaxInstanceTier: types.StringPointerValue(compute.MaxInstanceTier),
 	}
 }
 

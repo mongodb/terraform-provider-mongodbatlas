@@ -10,7 +10,7 @@ subcategory: "Atlas Search"
 
 -> **NOTE:** Only a single search deployment resource can be defined for each cluster.
 
--> **NOTE:** `specs` is the baseline size of the search deployment. When `auto_scaling` is enabled, Atlas can run a different tier, which is shown in `effective_specs`. To disable autoscaling, set `auto_scaling.compute.enabled` to `false`: removing the `auto_scaling` block from the configuration does not disable it, Atlas keeps the last applied setting. If autoscaling is enabled outside of Terraform, the next refresh records `auto_scaling` and `effective_specs` in the state.
+-> **NOTE:** `specs` is the baseline size of the search deployment. When `auto_scaling` is enabled, Atlas can run a different tier, which is shown in `effective_specs`. To disable autoscaling, remove the `auto_scaling` block or set `auto_scaling.compute.enabled` to `false`. `auto_scaling.compute` is required whenever the block is present, so `auto_scaling = {}` is rejected; use `compute = {}` to clear the compute settings while keeping the block. If autoscaling is enabled outside of Terraform and the configuration has no `auto_scaling` block, the next plan shows the block being removed, and the next apply to this resource disables autoscaling. Add the `auto_scaling` block to the configuration to keep it.
 
 ## Example Usages
 
@@ -108,7 +108,7 @@ Required:
 <a id="nestedatt--auto_scaling"></a>
 ### Nested Schema for `auto_scaling`
 
-Optional:
+Required:
 
 - `compute` (Attributes) Settings that control Search Node tier scaling based on load. (see [below for nested schema](#nestedatt--auto_scaling--compute))
 
@@ -119,8 +119,6 @@ Optional:
 
 - `enabled` (Boolean) Flag that indicates whether Atlas raises the Search Node tier when the nodes are under sustained load. If set to `true`, you must also set `max_instance_tier`.
 - `max_instance_tier` (String) Highest Search Node tier that Atlas can scale up to, such as `S30` or `S140`. Required when `enabled` is `true`. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs` (e.g. `S30_HIGHCPU_NVME`).
-- `min_instance_tier` (String) Lowest Search Node tier that Atlas can scale down to, such as `S30`. Required when `scale_down_enabled` is `true`. The Atlas API does not support scaling down yet, so setting this value currently returns an error. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs`.
-- `scale_down_enabled` (Boolean) Flag that indicates whether Atlas lowers the Search Node tier when load drops. Takes effect only when `enabled` is `true`. If set to `true`, you must also set `min_instance_tier`. The Atlas API does not support scaling down yet, so setting this to `true` currently returns an error. Default is `false`.
 
 
 
