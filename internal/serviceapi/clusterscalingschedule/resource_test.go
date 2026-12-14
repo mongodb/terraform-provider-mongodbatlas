@@ -2,10 +2,7 @@ package clusterscalingschedule_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,14 +11,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
-	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 )
 
-const (
-	resourceName     = "mongodbatlas_cluster_scaling_schedule.test"
-	apiVersionHeader = "application/vnd.atlas.2026-12-09+json"
-)
+const resourceName = "mongodbatlas_cluster_scaling_schedule.test"
 
 func TestAccClusterScalingSchedule_basic(t *testing.T) {
 	clusterInfo := acc.GetClusterInfo(t, &acc.ClusterRequest{MongoDBMajorVersion: "9.0"})
@@ -196,44 +190,9 @@ func checkBasic(projectID, clusterName string) resource.TestCheckFunc {
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
 
-func scalingScheduleRequest(projectID, clusterName, scheduleID, method string) config.APICallParams {
-	return config.APICallParams{
-		VersionHeader: apiVersionHeader,
-		RelativePath:  "/api/atlas/v2/groups/{projectId}/clusters/{clusterName}/scalingSchedules/{scheduleId}",
-		PathParams: map[string]string{
-			"projectId":   projectID,
-			"clusterName": clusterName,
-			"scheduleId":  scheduleID,
-		},
-		Method: method,
-	}
-}
-
-// getSchedule fetches the scaling schedule with the untyped client because the Go SDK does not
-// expose the scalingSchedules endpoints yet; the version header matches the resource's API version.
-// The response body is only decoded for successful (2xx) responses.
-func getSchedule(ctx context.Context, projectID, clusterName, scheduleID string) (map[string]any, *http.Response, error) {
-	resp, err := acc.MongoDBClient.UntypedAPICall(ctx, scalingScheduleRequest(projectID, clusterName, scheduleID, http.MethodGet), nil)
-	if resp != nil {
-		defer resp.Body.Close()
-	}
-	if err != nil {
-		return nil, resp, err
-	}
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, resp, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, resp, fmt.Errorf("GET scaling schedule %s/%s/%s returned status %d: %s", projectID, clusterName, scheduleID, resp.StatusCode, body)
-	}
-	var schedule map[string]any
-	if err := json.Unmarshal(body, &schedule); err != nil {
-		return nil, resp, err
-	}
-	return schedule, resp, nil
-}
-
+// checkExists uses the typed preview SDK (dev-latest), whose scalingSchedules methods send the
+// same `2026-12-09` version header as the resource; move to acc.ConnV2() when the endpoint
+// ships in a tagged versioned SDK release.
 func checkExists(name string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[name]
@@ -246,7 +205,7 @@ func checkExists(name string) resource.TestCheckFunc {
 		if projectID == "" || clusterName == "" || scheduleID == "" {
 			return fmt.Errorf("checkExists, attributes not found for: %s", name)
 		}
-		if _, _, err := getSchedule(context.Background(), projectID, clusterName, scheduleID); err != nil {
+		if _, _, err := acc.ConnPreview().ClustersAPI.GetScalingSchedule(context.Background(), projectID, clusterName, scheduleID).Execute(); err != nil {
 			return fmt.Errorf("scaling schedule (%s/%s/%s) does not exist: %w", projectID, clusterName, scheduleID, err)
 		}
 		return nil
@@ -254,7 +213,6 @@ func checkExists(name string) resource.TestCheckFunc {
 }
 
 func checkDestroy(s *terraform.State) error {
-	ctx := context.Background()
 	for name, rs := range s.RootModule().Resources {
 		if !strings.HasPrefix(name, "mongodbatlas_cluster_scaling_schedule.") {
 			continue
@@ -265,11 +223,11 @@ func checkDestroy(s *terraform.State) error {
 		if projectID == "" || clusterName == "" || scheduleID == "" {
 			return fmt.Errorf("checkDestroy, attributes not found for: %s", name)
 		}
-		_, resp, err := getSchedule(ctx, projectID, clusterName, scheduleID)
+		_, resp, err := acc.ConnPreview().ClustersAPI.GetScalingSchedule(context.Background(), projectID, clusterName, scheduleID).Execute()
 		if err == nil {
 			return fmt.Errorf("scaling schedule (%s/%s/%s) still exists", projectID, clusterName, scheduleID)
 		}
-		if resp == nil || resp.StatusCode != http.StatusNotFound {
+		if !validate.StatusNotFound(resp) {
 			return fmt.Errorf("checkDestroy, could not confirm deletion of scaling schedule (%s/%s/%s): %w", projectID, clusterName, scheduleID, err)
 		}
 	}

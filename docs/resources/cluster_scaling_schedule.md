@@ -109,14 +109,24 @@ Required:
 
 - `type` (String) Type of scaling schedule.
 
-Optional:
+<!-- polymorphic attributes restructured by docpostprocess -->
+The following attributes depend on the value of `type`:
 
-- `days_of_week` (Set of String) Required for type: WEEKLY. Days of the week when the scaling schedule fires. Each day can appear only once.
-- `end_date` (String) Optional for type: WEEKLY. Last date, in `YYYY-MM-DD` format, on which the scaling schedule can fire. Atlas interprets this date in the time zone that `timeZoneId` specifies. If omitted, the scaling schedule fires indefinitely.
-- `local_time` (String) Required for type: WEEKLY. Time of day, in 24-hour `HH:mm` format, when the scaling schedule fires. Atlas interprets this value in the time zone that `timeZoneId` specifies.
-- `scheduled_time` (String) Required for type: ONE_TIME. Date and time when the scaling schedule fires. The value must be in the future and no more than six months from now. This parameter expresses its value in the ISO 8601 timestamp format in UTC, to the second, with a `Z` suffix.
-- `start_date` (String) Optional for type: WEEKLY. First date, in `YYYY-MM-DD` format, on which the scaling schedule can fire. Atlas interprets this date in the time zone that `timeZoneId` specifies. This date can't be in the past or more than six months from now. If this date is today and `localTime` has already passed, the scaling schedule first fires on the next matching day. If omitted, the scaling schedule can fire as soon as you create it.
-- `time_zone_id` (String) Required for type: WEEKLY. IANA time zone identifier that Atlas uses to interpret `localTime`.
+#### `ONE_TIME`
+
+Required:
+- `scheduled_time` (String) Date and time when the scaling schedule fires. The value must be in the future and no more than six months from now. This parameter expresses its value in the ISO 8601 timestamp format in UTC, to the second, with a `Z` suffix.
+
+#### `WEEKLY`
+
+Required:
+- `days_of_week` (Set of String) Days of the week when the scaling schedule fires. Each day can appear only once.
+- `local_time` (String) Time of day, in 24-hour `HH:mm` format, when the scaling schedule fires. Atlas interprets this value in the time zone that `timeZoneId` specifies.
+- `time_zone_id` (String) IANA time zone identifier that Atlas uses to interpret `localTime`.
+
+Optional:
+- `end_date` (String) Last date, in `YYYY-MM-DD` format, on which the scaling schedule can fire. Atlas interprets this date in the time zone that `timeZoneId` specifies. If omitted, the scaling schedule fires indefinitely.
+- `start_date` (String) First date, in `YYYY-MM-DD` format, on which the scaling schedule can fire. Atlas interprets this date in the time zone that `timeZoneId` specifies. This date can't be in the past or more than six months from now. If this date is today and `localTime` has already passed, the scaling schedule first fires on the next matching day. If omitted, the scaling schedule can fire as soon as you create it.
 
 
 <a id="nestedatt--targets"></a>
