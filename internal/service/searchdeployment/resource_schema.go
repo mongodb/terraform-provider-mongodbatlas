@@ -60,6 +60,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 				Optional:            true,
 				MarkdownDescription: "Settings that let Atlas change the Search Node tier of this search deployment on its own. Bounds apply to the whole deployment and Atlas scales each region and shard independently within them.",
 				Attributes: map[string]schema.Attribute{
+					// Required because the API needs `compute` inside `autoScaling`: it echoes `{"compute": {}}` when nothing is set, and `compute = {}` clears the settings.
 					"compute": schema.SingleNestedAttribute{
 						Required:            true,
 						MarkdownDescription: "Settings that control Search Node tier scaling based on load.",

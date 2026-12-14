@@ -384,6 +384,42 @@ func TestAccSearchDeployment_autoScalingEmptyBlock(t *testing.T) {
 				resource.TestCheckNoResourceAttr(resourceID, "auto_scaling.compute.max_instance_tier"),
 			)},
 			acc.TestStepCheckEmptyPlan(emptyCompute),
+			// Refresh must keep the configured empty container (no perpetual diff).
+			{Config: emptyCompute, RefreshState: true, ExpectNonEmptyPlan: false},
+			// Atlas returns the empty compute container, so import matches state.
+			{
+				ResourceName:            resourceID,
+				ImportStateIdFunc:       importStateIDFunc(resourceID),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"delete_on_create_timeout"},
+			},
+		},
+	})
+}
+
+// Risk probes: `{ enabled = false }` and moving from set values to `compute = {}` must not give inconsistent-result errors.
+func TestAccSearchDeployment_autoScalingEmptyRisks(t *testing.T) {
+	var (
+		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
+		base                   = configBasic(projectID, clusterName, "S20_HIGHCPU_NVME", 2, false)
+		withAS                 = func(hcl string) string { return acc.ConfigAddResourceStr(t, base, resourceID, hcl) }
+		disabled               = withAS(`auto_scaling = { compute = { enabled = false } }`)
+		enabled                = withAS(`auto_scaling = { compute = { enabled = true, max_instance_tier = "S50" } }`)
+		emptyCompute           = withAS(`auto_scaling = { compute = {} }`)
+	)
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			{Config: disabled},
+			acc.TestStepCheckEmptyPlan(disabled),
+			{Config: enabled},
+			{Config: emptyCompute}, // set values -> compute = {}
+			acc.TestStepCheckEmptyPlan(emptyCompute),
+			{Config: base}, // block removed after an empty container
+			acc.TestStepCheckEmptyPlan(base),
 		},
 	})
 }
