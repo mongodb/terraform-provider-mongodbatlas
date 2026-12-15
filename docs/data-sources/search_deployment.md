@@ -77,7 +77,7 @@ output "mongodbatlas_search_deployment_encryption_at_rest_provider" {
 - `effective_specs` (Attributes List) Current sizes that the search deployment is actually running. When `auto_scaling` is enabled, Atlas scales each region and shard independently, so these values can differ from the baseline configured in `specs`. (see [below for nested schema](#nestedatt--effective_specs))
 - `encryption_at_rest_provider` (String) Cloud service provider that manages your customer keys to provide an additional layer of Encryption At Rest for the cluster.
 - `id` (String) Unique 24-hexadecimal digit string that identifies the search deployment.
-- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, shown in `effective_specs`. (see [below for nested schema](#nestedatt--specs))
+- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, reported in the `effective_specs` attribute of the `mongodbatlas_search_deployment` data source. (see [below for nested schema](#nestedatt--specs))
 - `state_name` (String) Human-readable label that indicates the current operating condition of this search deployment.
 
 <a id="nestedatt--auto_scaling"></a>

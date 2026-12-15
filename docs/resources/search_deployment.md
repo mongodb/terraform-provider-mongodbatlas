@@ -10,7 +10,7 @@ subcategory: "Atlas Search"
 
 -> **NOTE:** Only a single search deployment resource can be defined for each cluster.
 
--> **NOTE:** `specs` is the baseline size of the search deployment. When `auto_scaling` is enabled, Atlas can run a different tier, which is shown in `effective_specs`. To disable autoscaling, remove the `auto_scaling` block or set `auto_scaling.compute.enabled` to `false`. `auto_scaling.compute` is required whenever the block is present, so `auto_scaling = {}` is rejected; use `compute = {}` to clear the compute settings while keeping the block. If autoscaling is enabled outside of Terraform and the configuration has no `auto_scaling` block, the next plan shows the block being removed, and the next apply to this resource disables autoscaling. Add the `auto_scaling` block to the configuration to keep it.
+-> **NOTE:** `specs` is the baseline size of the search deployment. When `auto_scaling` is enabled, Atlas can run a different tier, which is shown in `effective_specs` of the `mongodbatlas_search_deployment` data source. To disable autoscaling, remove the `auto_scaling` block or set `auto_scaling.compute.enabled` to `false`.
 
 ## Example Usages
 
@@ -80,7 +80,7 @@ output "mongodbatlas_search_deployment_encryption_at_rest_provider" {
 
 - `cluster_name` (String) Label that identifies the cluster to return the search nodes for.
 - `project_id` (String) Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
-- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, shown in `effective_specs`. (see [below for nested schema](#nestedatt--specs))
+- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, reported in the `effective_specs` attribute of the `mongodbatlas_search_deployment` data source. (see [below for nested schema](#nestedatt--specs))
 
 ### Optional
 
@@ -91,7 +91,6 @@ output "mongodbatlas_search_deployment_encryption_at_rest_provider" {
 
 ### Read-Only
 
-- `effective_specs` (Attributes List) Current sizes that the search deployment is actually running. When `auto_scaling` is enabled, Atlas scales each region and shard independently, so these values can differ from the baseline configured in `specs`. (see [below for nested schema](#nestedatt--effective_specs))
 - `encryption_at_rest_provider` (String) Cloud service provider that manages your customer keys to provide an additional layer of Encryption At Rest for the cluster.
 - `id` (String) Unique 24-hexadecimal digit string that identifies the search deployment.
 - `state_name` (String) Human-readable label that indicates the current operating condition of this search deployment.
@@ -130,18 +129,6 @@ Optional:
 - `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), and "h" (hours). Default: `3h`.
 - `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), and "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs. Default: `3h`.
 - `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), and "h" (hours). Default: `3h`.
-
-
-<a id="nestedatt--effective_specs"></a>
-### Nested Schema for `effective_specs`
-
-Read-Only:
-
-- `cloud_provider` (String) Cloud service provider on which the Search Nodes are provisioned.
-- `instance_size` (String) Hardware specification (instance size) that the Search Nodes currently run.
-- `node_count` (Number) Number of Search Nodes currently running for this configuration.
-- `region_name` (String) Cloud provider region where the Search Nodes are provisioned.
-- `shard_id` (String) Shard that owns this Search Node configuration.
 
 ## Import 
 Search node resource can be imported using the project ID and cluster name, in the format `{project_id}/{cluster_name}`, e.g.
