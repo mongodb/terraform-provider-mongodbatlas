@@ -148,7 +148,7 @@ type Attribute struct {
 	ListTypeAsMap               bool                     `yaml:"list_type_as_map,omitempty"`      // Flags API property to be defined as a Map type while API defines as list of key-value pairs (used for tags and labels).
 	SkipStateListMerge          bool                     `yaml:"skip_state_list_merge,omitempty"` // When true, nested list elements are not merged with state during unmarshal.
 	ImmutableComputed           bool                     `yaml:"immutable_computed,omitempty"`    // When true, adds UseStateForUnknown plan modifier for computed attributes.
-	RequiresReplace             bool                     `yaml:"requires_replace,omitempty"`      // When true, adds RequiresReplace plan modifier so a change replaces the resource; replaces CreateOnly.
+	RequiresReplace             bool                     `yaml:"requires_replace,omitempty"`      // When true, adds RequiresReplace plan modifier so a change replaces the resource.
 }
 
 func (a *Attribute) NestedObject() *NestedAttributeObject {
