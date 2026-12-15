@@ -22,7 +22,7 @@ variable "region_name" {
 }
 
 variable "instance_size" {
-  description = "Instance size the cluster runs outside the scheduled scaling windows."
+  description = "Initial instance size of the MongoDB Atlas cluster; the example does not schedule a return to this tier after a schedule fires."
   type        = string
   default     = "M10"
 }

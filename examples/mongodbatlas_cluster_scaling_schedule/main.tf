@@ -52,11 +52,13 @@ resource "mongodbatlas_cluster_scaling_schedule" "weekly" {
     electable_specs = {
       instance_size = var.scaling_instance_size
     }
-    cloud_provider_options = [{
+    # `ebs_volume_type` and configurable IOPS apply only to AWS; other providers
+    # scale with their default storage configuration.
+    cloud_provider_options = var.cloud_provider == "AWS" ? [{
       provider_name   = var.cloud_provider
       disk_iops       = var.disk_iops
       ebs_volume_type = "PROVISIONED"
-    }]
+    }] : []
   }]
 }
 

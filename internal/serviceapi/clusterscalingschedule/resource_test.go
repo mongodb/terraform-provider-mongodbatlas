@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,8 +18,38 @@ import (
 
 const resourceName = "mongodbatlas_cluster_scaling_schedule.test"
 
+// futureScheduleDates and futureScheduledTime memoize their values so repeated config builds
+// within a test run produce identical configuration: the empty-plan step after import compares
+// exact values, so a computed date that crossed midnight UTC between builds would diff.
+var (
+	scheduleValuesOnce   sync.Once
+	scheduleStartDate    string
+	scheduleEndDate      string
+	scheduleOneTimeValue string
+)
+
+func futureScheduleDates() (startDate, endDate string) {
+	computeScheduleValues()
+	return scheduleStartDate, scheduleEndDate
+}
+
+func futureScheduledTime() string {
+	computeScheduleValues()
+	return scheduleOneTimeValue
+}
+
+func computeScheduleValues() {
+	scheduleValuesOnce.Do(func() {
+		now := time.Now().In(time.UTC)
+		scheduleStartDate = now.AddDate(0, 0, 1).Format("2006-01-02")
+		scheduleEndDate = now.AddDate(0, 0, 8).Format("2006-01-02")
+		scheduleOneTimeValue = now.Add(48 * time.Hour).Format("2006-01-02T15:04:05Z")
+	})
+}
+
 func TestAccClusterScalingSchedule_basic(t *testing.T) {
 	clusterInfo := acc.GetClusterInfo(t, &acc.ClusterRequest{MongoDBMajorVersion: "9.0"})
+	var scheduleID string
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 acc.PreCheckBasicSleep(t, &clusterInfo, "", ""),
@@ -38,10 +69,23 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 				ExpectError: regexp.MustCompile(`must be set when type is "WEEKLY"`),
 			},
 			{
+				// Offline validation rejects an unknown schedule type at plan time.
+				Config:      configWeeklyInvalidType(&clusterInfo),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`schedule\.type value must be one of`),
+			},
+			{
+				// Offline validation rejects an empty targets collection at plan time.
+				Config:      configWeeklyEmptyTargets(&clusterInfo),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Attribute targets list must contain at least 1 elements`),
+			},
+			{
 				Config: configWeekly(&clusterInfo, true, true),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkBasic(clusterInfo.ProjectID, clusterInfo.Name),
 					checkExists(resourceName),
+					captureScheduleID(resourceName, &scheduleID),
 				),
 			},
 			{
@@ -50,6 +94,20 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 				ImportState:                          true,
 				ImportStateVerify:                    true,
 				ImportStateVerifyIdentifierAttribute: "schedule_id",
+			},
+			{
+				// After import, planning the same configuration must produce no diff for the immutable fields.
+				Config:   configWeekly(&clusterInfo, true, true),
+				PlanOnly: true,
+			},
+			{
+				// Deleting the schedule while keeping the cluster proves the DELETE endpoint call:
+				// teardown cluster deletion would otherwise cascade the schedules and mask a no-op delete.
+				Config: clusterInfo.TerraformStr,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkScheduleDeleted(clusterInfo.ProjectID, clusterInfo.Name, &scheduleID),
+					checkClusterExists(clusterInfo.ProjectID, clusterInfo.Name),
+				),
 			},
 		},
 	})
@@ -89,8 +147,7 @@ func configWeekly(info *acc.ClusterInfo, withTargets, withDates bool) string {
 	timeZoneID := "America/New_York"
 	datesHCL := ""
 	if withDates {
-		startDate := time.Now().In(time.UTC).AddDate(0, 0, 1).Format("2006-01-02")
-		endDate := time.Now().In(time.UTC).AddDate(0, 0, 8).Format("2006-01-02")
+		startDate, endDate := futureScheduleDates()
 		datesHCL = fmt.Sprintf("\n\t\t\tstart_date = %q\n\t\t\tend_date   = %q", startDate, endDate)
 	}
 	targetsHCL := ""
@@ -147,11 +204,55 @@ func configWeeklyMissingRequired(info *acc.ClusterInfo) string {
 	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef)
 }
 
+// configWeeklyInvalidType builds a WEEKLY-like schedule config whose `type` is not a valid
+// schedule type so the enum validation rejects it at plan time.
+func configWeeklyInvalidType(info *acc.ClusterInfo) string {
+	return fmt.Sprintf(`
+		%[1]s
+
+		resource "mongodbatlas_cluster_scaling_schedule" "test" {
+			project_id   = %[2]q
+			cluster_name = %[3]s
+			schedule = {
+				type         = "DAILY"
+				days_of_week = ["FRIDAY"]
+				local_time   = "20:00"
+				time_zone_id = "America/New_York"
+			}
+			targets = [{
+				electable_specs = {
+					instance_size = "M20"
+				}
+			}]
+		}
+	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef)
+}
+
+// configWeeklyEmptyTargets builds a schedule config whose `targets` collection is empty so the
+// collection-size validation rejects it at plan time.
+func configWeeklyEmptyTargets(info *acc.ClusterInfo) string {
+	return fmt.Sprintf(`
+		%[1]s
+
+		resource "mongodbatlas_cluster_scaling_schedule" "test" {
+			project_id   = %[2]q
+			cluster_name = %[3]s
+			schedule = {
+				type         = "WEEKLY"
+				days_of_week = ["FRIDAY"]
+				local_time   = "20:00"
+				time_zone_id = "America/New_York"
+			}
+			targets = []
+		}
+	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef)
+}
+
 // configOneTime builds a ONE_TIME schedule config. With `weeklyAttrs`, WEEKLY-only attributes
 // are added so discriminator validation rejects the configuration. With `withTargets`, the
 // targets block scales to a larger instance size.
 func configOneTime(info *acc.ClusterInfo, weeklyAttrs, withTargets bool) string {
-	scheduledTime := time.Now().In(time.UTC).Add(48 * time.Hour).Format("2006-01-02T15:04:05Z")
+	scheduledTime := futureScheduledTime()
 	weeklyAttrsHCL := ""
 	if weeklyAttrs {
 		weeklyAttrsHCL = "\n\t\t\tdays_of_week = [\"MONDAY\"]\n\t\t\tlocal_time   = \"20:00\"\n\t\t\ttime_zone_id = \"America/New_York\""
@@ -208,6 +309,46 @@ func checkExists(name string) resource.TestCheckFunc {
 		}
 		if _, _, err := acc.ConnPreview().ClustersAPI.GetScalingSchedule(context.Background(), projectID, clusterName, scheduleID).Execute(); err != nil {
 			return fmt.Errorf("scaling schedule (%s/%s/%s) does not exist: %w", projectID, clusterName, scheduleID, err)
+		}
+		return nil
+	}
+}
+
+func captureScheduleID(name string, scheduleID *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[name]
+		if !ok {
+			return fmt.Errorf("not found: %s", name)
+		}
+		if id := rs.Primary.Attributes["schedule_id"]; id != "" {
+			*scheduleID = id
+		}
+		return nil
+	}
+}
+
+// checkScheduleDeleted verifies the schedule is gone from Atlas while the cluster still exists,
+// proving the resource DELETE call ran rather than a cascade from a cluster deletion.
+func checkScheduleDeleted(projectID, clusterName string, scheduleID *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if scheduleID == nil || *scheduleID == "" {
+			return fmt.Errorf("checkScheduleDeleted, no schedule ID captured")
+		}
+		_, resp, err := acc.ConnPreview().ClustersAPI.GetScalingSchedule(context.Background(), projectID, clusterName, *scheduleID).Execute()
+		if err == nil {
+			return fmt.Errorf("scaling schedule (%s/%s/%s) still exists", projectID, clusterName, *scheduleID)
+		}
+		if !validate.StatusNotFound(resp) {
+			return fmt.Errorf("checkScheduleDeleted, expected not found for scaling schedule (%s/%s/%s): %w", projectID, clusterName, *scheduleID, err)
+		}
+		return nil
+	}
+}
+
+func checkClusterExists(projectID, clusterName string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if _, _, err := acc.ConnPreview().ClustersAPI.GetCluster(context.Background(), projectID, clusterName).Execute(); err != nil {
+			return fmt.Errorf("cluster (%s/%s) does not exist: %w", projectID, clusterName, err)
 		}
 		return nil
 	}
