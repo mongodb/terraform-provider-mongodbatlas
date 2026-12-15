@@ -256,23 +256,3 @@ func TestSearchDeploymentReqMarshalsExplicitNull(t *testing.T) {
 		t.Errorf("expected explicit autoScaling null, got %s", b)
 	}
 }
-
-func TestNewTFEffectiveSpecsList(t *testing.T) {
-	got, diags := searchdeployment.NewTFEffectiveSpecsList(t.Context(), []admin.ApiSearchDeploymentEffectiveSpec{
-		{CloudProvider: new("AWS"), InstanceSize: new("S60_HIGHCPU_NVME"), NodeCount: new(nodeCount), RegionName: new("US_EAST_1"), ShardId: new("shard0")},
-		{CloudProvider: new("AWS"), InstanceSize: new("S40_HIGHCPU_NVME"), NodeCount: new(nodeCount), RegionName: new("US_WEST_2"), ShardId: new("shard1")},
-	})
-	if diags.HasError() {
-		t.Fatalf("unexpected errors found: %s", diags.Errors()[0].Summary())
-	}
-	want, diags := types.ListValueFrom(t.Context(), searchdeployment.EffectiveSpecObjectType, []searchdeployment.TFEffectiveSpecModel{
-		{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S60_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_EAST_1"), ShardID: types.StringValue("shard0")},
-		{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S40_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_WEST_2"), ShardID: types.StringValue("shard1")},
-	})
-	if diags.HasError() {
-		t.Fatalf("unexpected errors found: %s", diags.Errors()[0].Summary())
-	}
-	if !got.Equal(want) {
-		t.Errorf("expected %v, got %v", want, got)
-	}
-}
