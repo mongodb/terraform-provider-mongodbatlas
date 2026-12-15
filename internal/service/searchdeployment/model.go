@@ -77,11 +77,6 @@ func NewTFSearchDeployment(ctx context.Context, clusterName string, deployResp *
 	}
 	result.AutoScaling = autoScaling
 
-	effectiveSpecsList, effectiveDiags := types.ListValueFrom(ctx, EffectiveSpecObjectType, newTFEffectiveSpecsModel(deployResp.GetEffectiveSpecs()))
-	if effectiveDiags.HasError() {
-		return nil, effectiveDiags
-	}
-	result.EffectiveSpecs = effectiveSpecsList
 	return &result, nil
 }
 
@@ -117,6 +112,11 @@ func newTFComputeAutoScalingModel(compute *admin.ApiSearchComputeAutoScaling) TF
 		Enabled:         types.BoolPointerValue(compute.Enabled),
 		MaxInstanceTier: types.StringPointerValue(compute.MaxInstanceTier),
 	}
+}
+
+// newTFEffectiveSpecsList is only used by the data source: effective fields are not exposed in the resource to reduce plan verbosity.
+func newTFEffectiveSpecsList(ctx context.Context, specs []admin.ApiSearchDeploymentEffectiveSpec) (types.List, diag.Diagnostics) {
+	return types.ListValueFrom(ctx, EffectiveSpecObjectType, newTFEffectiveSpecsModel(specs))
 }
 
 func newTFEffectiveSpecsModel(specs []admin.ApiSearchDeploymentEffectiveSpec) []TFEffectiveSpecModel {

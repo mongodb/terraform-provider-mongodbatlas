@@ -54,7 +54,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 						},
 					},
 				},
-				MarkdownDescription: "List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, shown in `effective_specs`.",
+				MarkdownDescription: "List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, reported in the `effective_specs` attribute of the `mongodbatlas_search_deployment` data source.",
 			},
 			"auto_scaling": schema.SingleNestedAttribute{
 				Optional:            true,
@@ -73,34 +73,6 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 								Optional:            true,
 								MarkdownDescription: "Highest Search Node tier that Atlas can scale up to, such as `S30` or `S140`. Required when `enabled` is `true`. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs` (e.g. `S30_HIGHCPU_NVME`).",
 							},
-						},
-					},
-				},
-			},
-			"effective_specs": schema.ListNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "Current sizes that the search deployment is actually running. When `auto_scaling` is enabled, Atlas scales each region and shard independently, so these values can differ from the baseline configured in `specs`.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"cloud_provider": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Cloud service provider on which the Search Nodes are provisioned.",
-						},
-						"instance_size": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Hardware specification (instance size) that the Search Nodes currently run.",
-						},
-						"node_count": schema.Int64Attribute{
-							Computed:            true,
-							MarkdownDescription: "Number of Search Nodes currently running for this configuration.",
-						},
-						"region_name": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Cloud provider region where the Search Nodes are provisioned.",
-						},
-						"shard_id": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Shard that owns this Search Node configuration.",
 						},
 					},
 				},
@@ -140,7 +112,6 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 type TFSearchDeploymentRSModel struct {
 	Specs                    types.List     `tfsdk:"specs"`
 	AutoScaling              types.Object   `tfsdk:"auto_scaling"`
-	EffectiveSpecs           types.List     `tfsdk:"effective_specs"`
 	ID                       types.String   `tfsdk:"id"`
 	ClusterName              types.String   `tfsdk:"cluster_name"`
 	ProjectID                types.String   `tfsdk:"project_id"`

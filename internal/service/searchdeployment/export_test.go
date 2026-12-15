@@ -1,0 +1,3 @@
+package searchdeployment
+
+var NewTFEffectiveSpecsList = newTFEffectiveSpecsList

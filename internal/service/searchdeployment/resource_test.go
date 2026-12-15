@@ -257,7 +257,7 @@ func autoScalingChecks(targetName string, enabled bool, maxTier string) []resour
 
 func newSearchNodeTestStep(resourceName, projectID, clusterName, instanceSize string, searchNodeCount int) resource.TestStep {
 	resourceChecks := searchNodeChecks(resourceName, clusterName, instanceSize, searchNodeCount)
-	dataSourceChecks := searchNodeChecks(dataSourceID, clusterName, instanceSize, searchNodeCount)
+	dataSourceChecks := append(searchNodeChecks(dataSourceID, clusterName, instanceSize, searchNodeCount), resource.TestCheckResourceAttrSet(dataSourceID, "effective_specs.#"))
 	return resource.TestStep{
 		Config: configBasic(projectID, clusterName, instanceSize, searchNodeCount, false),
 		Check:  resource.ComposeAggregateTestCheckFunc(append(resourceChecks, dataSourceChecks...)...),

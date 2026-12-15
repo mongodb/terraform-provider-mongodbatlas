@@ -54,7 +54,6 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 				StateName:                types.StringValue(stateName),
 				Specs:                    tfSpecsList(t, instanceSize, nodeCount),
 				AutoScaling:              types.ObjectNull(searchdeployment.AutoScalingObjectType.AttrTypes),
-				EffectiveSpecs:           tfEffectiveSpecsList(t, []searchdeployment.TFEffectiveSpecModel{}),
 				EncryptionAtRestProvider: types.StringValue(earProvider),
 			},
 		},
@@ -78,16 +77,12 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 				},
 			},
 			expectedTFModel: &searchdeployment.TFSearchDeploymentRSModel{
-				ID:          types.StringValue(dummyDeploymentID),
-				ClusterName: types.StringValue(clusterName),
-				ProjectID:   types.StringValue(dummyProjectID),
-				StateName:   types.StringValue(stateName),
-				Specs:       tfSpecsList(t, "S40_HIGHCPU_NVME", nodeCount),
-				AutoScaling: tfAutoScaling(types.BoolValue(true), types.StringValue("S60")),
-				EffectiveSpecs: tfEffectiveSpecsList(t, []searchdeployment.TFEffectiveSpecModel{
-					{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S60_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_EAST_1"), ShardID: types.StringValue("shard0")},
-					{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S40_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_WEST_2"), ShardID: types.StringValue("shard1")},
-				}),
+				ID:                       types.StringValue(dummyDeploymentID),
+				ClusterName:              types.StringValue(clusterName),
+				ProjectID:                types.StringValue(dummyProjectID),
+				StateName:                types.StringValue(stateName),
+				Specs:                    tfSpecsList(t, "S40_HIGHCPU_NVME", nodeCount),
+				AutoScaling:              tfAutoScaling(types.BoolValue(true), types.StringValue("S60")),
 				EncryptionAtRestProvider: types.StringNull(),
 			},
 		},
@@ -110,7 +105,6 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 				StateName:                types.StringValue(stateName),
 				Specs:                    tfSpecsList(t, instanceSize, nodeCount),
 				AutoScaling:              tfAutoScaling(types.BoolValue(false), types.StringNull()),
-				EffectiveSpecs:           tfEffectiveSpecsList(t, []searchdeployment.TFEffectiveSpecModel{}),
 				EncryptionAtRestProvider: types.StringNull(),
 			},
 		},
@@ -241,15 +235,6 @@ func tfSpecsList(t *testing.T, instanceSize string, nodeCount int64) basetypes.L
 	return tfSpecsList
 }
 
-func tfEffectiveSpecsList(t *testing.T, effectiveSpecs []searchdeployment.TFEffectiveSpecModel) basetypes.ListValue {
-	t.Helper()
-	tfEffectiveSpecsList, diags := types.ListValueFrom(t.Context(), searchdeployment.EffectiveSpecObjectType, effectiveSpecs)
-	if diags.HasError() {
-		t.Errorf("failed to create terraform effective specs list model: %s", diags.Errors()[0].Summary())
-	}
-	return tfEffectiveSpecsList
-}
-
 func tfAutoScaling(enabled types.Bool, maxTier types.String) types.Object {
 	return types.ObjectValueMust(searchdeployment.AutoScalingObjectType.AttrTypes, map[string]attr.Value{
 		"compute": types.ObjectValueMust(searchdeployment.ComputeAutoScalingObjectType.AttrTypes, map[string]attr.Value{
@@ -269,5 +254,25 @@ func TestSearchDeploymentReqMarshalsExplicitNull(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"autoScaling":null`) {
 		t.Errorf("expected explicit autoScaling null, got %s", b)
+	}
+}
+
+func TestNewTFEffectiveSpecsList(t *testing.T) {
+	got, diags := searchdeployment.NewTFEffectiveSpecsList(t.Context(), []admin.ApiSearchDeploymentEffectiveSpec{
+		{CloudProvider: new("AWS"), InstanceSize: new("S60_HIGHCPU_NVME"), NodeCount: new(nodeCount), RegionName: new("US_EAST_1"), ShardId: new("shard0")},
+		{CloudProvider: new("AWS"), InstanceSize: new("S40_HIGHCPU_NVME"), NodeCount: new(nodeCount), RegionName: new("US_WEST_2"), ShardId: new("shard1")},
+	})
+	if diags.HasError() {
+		t.Fatalf("unexpected errors found: %s", diags.Errors()[0].Summary())
+	}
+	want, diags := types.ListValueFrom(t.Context(), searchdeployment.EffectiveSpecObjectType, []searchdeployment.TFEffectiveSpecModel{
+		{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S60_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_EAST_1"), ShardID: types.StringValue("shard0")},
+		{CloudProvider: types.StringValue("AWS"), InstanceSize: types.StringValue("S40_HIGHCPU_NVME"), NodeCount: types.Int64Value(nodeCount), RegionName: types.StringValue("US_WEST_2"), ShardID: types.StringValue("shard1")},
+	})
+	if diags.HasError() {
+		t.Fatalf("unexpected errors found: %s", diags.Errors()[0].Summary())
+	}
+	if !got.Equal(want) {
+		t.Errorf("expected %v, got %v", want, got)
 	}
 }
