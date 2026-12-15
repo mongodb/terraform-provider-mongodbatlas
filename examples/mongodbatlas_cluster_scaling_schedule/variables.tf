@@ -33,10 +33,16 @@ variable "scaling_instance_size" {
   default     = "M30"
 }
 
+variable "disk_size_gb" {
+  description = "Storage capacity of the cluster's instance data volumes in gigabytes. PROVISIONED IOPS is bounded by the volume size, so the default supports the default `disk_iops`."
+  type        = number
+  default     = 40
+}
+
 variable "disk_iops" {
   description = "Maximum input/output operations per second for storage attached to the nodes after scaling."
   type        = number
-  default     = 3000
+  default     = 2000
 }
 
 variable "time_zone_id" {

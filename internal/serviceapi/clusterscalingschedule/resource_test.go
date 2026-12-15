@@ -48,7 +48,9 @@ func computeScheduleValues() {
 }
 
 func TestAccClusterScalingSchedule_basic(t *testing.T) {
-	clusterInfo := acc.GetClusterInfo(t, &acc.ClusterRequest{MongoDBMajorVersion: "9.0"})
+	// DiskSizeGb 40 with PROVISIONED IOPS 2000 matches the advanced cluster test precedent that
+	// avoids diskIOPS validation failure (PROVISIONED IOPS is bounded by the volume size).
+	clusterInfo := acc.GetClusterInfo(t, &acc.ClusterRequest{MongoDBMajorVersion: "9.0", DiskSizeGb: 40})
 	var scheduleID string
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -58,7 +60,7 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				// Schema-level discriminator validation: WEEKLY-only attributes are rejected for ONE_TIME.
-				Config:      configOneTime(&clusterInfo, true, true),
+				Config:      configOneTime(&clusterInfo, true),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`is not allowed when type is "ONE_TIME"`),
 			},
@@ -81,9 +83,10 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 				ExpectError: regexp.MustCompile(`Attribute targets list must contain at least 1 elements`),
 			},
 			{
-				Config: configWeekly(&clusterInfo, true, true),
+				Config: configWeekly(&clusterInfo),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					checkBasic(clusterInfo.ProjectID, clusterInfo.Name),
+					checkBasic(clusterInfo.ProjectID, clusterInfo.Name, "WEEKLY", "M30"),
+					checkWeeklyProviderOptions(),
 					checkExists(resourceName),
 					captureScheduleID(resourceName, &scheduleID),
 				),
@@ -97,7 +100,7 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 			},
 			{
 				// After import, planning the same configuration must produce no diff for the immutable fields.
-				Config:   configWeekly(&clusterInfo, true, true),
+				Config:   configWeekly(&clusterInfo),
 				PlanOnly: true,
 			},
 			{
@@ -114,7 +117,7 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 }
 
 func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
-	clusterInfo := acc.GetClusterInfo(t, &acc.ClusterRequest{MongoDBMajorVersion: "9.0"})
+	clusterInfo := acc.GetClusterInfo(t, &acc.ClusterRequest{MongoDBMajorVersion: "9.0", DiskSizeGb: 40})
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 acc.PreCheckBasicSleep(t, &clusterInfo, "", ""),
@@ -122,9 +125,9 @@ func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: configOneTime(&clusterInfo, false, true),
+				Config: configOneTime(&clusterInfo, false),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					checkBasic(clusterInfo.ProjectID, clusterInfo.Name),
+					checkBasic(clusterInfo.ProjectID, clusterInfo.Name, "ONE_TIME", "M20"),
 					checkExists(resourceName),
 				),
 			},
@@ -139,20 +142,14 @@ func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
 	})
 }
 
-// configWeekly builds a WEEKLY schedule config. With `withTargets`, the targets block includes
-// provisioned IOPS through `cloud_provider_options`; `withDates` adds the optional
-// `start_date`/`end_date` client-owned fields.
-func configWeekly(info *acc.ClusterInfo, withTargets, withDates bool) string {
+// configWeekly builds a WEEKLY schedule config targeting M30 with provisioned IOPS through
+// `cloud_provider_options` and the optional `start_date`/`end_date` client-owned fields.
+func configWeekly(info *acc.ClusterInfo) string {
 	daysHCL := `["FRIDAY", "SATURDAY"]`
 	timeZoneID := "America/New_York"
-	datesHCL := ""
-	if withDates {
-		startDate, endDate := futureScheduleDates()
-		datesHCL = fmt.Sprintf("\n\t\t\tstart_date = %q\n\t\t\tend_date   = %q", startDate, endDate)
-	}
-	targetsHCL := ""
-	if withTargets {
-		targetsHCL = `
+	startDate, endDate := futureScheduleDates()
+	datesHCL := fmt.Sprintf("\n\t\t\tstart_date = %q\n\t\t\tend_date   = %q", startDate, endDate)
+	targetsHCL := `
 	targets = [{
 		electable_specs = {
 			# PROVISIONED IOPS on AWS requires Gen1 M30 or higher.
@@ -160,11 +157,10 @@ func configWeekly(info *acc.ClusterInfo, withTargets, withDates bool) string {
 		}
 		cloud_provider_options = [{
 			provider_name   = "AWS"
-			disk_iops       = 3000
+			disk_iops       = 2000
 			ebs_volume_type = "PROVISIONED"
 		}]
 	}]`
-	}
 	return fmt.Sprintf(`
 		%[1]s
 
@@ -248,24 +244,20 @@ func configWeeklyEmptyTargets(info *acc.ClusterInfo) string {
 	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef)
 }
 
-// configOneTime builds a ONE_TIME schedule config. With `weeklyAttrs`, WEEKLY-only attributes
-// are added so discriminator validation rejects the configuration. With `withTargets`, the
-// targets block scales to a larger instance size.
-func configOneTime(info *acc.ClusterInfo, weeklyAttrs, withTargets bool) string {
+// configOneTime builds a ONE_TIME schedule config scaling to M20. With `weeklyAttrs`,
+// WEEKLY-only attributes are added so discriminator validation rejects the configuration.
+func configOneTime(info *acc.ClusterInfo, weeklyAttrs bool) string {
 	scheduledTime := futureScheduledTime()
 	weeklyAttrsHCL := ""
 	if weeklyAttrs {
 		weeklyAttrsHCL = "\n\t\t\tdays_of_week = [\"MONDAY\"]\n\t\t\tlocal_time   = \"20:00\"\n\t\t\ttime_zone_id = \"America/New_York\""
 	}
-	targetsHCL := ""
-	if withTargets {
-		targetsHCL = `
+	targetsHCL := `
 	targets = [{
 		electable_specs = {
 			instance_size = "M20"
 		}
 	}]`
-	}
 	return fmt.Sprintf(`
 		%[1]s
 
@@ -281,15 +273,28 @@ func configOneTime(info *acc.ClusterInfo, weeklyAttrs, withTargets bool) string 
 	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef, scheduledTime, weeklyAttrsHCL, targetsHCL)
 }
 
-func checkBasic(projectID, clusterName string) resource.TestCheckFunc {
+func checkBasic(projectID, clusterName, scheduleType, instanceSize string) resource.TestCheckFunc {
 	checks := []resource.TestCheckFunc{
 		resource.TestCheckResourceAttr(resourceName, "project_id", projectID),
 		resource.TestCheckResourceAttr(resourceName, "cluster_name", clusterName),
+		resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
 		resource.TestCheckResourceAttrSet(resourceName, "schedule_id"),
 		resource.TestCheckResourceAttrSet(resourceName, "created_at"),
-		resource.TestCheckResourceAttrSet(resourceName, "status"),
+		resource.TestCheckResourceAttrSet(resourceName, "next_scheduled_time"),
+		resource.TestCheckResourceAttr(resourceName, "schedule.type", scheduleType),
+		resource.TestCheckResourceAttr(resourceName, "targets.0.electable_specs.instance_size", instanceSize),
+		// A healthy schedule has no status reason; this also guards the stale-state hook.
+		resource.TestCheckResourceAttr(resourceName, "status_reason.%", "0"),
 	}
 	return resource.ComposeAggregateTestCheckFunc(checks...)
+}
+
+func checkWeeklyProviderOptions() resource.TestCheckFunc {
+	return resource.ComposeAggregateTestCheckFunc(
+		resource.TestCheckResourceAttr(resourceName, "targets.0.cloud_provider_options.0.provider_name", "AWS"),
+		resource.TestCheckResourceAttr(resourceName, "targets.0.cloud_provider_options.0.disk_iops", "2000"),
+		resource.TestCheckResourceAttr(resourceName, "targets.0.cloud_provider_options.0.ebs_volume_type", "PROVISIONED"),
+	)
 }
 
 // checkExists uses the typed preview SDK (dev-latest), whose scalingSchedules methods send the

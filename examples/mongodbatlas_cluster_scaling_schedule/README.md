@@ -2,7 +2,7 @@
 
 This example creates a cluster and two scaling schedules for it: a recurring weekly window that scales the cluster up with provisioned IOPS, and a one-time scale-up event. Scaling schedules are immutable, so changing one means deleting and recreating the resource.
 
-The cluster's `instance_size` is the tier the cluster starts at; the example does not schedule a return to it, so the cluster keeps the tier of the last schedule that fired. Configure MongoDB Atlas provider credentials with environment variables, then supply the project ID:
+The cluster's `instance_size` is the tier the cluster starts at; the example does not schedule a return to it, so the cluster keeps the tier of the last schedule that fired. The same schedule shape scales several clusters when you share it through `locals` and create one resource per cluster with `for_each`. Configure MongoDB Atlas provider credentials with environment variables, then supply the project ID:
 
 ```hcl
 project_id = "0123456789abcdef01234567"

@@ -30,6 +30,7 @@ resource "mongodbatlas_advanced_cluster" "this" {
     region_configs = [{
       electable_specs = {
         instance_size = var.instance_size
+        disk_size_gb  = var.disk_size_gb
         node_count    = 3
       }
       provider_name = var.cloud_provider
@@ -38,11 +39,16 @@ resource "mongodbatlas_advanced_cluster" "this" {
     }]
   }]
 
-  # Scheduled scaling changes the cluster's instance size outside Terraform, so
-  # ignore_changes keeps the next apply from reverting it. See the advanced cluster
-  # documentation for the trade-offs of ignoring instance size drift.
+  # Scheduled scaling changes the cluster's specs outside Terraform, so ignore_changes
+  # keeps the next apply from reverting them. When auto-scaling is enabled, Atlas may
+  # adjust all three spec fields; see the advanced cluster documentation for the trade-offs.
   lifecycle {
-    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.instance_size]
+    ignore_changes = [
+      replication_specs[0].region_configs[0].electable_specs.instance_size,
+      replication_specs[0].region_configs[0].electable_specs.disk_size_gb,
+      replication_specs[0].region_configs[0].electable_specs.disk_iops,
+      replication_specs[0].region_configs[0].electable_specs.ebs_volume_type,
+    ]
   }
 }
 
@@ -65,6 +71,7 @@ resource "mongodbatlas_cluster_scaling_schedule" "weekly" {
 
   targets = [{
     electable_specs = {
+      # PROVISIONED IOPS on AWS requires Gen1 M30 or higher.
       instance_size = var.scaling_instance_size
     }
     # `ebs_volume_type` and configurable IOPS apply only to AWS; other providers
