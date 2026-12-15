@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -160,27 +161,21 @@ func TestAccSearchDeployment_multiRegion(t *testing.T) {
 func TestAccSearchDeployment_autoScaling(t *testing.T) {
 	var (
 		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
-		specsConfig            = configBasic(projectID, clusterName, "S20_HIGHCPU_NVME", 2, false)
-		configWithAutoScaling  = func(autoScalingHCL string) string {
-			return acc.ConfigAddResourceStr(t, specsConfig, resourceID, autoScalingHCL)
+		specsConfig            = configAutoScaling(t, projectID, clusterName, "")
+		enabledStep            = func(maxTier string) resource.TestStep {
+			return resource.TestStep{
+				Config: configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL(maxTier)),
+				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, true, maxTier)...),
+			}
 		}
-		enabledWithMax = `auto_scaling = {
-			compute = {
-				enabled           = true
-				max_instance_tier = %q
+		errorStep = func(autoScalingHCL, errRegex string) resource.TestStep {
+			return resource.TestStep{
+				Config:      configAutoScaling(t, projectID, clusterName, autoScalingHCL),
+				ExpectError: regexp.MustCompile(errRegex),
 			}
-		}`
-		disabled = `auto_scaling = {
-			compute = {
-				enabled = false
-			}
-		}`
-		disabledWithMax = `auto_scaling = {
-			compute = {
-				enabled           = false
-				max_instance_tier = "S50"
-			}
-		}`
+		}
+		disabled        = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false } }`)
+		disabledWithMax = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false, max_instance_tier = "S50" } }`)
 	)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { acc.PreCheckBasic(t) },
@@ -188,14 +183,14 @@ func TestAccSearchDeployment_autoScaling(t *testing.T) {
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S30")),
-				Check: resource.ComposeAggregateTestCheckFunc(append(
-					append(searchNodeChecks(resourceID, clusterName, "S20_HIGHCPU_NVME", 2), searchNodeChecks(dataSourceID, clusterName, "S20_HIGHCPU_NVME", 2)...),
-					append(autoScalingChecks(resourceID, true, "S30"), autoScalingChecks(dataSourceID, true, "S30")...)...,
+				Config: configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S30")),
+				Check: resource.ComposeAggregateTestCheckFunc(slices.Concat(
+					searchNodeChecks(resourceID, clusterName, "S20_HIGHCPU_NVME", 2), searchNodeChecks(dataSourceID, clusterName, "S20_HIGHCPU_NVME", 2),
+					autoScalingChecks(resourceID, true, "S30"), autoScalingChecks(dataSourceID, true, "S30"),
 				)...),
 			},
 			{
-				Config: configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S40")),
+				Config: configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S40")),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(resourceID, plancheck.ResourceActionUpdate)},
 				},
@@ -210,34 +205,22 @@ func TestAccSearchDeployment_autoScaling(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(resourceID, plancheck.ResourceActionUpdate)},
 				},
-				Check: resource.TestCheckNoResourceAttr(resourceID, "auto_scaling.compute.enabled"),
+				Check: resource.ComposeAggregateTestCheckFunc(autoScalingUnsetChecks(resourceID)...),
 			},
 			acc.TestStepCheckEmptyPlan(specsConfig),
+			enabledStep("S30"),
 			{
-				Config: configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S30")),
-				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, true, "S30")...),
-			},
-			{
-				Config: configWithAutoScaling(disabledWithMax),
+				Config: disabledWithMax,
 				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, false, "S50")...),
 			},
 			{
-				Config: configWithAutoScaling(disabled),
+				Config: disabled,
 				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, false, "")...),
 			},
 			importStep(),
-			{
-				Config:      configWithAutoScaling(`auto_scaling = { compute = { enabled = true } }`),
-				ExpectError: regexp.MustCompile(`(?i)maxInstanceTier`),
-			},
-			{
-				Config:      configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S10")), // below the S20 baseline
-				ExpectError: regexp.MustCompile(`(?i)starting tier`),
-			},
-			{
-				Config:      configWithAutoScaling(fmt.Sprintf(enabledWithMax, "S999")),
-				ExpectError: regexp.MustCompile(`(?i)S999|invalid enum`),
-			},
+			errorStep(`auto_scaling = { compute = { enabled = true } }`, `(?i)maxInstanceTier`),
+			errorStep(autoScalingEnabledHCL("S10"), `(?i)starting tier`), // below the S20 baseline
+			errorStep(autoScalingEnabledHCL("S999"), `(?i)S999|invalid enum`),
 		},
 	})
 }
@@ -253,6 +236,27 @@ func autoScalingChecks(targetName string, enabled bool, maxTier string) []resour
 		checks = append(checks, resource.TestCheckResourceAttr(targetName, tierPath, maxTier))
 	}
 	return checks
+}
+
+// configAutoScaling adds autoScalingHCL to the search deployment resource of configBasic (empty means no auto_scaling block).
+func configAutoScaling(t *testing.T, projectID, clusterName, autoScalingHCL string) string {
+	t.Helper()
+	config := configBasic(projectID, clusterName, "S20_HIGHCPU_NVME", 2, false)
+	if autoScalingHCL == "" {
+		return config
+	}
+	return acc.ConfigAddResourceStr(t, config, resourceID, autoScalingHCL)
+}
+
+func autoScalingEnabledHCL(maxTier string) string {
+	return fmt.Sprintf(`auto_scaling = { compute = { enabled = true, max_instance_tier = %q } }`, maxTier)
+}
+
+func autoScalingUnsetChecks(targetName string) []resource.TestCheckFunc {
+	return []resource.TestCheckFunc{
+		resource.TestCheckNoResourceAttr(targetName, "auto_scaling.compute.enabled"),
+		resource.TestCheckNoResourceAttr(targetName, "auto_scaling.compute.max_instance_tier"),
+	}
 }
 
 func newSearchNodeTestStep(resourceName, projectID, clusterName, instanceSize string, searchNodeCount int) resource.TestStep {
@@ -367,10 +371,9 @@ func checkDestroy(state *terraform.State) error {
 func TestAccSearchDeployment_autoScalingEmptyBlock(t *testing.T) {
 	var (
 		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
-		base                   = configBasic(projectID, clusterName, "S20_HIGHCPU_NVME", 2, false)
-		enabled                = acc.ConfigAddResourceStr(t, base, resourceID, `auto_scaling = { compute = { enabled = true, max_instance_tier = "S50" } }`)
-		emptyAutoScaling       = acc.ConfigAddResourceStr(t, base, resourceID, `auto_scaling = {}`)
-		emptyCompute           = acc.ConfigAddResourceStr(t, base, resourceID, `auto_scaling = { compute = {} }`)
+		enabled                = configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S50"))
+		emptyAutoScaling       = configAutoScaling(t, projectID, clusterName, `auto_scaling = {}`)
+		emptyCompute           = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = {} }`)
 	)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { acc.PreCheckBasic(t) },
@@ -379,21 +382,12 @@ func TestAccSearchDeployment_autoScalingEmptyBlock(t *testing.T) {
 		Steps: []resource.TestStep{
 			{Config: enabled},
 			{Config: emptyAutoScaling, PlanOnly: true, ExpectError: regexp.MustCompile(`(?s)compute.*required`)},
-			{Config: emptyCompute, Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckNoResourceAttr(resourceID, "auto_scaling.compute.enabled"),
-				resource.TestCheckNoResourceAttr(resourceID, "auto_scaling.compute.max_instance_tier"),
-			)},
+			{Config: emptyCompute, Check: resource.ComposeAggregateTestCheckFunc(autoScalingUnsetChecks(resourceID)...)},
 			acc.TestStepCheckEmptyPlan(emptyCompute),
 			// Refresh must keep the configured empty container (no perpetual diff).
 			{RefreshState: true},
 			// Atlas returns the empty compute container, so import matches state.
-			{
-				ResourceName:            resourceID,
-				ImportStateIdFunc:       importStateIDFunc(resourceID),
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"delete_on_create_timeout"},
-			},
+			importStep(),
 		},
 	})
 }
@@ -402,11 +396,10 @@ func TestAccSearchDeployment_autoScalingEmptyBlock(t *testing.T) {
 func TestAccSearchDeployment_autoScalingEmptyRisks(t *testing.T) {
 	var (
 		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
-		base                   = configBasic(projectID, clusterName, "S20_HIGHCPU_NVME", 2, false)
-		withAS                 = func(hcl string) string { return acc.ConfigAddResourceStr(t, base, resourceID, hcl) }
-		disabled               = withAS(`auto_scaling = { compute = { enabled = false } }`)
-		enabled                = withAS(`auto_scaling = { compute = { enabled = true, max_instance_tier = "S50" } }`)
-		emptyCompute           = withAS(`auto_scaling = { compute = {} }`)
+		base                   = configAutoScaling(t, projectID, clusterName, "")
+		disabled               = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false } }`)
+		enabled                = configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S50"))
+		emptyCompute           = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = {} }`)
 	)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { acc.PreCheckBasic(t) },
