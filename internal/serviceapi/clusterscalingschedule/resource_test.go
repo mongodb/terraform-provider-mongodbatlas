@@ -98,7 +98,8 @@ func configWeekly(info *acc.ClusterInfo, withTargets, withDates bool) string {
 		targetsHCL = `
 	targets = [{
 		electable_specs = {
-			instance_size = "M20"
+			# PROVISIONED IOPS on AWS requires Gen1 M30 or higher.
+			instance_size = "M30"
 		}
 		cloud_provider_options = [{
 			provider_name   = "AWS"

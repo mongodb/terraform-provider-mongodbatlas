@@ -28,9 +28,9 @@ variable "instance_size" {
 }
 
 variable "scaling_instance_size" {
-  description = "Instance size the cluster scales to when a scaling schedule fires."
+  description = "Instance size the cluster scales to when a scaling schedule fires. PROVISIONED IOPS requires Gen1 M30 or higher."
   type        = string
-  default     = "M20"
+  default     = "M30"
 }
 
 variable "disk_iops" {

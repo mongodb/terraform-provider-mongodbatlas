@@ -22,10 +22,19 @@ resource "mongodbatlas_advanced_cluster" "this" {
       region_name   = var.region_name
     }]
   }]
+
+  # Scheduled scaling changes the cluster's instance size outside Terraform, so
+  # ignore_changes keeps the next apply from reverting it. See the advanced cluster
+  # documentation for the trade-offs of ignoring instance size drift.
+  lifecycle {
+    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.instance_size]
+  }
 }
 
 # Recurring weekly window: every Friday and Saturday at 20:00 America/New_York, the cluster
-# scales to the target instance size with provisioned IOPS. `ebs_volume_type` applies only to AWS.
+# scales to the target instance size with provisioned IOPS. `ebs_volume_type` applies only to AWS
+# and PROVISIONED IOPS requires Gen1 M30 or higher. The scheduled scaling changes the cluster's
+# instance size outside Terraform, so `ignore_changes` keeps the next apply from reverting it.
 resource "mongodbatlas_cluster_scaling_schedule" "weekly" {
   project_id   = mongodbatlas_advanced_cluster.this.project_id
   cluster_name = mongodbatlas_advanced_cluster.this.name
