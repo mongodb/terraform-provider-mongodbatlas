@@ -10,6 +10,8 @@ subcategory: "Atlas Search"
 
 -> **NOTE:** Only a single search deployment resource can be defined for each cluster.
 
+-> **NOTE:** `specs` is the baseline size of the search deployment. When `auto_scaling` is enabled, Atlas can run a different tier, which is shown in `effective_specs` of the `mongodbatlas_search_deployment` data source. To disable autoscaling, remove the `auto_scaling` block or set `auto_scaling.compute.enabled` to `false`.
+
 ## Example Usages
 
 {{ tffile (printf "examples/%s/main.tf" .Name )}}
