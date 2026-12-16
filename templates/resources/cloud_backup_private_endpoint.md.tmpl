@@ -1,0 +1,23 @@
+---
+subcategory: "Cloud Backups"
+---
+
+# {{.Type}}: {{.Name}}
+
+`{{.Name}}` provides a resource to create a private endpoint that Atlas uses to export Cloud Backup snapshots to object storage over private networking.
+
+To export snapshots over the endpoint, set `require_private_networking = true` on `mongodbatlas_cloud_backup_snapshot_export_bucket`. When you create the export bucket, Atlas requires an `ACTIVE` private endpoint and an active cluster in the bucket's region.
+
+~> **Note:** The private endpoint can't be updated. Changing `project_id`, `cloud_provider`, `region_name`, or `vpc_region_name` destroys the endpoint and creates a new one. Create waits until `status` is `ACTIVE`.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+You can import a Cloud Backup private endpoint using the project ID, the cloud provider, and the endpoint ID, separated by slashes, for example:
+
+```
+$ terraform import mongodbatlas_cloud_backup_private_endpoint.this 650972848269185c55f40ca1/AWS/6789abcd1234ef5678901234
+```
+
+For more information see: [MongoDB Atlas API - Cloud Backups](https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/group/endpoint-cloud-backups) Documentation.
