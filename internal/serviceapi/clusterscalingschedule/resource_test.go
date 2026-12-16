@@ -37,13 +37,11 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
 			{
-				// Schema-level discriminator validation: WEEKLY-only attributes are rejected for ONE_TIME.
 				Config:      configOneTime(&clusterInfo, true),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`is not allowed when type is "ONE_TIME"`),
 			},
 			{
-				// Schema-level discriminator validation: WEEKLY requires its own attributes.
 				Config:      configWeeklyMissingRequired(&clusterInfo),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`must be set when type is "WEEKLY"`),
