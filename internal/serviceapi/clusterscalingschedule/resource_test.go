@@ -105,100 +105,78 @@ func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
 	})
 }
 
-// configWeekly builds a WEEKLY schedule config targeting M30, with the optional
-// `start_date`/`end_date` client-owned fields.
-func configWeekly(info *acc.ClusterInfo) string {
-	daysHCL := `["FRIDAY", "SATURDAY"]`
-	timeZoneID := "America/New_York"
-	startDate, endDate := scheduleStartDate, scheduleEndDate
-	datesHCL := fmt.Sprintf("\n\t\t\tstart_date = %q\n\t\t\tend_date   = %q", startDate, endDate)
-	targetsHCL := `
-	targets = [{
-		electable_specs = {
-			instance_size = "M30"
-		}
-	}]`
+// configSchedule renders the resource config for the given schedule body and target instance size.
+func configSchedule(info *acc.ClusterInfo, scheduleHCL, instanceSize string) string {
 	return fmt.Sprintf(`
 		%[1]s
 
 		resource "mongodbatlas_cluster_scaling_schedule" "test" {
 			project_id   = %[2]q
 			cluster_name = %[3]s
-			schedule = {
-				type         = "WEEKLY"
-				days_of_week = %[4]s
-				local_time   = "20:00"
-				time_zone_id = %[5]q%[6]s
-			}
-%[7]s
+			schedule = %[4]s
+			targets = [{
+				electable_specs = {
+					instance_size = %[5]q
+				}
+			}]
 		}
-	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef, daysHCL, timeZoneID, datesHCL, targetsHCL)
+	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef, scheduleHCL, instanceSize)
+}
+
+func weeklyScheduleHCL() string {
+	return fmt.Sprintf(`{
+			type         = "WEEKLY"
+			days_of_week = ["FRIDAY", "SATURDAY"]
+			local_time   = "20:00"
+			time_zone_id = "America/New_York"
+			start_date   = %q
+			end_date     = %q
+		}`, scheduleStartDate, scheduleEndDate)
+}
+
+// oneTimeScheduleHCL builds a ONE_TIME schedule body. With `weeklyAttrs`, WEEKLY-only
+// attributes are added so discriminator validation rejects the configuration.
+func oneTimeScheduleHCL(weeklyAttrs bool) string {
+	weeklyAttrsHCL := ""
+	if weeklyAttrs {
+		weeklyAttrsHCL = "\n\t\t\tdays_of_week = [\"MONDAY\"]\n\t\t\tlocal_time   = \"20:00\"\n\t\t\ttime_zone_id = \"America/New_York\""
+	}
+	return fmt.Sprintf(`{
+			type           = "ONE_TIME"
+			scheduled_time = %q%[2]s
+		}`, scheduleOneTimeValue, weeklyAttrsHCL)
+}
+
+func configWeekly(info *acc.ClusterInfo) string {
+	return configSchedule(info, weeklyScheduleHCL(), "M30")
 }
 
 // configWeeklyMissingRequired builds a WEEKLY schedule config that omits the required
 // `local_time` and `time_zone_id` attributes so discriminator validation rejects it.
 func configWeeklyMissingRequired(info *acc.ClusterInfo) string {
-	return fmt.Sprintf(`
-		%[1]s
-
-		resource "mongodbatlas_cluster_scaling_schedule" "test" {
-			project_id   = %[2]q
-			cluster_name = %[3]s
-			schedule = {
-				type         = "WEEKLY"
-				days_of_week = ["FRIDAY"]
-			}
-			targets = [{
-				electable_specs = {
-					instance_size = "M20"
-				}
-			}]
-		}
-	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef)
+	return configSchedule(info, `{
+			type         = "WEEKLY"
+			days_of_week = ["FRIDAY"]
+		}`, "M20")
 }
 
 // configOneTime builds a ONE_TIME schedule config scaling to M20. With `weeklyAttrs`,
 // WEEKLY-only attributes are added so discriminator validation rejects the configuration.
 func configOneTime(info *acc.ClusterInfo, weeklyAttrs bool) string {
-	scheduledTime := scheduleOneTimeValue
-	weeklyAttrsHCL := ""
-	if weeklyAttrs {
-		weeklyAttrsHCL = "\n\t\t\tdays_of_week = [\"MONDAY\"]\n\t\t\tlocal_time   = \"20:00\"\n\t\t\ttime_zone_id = \"America/New_York\""
-	}
-	targetsHCL := `
-	targets = [{
-		electable_specs = {
-			instance_size = "M20"
-		}
-	}]`
-	return fmt.Sprintf(`
-		%[1]s
-
-		resource "mongodbatlas_cluster_scaling_schedule" "test" {
-			project_id   = %[2]q
-			cluster_name = %[3]s
-			schedule = {
-				type           = "ONE_TIME"
-				scheduled_time = %[4]q%[5]s
-			}
-%[6]s
-		}
-	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef, scheduledTime, weeklyAttrsHCL, targetsHCL)
+	return configSchedule(info, oneTimeScheduleHCL(weeklyAttrs), "M20")
 }
 
 func checkBasic(projectID, clusterName, scheduleType, instanceSize string) resource.TestCheckFunc {
-	checks := []resource.TestCheckFunc{
-		resource.TestCheckResourceAttr(resourceName, "project_id", projectID),
-		resource.TestCheckResourceAttr(resourceName, "cluster_name", clusterName),
-		resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
-		resource.TestCheckResourceAttrSet(resourceName, "schedule_id"),
-		resource.TestCheckResourceAttrSet(resourceName, "created_at"),
-		resource.TestCheckResourceAttrSet(resourceName, "next_scheduled_time"),
-		resource.TestCheckResourceAttr(resourceName, "schedule.type", scheduleType),
-		resource.TestCheckResourceAttr(resourceName, "targets.0.electable_specs.instance_size", instanceSize),
+	checks := acc.AddAttrChecks(resourceName, nil, map[string]string{
+		"project_id":    projectID,
+		"cluster_name":  clusterName,
+		"status":        "ACTIVE",
+		"schedule.type": scheduleType,
+		"targets.0.electable_specs.instance_size": instanceSize,
 		// A healthy schedule has no status reason; this also guards the stale-state hook.
-		resource.TestCheckResourceAttr(resourceName, "status_reason.%", "0"),
-	}
+		"status_reason.%": "0",
+	})
+	checks = acc.AddAttrSetChecks(resourceName, checks, "schedule_id", "created_at", "next_scheduled_time")
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
 
