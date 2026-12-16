@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/customtypes"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/customplanmodifier"
 )
 
@@ -79,22 +80,35 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 				Optional:            true,
 				MarkdownDescription: "Flag that indicates whether to enable the Schema Advisor for the specified project.",
 			},
+			"operations_contact_alerts_enabled": schema.BoolAttribute{
+				Computed:            true,
+				Optional:            true,
+				MarkdownDescription: "Flag that indicates whether Atlas alerts are enabled for project operations contacts. You can set this preference independently of whether any operations contacts are configured. Atlas omits this field from the response when the project has no operations contacts and no saved preference.",
+			},
+			"operations_contacts": schema.SetAttribute{
+				Optional:            true,
+				MarkdownDescription: "Email addresses registered as project operations contacts, treated as an unordered set. The set must be non-empty and contain no exact duplicates; addresses that differ only in case are treated as distinct. The combined length of all addresses must not exceed 1,024 characters. Pass an explicit null to clear the existing operations contacts.",
+				CustomType:          customtypes.NewSetType[types.String](ctx),
+				ElementType:         types.StringType,
+			},
 		},
 	}
 }
 
 type TFModel struct {
-	ProjectId                                       types.String `tfsdk:"project_id" apiname:"groupId" autogen:"omitjson"`
-	IsAtlasHomePageAiAssistantEnabled               types.Bool   `tfsdk:"is_atlas_home_page_ai_assistant_enabled"`
-	IsClusterAiAssistantEnabled                     types.Bool   `tfsdk:"is_cluster_ai_assistant_enabled"`
-	IsCollectDatabaseSpecificsStatisticsEnabled     types.Bool   `tfsdk:"is_collect_database_specifics_statistics_enabled"`
-	IsDataExplorerEnabled                           types.Bool   `tfsdk:"is_data_explorer_enabled"`
-	IsDataExplorerGenAIFeaturesEnabled              types.Bool   `tfsdk:"is_data_explorer_gen_ai_features_enabled"`
-	IsDataExplorerGenAISampleDocumentPassingEnabled types.Bool   `tfsdk:"is_data_explorer_gen_ai_sample_document_passing_enabled"`
-	IsDataValidationEnabled                         types.Bool   `tfsdk:"is_data_validation_enabled"`
-	IsExtendedStorageSizesEnabled                   types.Bool   `tfsdk:"is_extended_storage_sizes_enabled"`
-	IsNativeRerankingEnabled                        types.Bool   `tfsdk:"is_native_reranking_enabled"`
-	IsPerformanceAdvisorEnabled                     types.Bool   `tfsdk:"is_performance_advisor_enabled"`
-	IsRealtimePerformancePanelEnabled               types.Bool   `tfsdk:"is_realtime_performance_panel_enabled"`
-	IsSchemaAdvisorEnabled                          types.Bool   `tfsdk:"is_schema_advisor_enabled"`
+	ProjectId                                       types.String                       `tfsdk:"project_id" apiname:"groupId" autogen:"omitjson"`
+	IsAtlasHomePageAiAssistantEnabled               types.Bool                         `tfsdk:"is_atlas_home_page_ai_assistant_enabled"`
+	IsClusterAiAssistantEnabled                     types.Bool                         `tfsdk:"is_cluster_ai_assistant_enabled"`
+	IsCollectDatabaseSpecificsStatisticsEnabled     types.Bool                         `tfsdk:"is_collect_database_specifics_statistics_enabled"`
+	IsDataExplorerEnabled                           types.Bool                         `tfsdk:"is_data_explorer_enabled"`
+	IsDataExplorerGenAIFeaturesEnabled              types.Bool                         `tfsdk:"is_data_explorer_gen_ai_features_enabled"`
+	IsDataExplorerGenAISampleDocumentPassingEnabled types.Bool                         `tfsdk:"is_data_explorer_gen_ai_sample_document_passing_enabled"`
+	IsDataValidationEnabled                         types.Bool                         `tfsdk:"is_data_validation_enabled"`
+	IsExtendedStorageSizesEnabled                   types.Bool                         `tfsdk:"is_extended_storage_sizes_enabled"`
+	IsNativeRerankingEnabled                        types.Bool                         `tfsdk:"is_native_reranking_enabled"`
+	IsPerformanceAdvisorEnabled                     types.Bool                         `tfsdk:"is_performance_advisor_enabled"`
+	IsRealtimePerformancePanelEnabled               types.Bool                         `tfsdk:"is_realtime_performance_panel_enabled"`
+	IsSchemaAdvisorEnabled                          types.Bool                         `tfsdk:"is_schema_advisor_enabled"`
+	OperationsContactAlertsEnabled                  types.Bool                         `tfsdk:"operations_contact_alerts_enabled"`
+	OperationsContacts                              customtypes.SetValue[types.String] `tfsdk:"operations_contacts"`
 }

@@ -14,6 +14,9 @@ inputs:
   project-prefixes:
     description: 'Comma-separated project name prefixes to clean, defaults to the built-in project prefixes'
     default: ''
+  service-account-prefixes:
+    description: 'Comma-separated service account name prefixes to clean, defaults to the built-in service account prefixes'
+    default: ''
 
 runs:
   using: 'composite'
@@ -29,3 +32,4 @@ runs:
         MONGODB_ATLAS_CLEAN_ORG: 'true'
         MONGODB_ATLAS_CLEAN_ONLY_WHEN_NO_CLUSTERS: ${{ inputs.clean-only-when-no-clusters }}
         MONGODB_ATLAS_CLEAN_PROJECT_PREFIXES: ${{ inputs.project-prefixes }}
+        MONGODB_ATLAS_CLEAN_SERVICE_ACCOUNT_PREFIXES: ${{ inputs.service-account-prefixes }}
