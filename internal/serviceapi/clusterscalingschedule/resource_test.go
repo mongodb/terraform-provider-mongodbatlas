@@ -67,8 +67,6 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 				PlanOnly: true,
 			},
 			{
-				// Deleting the schedule while keeping the cluster proves the DELETE endpoint call:
-				// teardown cluster deletion would otherwise cascade the schedules and mask a no-op delete.
 				Config: clusterInfo.TerraformStr,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkScheduleDeleted(clusterInfo.ProjectID, clusterInfo.Name, &scheduleID),
