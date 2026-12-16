@@ -1,5 +1,10 @@
 ## (Unreleased)
 
+ENHANCEMENTS:
+
+* data-source/mongodbatlas_search_deployment: Adds `auto_scaling` and `effective_specs` (sizes currently running) attributes ([#4939](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4939))
+* resource/mongodbatlas_search_deployment: Adds `auto_scaling` to let Atlas change the Search Node tier on its own. ([#4939](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4939))
+
 ## 2.23.0 (December 03, 2026)
 
 ENHANCEMENTS:
