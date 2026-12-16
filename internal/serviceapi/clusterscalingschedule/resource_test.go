@@ -86,7 +86,6 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 				Config: configWeekly(&clusterInfo),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkBasic(clusterInfo.ProjectID, clusterInfo.Name, "WEEKLY", "M30"),
-					checkWeeklyProviderOptions(),
 					checkExists(resourceName),
 					captureScheduleID(resourceName, &scheduleID),
 				),
@@ -111,6 +110,42 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 					checkScheduleDeleted(clusterInfo.ProjectID, clusterInfo.Name, &scheduleID),
 					checkClusterExists(clusterInfo.ProjectID, clusterInfo.Name),
 				),
+			},
+		},
+	})
+}
+
+// TestAccClusterScalingSchedule_provisionedIOPS covers a schedule whose target carries
+// provisioned IOPS through `cloud_provider_options`. It is skipped until the API accepts the
+// configuration: cloud-dev's schedule validation service rejects it with a 400
+// SCALING_SCHEDULE_FAILED_VALIDATION wrapping CLUSTER_ASYMMETRIC_HARDWARE ("unexpected
+// configuration mismatch between the cluster's nodes"), although the same target configuration
+// is valid for the cluster API itself (M30 with 40 GB and 2000 IOPS, per the advanced cluster
+// test precedent). E2E validation with the API team is tracked under the scheduled-scaling epic.
+func TestAccClusterScalingSchedule_provisionedIOPS(t *testing.T) {
+	t.Skip("Blocked in cloud-dev: a PROVISIONED IOPS target is rejected with CLUSTER_ASYMMETRIC_HARDWARE (SCALING_SCHEDULE_FAILED_VALIDATION); E2E validation tracked under CLOUDP-407320")
+
+	clusterInfo := acc.GetClusterInfo(t, &acc.ClusterRequest{MongoDBMajorVersion: "9.0", DiskSizeGb: 40})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 acc.PreCheckBasicSleep(t, &clusterInfo, "", ""),
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: configOneTimeProvisionedIOPS(&clusterInfo),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkBasic(clusterInfo.ProjectID, clusterInfo.Name, "ONE_TIME", "M30"),
+					checkProviderOptions(),
+					checkExists(resourceName),
+				),
+			},
+			{
+				ResourceName:                         resourceName,
+				ImportStateIdFunc:                    importStateIDFunc(resourceName),
+				ImportState:                          true,
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "schedule_id",
 			},
 		},
 	})
@@ -142,8 +177,8 @@ func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
 	})
 }
 
-// configWeekly builds a WEEKLY schedule config targeting M30 with provisioned IOPS through
-// `cloud_provider_options` and the optional `start_date`/`end_date` client-owned fields.
+// configWeekly builds a WEEKLY schedule config targeting M30, with the optional
+// `start_date`/`end_date` client-owned fields.
 func configWeekly(info *acc.ClusterInfo) string {
 	daysHCL := `["FRIDAY", "SATURDAY"]`
 	timeZoneID := "America/New_York"
@@ -152,14 +187,8 @@ func configWeekly(info *acc.ClusterInfo) string {
 	targetsHCL := `
 	targets = [{
 		electable_specs = {
-			# PROVISIONED IOPS on AWS requires Gen1 M30 or higher.
 			instance_size = "M30"
 		}
-		cloud_provider_options = [{
-			provider_name   = "AWS"
-			disk_iops       = 2000
-			ebs_volume_type = "PROVISIONED"
-		}]
 	}]`
 	return fmt.Sprintf(`
 		%[1]s
@@ -244,6 +273,35 @@ func configWeeklyEmptyTargets(info *acc.ClusterInfo) string {
 	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef)
 }
 
+// configOneTimeProvisionedIOPS builds a ONE_TIME schedule config whose target carries
+// provisioned IOPS through `cloud_provider_options` (PROVISIONED IOPS on AWS requires
+// Gen1 M30 or higher, and is bounded by the cluster's disk size).
+func configOneTimeProvisionedIOPS(info *acc.ClusterInfo) string {
+	scheduledTime := futureScheduledTime()
+	return fmt.Sprintf(`
+		%[1]s
+
+		resource "mongodbatlas_cluster_scaling_schedule" "test" {
+			project_id   = %[2]q
+			cluster_name = %[3]s
+			schedule = {
+				type           = "ONE_TIME"
+				scheduled_time = %[4]q
+			}
+			targets = [{
+				electable_specs = {
+					instance_size = "M30"
+				}
+				cloud_provider_options = [{
+					provider_name   = "AWS"
+					disk_iops       = 2000
+					ebs_volume_type = "PROVISIONED"
+				}]
+			}]
+		}
+	`, info.TerraformStr, info.ProjectID, info.TerraformNameRef, scheduledTime)
+}
+
 // configOneTime builds a ONE_TIME schedule config scaling to M20. With `weeklyAttrs`,
 // WEEKLY-only attributes are added so discriminator validation rejects the configuration.
 func configOneTime(info *acc.ClusterInfo, weeklyAttrs bool) string {
@@ -289,7 +347,7 @@ func checkBasic(projectID, clusterName, scheduleType, instanceSize string) resou
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
 
-func checkWeeklyProviderOptions() resource.TestCheckFunc {
+func checkProviderOptions() resource.TestCheckFunc {
 	return resource.ComposeAggregateTestCheckFunc(
 		resource.TestCheckResourceAttr(resourceName, "targets.0.cloud_provider_options.0.provider_name", "AWS"),
 		resource.TestCheckResourceAttr(resourceName, "targets.0.cloud_provider_options.0.disk_iops", "2000"),
