@@ -2020,6 +2020,51 @@ resources:
           project_id:
             description: *project_id_description
 
+  cloud_backup_private_endpoint:
+    version_header: application/vnd.atlas.2024-11-13+json
+    read:
+      path: /api/atlas/v2/groups/{groupId}/backup/{cloudProvider}/privateEndpoints/{endpointId}
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/backup/{cloudProvider}/privateEndpoints
+      method: POST
+      wait: &cloud-backup-private-endpoint-create-wait
+        state_property: "status"
+        pending_states: ["INITIATING"]
+        target_states: ["PENDING_ACCEPTANCE", "ACTIVE"] # Azure endpoints stay in PENDING_ACCEPTANCE until the connection is approved outside Terraform.
+        error_description_property: "errorMessage"
+        timeout_seconds: 1800
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/backup/{cloudProvider}/privateEndpoints/{endpointId}
+      method: DELETE
+      wait:
+        <<: *cloud-backup-private-endpoint-create-wait
+        pending_states: ["DELETING"]
+        target_states: ["DELETED"] # DELETED is a special state value when the API returns 404.
+    schema:
+      aliases:
+        groupId: projectId
+        id: endpointId
+      overrides:
+        project_id:
+          description: *project_id_description
+          requires_replace: true
+        cloud_provider:
+          requires_replace: true
+        region_name:
+          requires_replace: true
+        role_id:
+          requires_replace: true
+        service_url:
+          requires_replace: true
+        storage_account_resource_id:
+          requires_replace: true
+        vpc_region_name:
+          computability:
+            optional: true
+            computed: true
+          requires_replace: true
+
   # Snapshot namespace discovery for collection restore. PIT has no snapshot id; these DS are snapshot-only.
   # List-only: singular GET body is just `name`, a duplicate of the path param.
   cloud_backup_snapshot_database:
