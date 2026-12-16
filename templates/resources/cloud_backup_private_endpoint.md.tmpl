@@ -8,7 +8,7 @@ subcategory: "Cloud Backups"
 
 To export snapshots over the endpoint, set `require_private_networking = true` on `mongodbatlas_cloud_backup_snapshot_export_bucket`. When you create the export bucket, Atlas requires an `ACTIVE` private endpoint and an active cluster in the bucket's region.
 
-~> **Note:** The private endpoint can't be updated. Changing `project_id`, `cloud_provider`, `region_name`, or `vpc_region_name` destroys the endpoint and creates a new one. Create waits until `status` is `ACTIVE`.
+~> **Note:** The private endpoint can't be updated. Changing `project_id`, `cloud_provider`, or `region_name`, or setting `vpc_region_name` to a different region, destroys the endpoint and creates a new one. Create waits until `status` is no longer `INITIATING`.
 
 {{ .SchemaMarkdown | trimspace }}
 
