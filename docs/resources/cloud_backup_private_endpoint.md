@@ -32,7 +32,7 @@ Required:
 - `region_name` (String) Cloud provider region of the S3 bucket that the Object Storage private endpoint accesses. For same-region endpoints, this is also the region where the VPC interface endpoint is deployed.
 
 Optional:
-- `vpc_region_name` (String) Cloud provider region in which the private endpoint is deployed. Omit to deploy the endpoint in the same region as the storage account resolved from `serviceUrl` (same-region endpoint). Set to a region different from the storage account region to create a cross-region endpoint. The private endpoint serves exports only from clusters in the region it is deployed in; for a storage account in a different region from your clusters, set `vpcRegionName` to a cluster region.
+- `vpc_region_name` (String) Cloud provider region in which the private endpoint is deployed. Omit to deploy the endpoint in the same region as the S3 bucket (same-region endpoint). Set to a region different from the S3 bucket region to create a cross-region endpoint. The private endpoint serves exports only from clusters in the region it is deployed in; for an S3 bucket in a different region from your clusters, set `vpc_region_name` to a cluster region.
 
 #### `AZURE`
 
@@ -42,7 +42,7 @@ Required:
 
 Optional:
 - `storage_account_resource_id` (String) ARM resource ID of the Azure Storage Account that the private endpoint connects to. Optional: provide it when the Cloud Provider Access service principal is scoped to the storage account, so MongoDB Cloud reads the account directly by resource ID instead of enumerating subscriptions. Must reference the same storage account as `serviceUrl`. Enabled per project via a feature flag; see the Azure PrivateLink exports documentation for early access. Contact MongoDB to become an early adopter.
-- `vpc_region_name` (String) Cloud provider region in which the private endpoint is deployed. Omit to deploy the endpoint in the same region as the storage account resolved from `serviceUrl` (same-region endpoint). Set to a region different from the storage account region to create a cross-region endpoint. The private endpoint serves exports only from clusters in the region it is deployed in; for a storage account in a different region from your clusters, set `vpcRegionName` to a cluster region.
+- `vpc_region_name` (String) Cloud provider region in which the private endpoint is deployed. Omit to deploy the endpoint in the same region as the S3 bucket (same-region endpoint). Set to a region different from the S3 bucket region to create a cross-region endpoint. The private endpoint serves exports only from clusters in the region it is deployed in; for an S3 bucket in a different region from your clusters, set `vpc_region_name` to a cluster region.
 
 ### Read-Only
 
