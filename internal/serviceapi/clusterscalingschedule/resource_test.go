@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -18,34 +17,13 @@ import (
 
 const resourceName = "mongodbatlas_cluster_scaling_schedule.test"
 
-// futureScheduleDates and futureScheduledTime memoize their values so repeated config builds
-// within a test run produce identical configuration: the empty-plan step after import compares
-// exact values, so a computed date that crossed midnight UTC between builds would diff.
+// Schedule values are computed once per test-binary run so every step's config carries
+// identical dates; a schedule fires within 48h and the dates must stay in the future.
 var (
-	scheduleValuesOnce   sync.Once
-	scheduleStartDate    string
-	scheduleEndDate      string
-	scheduleOneTimeValue string
+	scheduleStartDate    = time.Now().In(time.UTC).AddDate(0, 0, 1).Format("2006-01-02")
+	scheduleEndDate      = time.Now().In(time.UTC).AddDate(0, 0, 8).Format("2006-01-02")
+	scheduleOneTimeValue = time.Now().In(time.UTC).Add(48 * time.Hour).Format("2006-01-02T15:04:05Z")
 )
-
-func futureScheduleDates() (startDate, endDate string) {
-	computeScheduleValues()
-	return scheduleStartDate, scheduleEndDate
-}
-
-func futureScheduledTime() string {
-	computeScheduleValues()
-	return scheduleOneTimeValue
-}
-
-func computeScheduleValues() {
-	scheduleValuesOnce.Do(func() {
-		now := time.Now().In(time.UTC)
-		scheduleStartDate = now.AddDate(0, 0, 1).Format("2006-01-02")
-		scheduleEndDate = now.AddDate(0, 0, 8).Format("2006-01-02")
-		scheduleOneTimeValue = now.Add(48 * time.Hour).Format("2006-01-02T15:04:05Z")
-	})
-}
 
 func TestAccClusterScalingSchedule_basic(t *testing.T) {
 	// DiskSizeGb 40 with PROVISIONED IOPS 2000 matches the advanced cluster test precedent that
@@ -134,7 +112,7 @@ func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
 func configWeekly(info *acc.ClusterInfo) string {
 	daysHCL := `["FRIDAY", "SATURDAY"]`
 	timeZoneID := "America/New_York"
-	startDate, endDate := futureScheduleDates()
+	startDate, endDate := scheduleStartDate, scheduleEndDate
 	datesHCL := fmt.Sprintf("\n\t\t\tstart_date = %q\n\t\t\tend_date   = %q", startDate, endDate)
 	targetsHCL := `
 	targets = [{
@@ -184,7 +162,7 @@ func configWeeklyMissingRequired(info *acc.ClusterInfo) string {
 // configOneTime builds a ONE_TIME schedule config scaling to M20. With `weeklyAttrs`,
 // WEEKLY-only attributes are added so discriminator validation rejects the configuration.
 func configOneTime(info *acc.ClusterInfo, weeklyAttrs bool) string {
-	scheduledTime := futureScheduledTime()
+	scheduledTime := scheduleOneTimeValue
 	weeklyAttrsHCL := ""
 	if weeklyAttrs {
 		weeklyAttrsHCL = "\n\t\t\tdays_of_week = [\"MONDAY\"]\n\t\t\tlocal_time   = \"20:00\"\n\t\t\ttime_zone_id = \"America/New_York\""
