@@ -20,7 +20,7 @@ const (
 	cloudProvider = "AWS"
 )
 
-func TestAccCloudBackupPrivateEndpoint_basic(t *testing.T) {
+func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 	var (
 		projectID     = acc.ProjectIDExecution(t)
 		region        = "US_EAST_1"
@@ -33,14 +33,14 @@ func TestAccCloudBackupPrivateEndpoint_basic(t *testing.T) {
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config:      configAWS(projectID, ""),
+				Config:      configAWS(projectID, "", "", ""),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`must be set when cloud_provider is "AWS"`),
 			},
 			{
 				// vpc_region_name is omitted, so the empty plan after apply verifies that the API default is accepted.
-				Config: configAWS(projectID, region),
-				Check:  checkAWS(projectID, region),
+				Config: configAWS(projectID, region, "", ""),
+				Check:  checkAWS(projectID, region, region),
 			},
 			{
 				ResourceName:                         resourceName,
@@ -51,41 +51,108 @@ func TestAccCloudBackupPrivateEndpoint_basic(t *testing.T) {
 				ImportStateVerifyIdentifierAttribute: "endpoint_id",
 			},
 			{
-				Config: configAWS(projectID, updatedRegion),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{
-						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionDestroyBeforeCreate),
-					},
-				},
-				Check: checkAWS(projectID, updatedRegion),
+				Config:           configAWS(projectID, updatedRegion, "", ""),
+				ConfigPlanChecks: expectReplacement(),
+				Check:            checkAWS(projectID, updatedRegion, updatedRegion),
 			},
 		},
 	})
 }
 
-func configAWS(projectID, regionName string) string {
-	regionAttr := ""
+func TestAccCloudBackupPrivateEndpoint_crossRegionAWS(t *testing.T) {
+	var (
+		projectID = acc.ProjectIDExecution(t)
+		region    = "US_WEST_2"
+		vpcRegion = "US_WEST_1"
+		// Timeouts are only set when the endpoint is created: changing them alone plans an update, which the API does not support.
+		timeout  = "45m"
+		timeouts = acc.TimeoutConfig(&timeout, nil, &timeout)
+	)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: configAWS(projectID, region, region, timeouts),
+				Check:  checkAWS(projectID, region, region),
+			},
+			{
+				// The VPC endpoint is deployed in a different region from the S3 bucket.
+				Config:           configAWS(projectID, region, vpcRegion, timeouts),
+				ConfigPlanChecks: expectReplacement(),
+				Check:            checkAWS(projectID, region, vpcRegion),
+			},
+			{
+				// Removing vpc_region_name keeps the existing endpoint instead of replacing it.
+				Config: configAWS(projectID, region, "", timeouts),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: checkAWS(projectID, region, vpcRegion),
+			},
+		},
+	})
+}
+
+func TestAccCloudBackupPrivateEndpoint_deleteOnCreateTimeout(t *testing.T) {
+	var (
+		projectID = acc.ProjectIDExecution(t)
+		region    = "EU_WEST_1"
+		timeout   = "1s"
+		timeouts  = acc.TimeoutConfig(&timeout, nil, nil)
+	)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config:      configAWS(projectID, region, "", timeouts+"\ndelete_on_create_timeout = true"),
+				ExpectError: regexp.MustCompile("will run cleanup because delete_on_create_timeout is true"),
+			},
+		},
+	})
+}
+
+func configAWS(projectID, regionName, vpcRegionName, extra string) string {
+	var attrs string
 	if regionName != "" {
-		regionAttr = fmt.Sprintf("region_name    = %q", regionName)
+		attrs += fmt.Sprintf("region_name = %q\n", regionName)
+	}
+	if vpcRegionName != "" {
+		attrs += fmt.Sprintf("vpc_region_name = %q\n", vpcRegionName)
 	}
 	return fmt.Sprintf(`
 		resource %[1]q "test" {
 			project_id     = %[2]q
 			cloud_provider = %[3]q
 			%[4]s
+			%[5]s
 		}
-	`, resourceType, projectID, cloudProvider, regionAttr)
+	`, resourceType, projectID, cloudProvider, attrs, extra)
 }
 
-func checkAWS(projectID, regionName string) resource.TestCheckFunc {
+func expectReplacement() resource.ConfigPlanChecks {
+	return resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{
+			plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionDestroyBeforeCreate),
+		},
+	}
+}
+
+func checkAWS(projectID, regionName, vpcRegionName string) resource.TestCheckFunc {
 	return resource.ComposeAggregateTestCheckFunc(
 		checkExists(resourceName),
 		resource.TestCheckResourceAttr(resourceName, "project_id", projectID),
 		resource.TestCheckResourceAttr(resourceName, "cloud_provider", cloudProvider),
 		resource.TestCheckResourceAttr(resourceName, "region_name", regionName),
-		resource.TestCheckResourceAttr(resourceName, "vpc_region_name", regionName),
+		resource.TestCheckResourceAttr(resourceName, "vpc_region_name", vpcRegionName),
 		resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
 		resource.TestCheckResourceAttrSet(resourceName, "endpoint_id"),
+		resource.TestCheckResourceAttrSet(resourceName, "private_endpoint_connection_name"),
 	)
 }
 
