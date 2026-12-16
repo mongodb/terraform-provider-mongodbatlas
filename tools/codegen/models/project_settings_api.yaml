@@ -145,6 +145,35 @@ schema:
           create_only: false
           present_in_any_response: true
           request_only_required_on_create: false
+        - bool:
+            default: false
+          description: Flag that indicates whether Atlas alerts are enabled for project operations contacts. You can set this preference independently of whether any operations contacts are configured. Atlas omits this field from the response when the project has no operations contacts and no saved preference.
+          computed_optional_required: computed_optional
+          tf_schema_name: operations_contact_alerts_enabled
+          tf_model_name: OperationsContactAlertsEnabled
+          api_name: operationsContactAlertsEnabled
+          req_body_usage: all_request_bodies
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - set:
+            element_type: 4
+          description: Email addresses registered as project operations contacts, treated as an unordered set. The set must be non-empty and contain no exact duplicates; addresses that differ only in case are treated as distinct. The combined length of all addresses must not exceed 1,024 characters. Pass an explicit null to clear the existing operations contacts.
+          custom_type:
+            model: customtypes.SetValue[types.String]
+            schema: customtypes.NewSetType[types.String](ctx)
+            packages:
+                - customtypes
+          computed_optional_required: optional
+          tf_schema_name: operations_contacts
+          tf_model_name: OperationsContacts
+          api_name: operationsContacts
+          req_body_usage: all_request_bodies
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
 operations:
     create:
         http_method: PATCH
