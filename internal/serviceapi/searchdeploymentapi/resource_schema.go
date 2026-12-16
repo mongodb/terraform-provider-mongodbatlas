@@ -18,7 +18,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 		Attributes: map[string]schema.Attribute{
 			"auto_scaling": schema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Settings that let Atlas change the Search Node tier on its own. Bounds apply to the whole deployment, and Atlas scales each region and shard independently within them. Omit to keep autoscaling off.",
+				MarkdownDescription: "Settings that let Atlas change the Search Node tier on its own. Bounds apply to the whole deployment, and Atlas scales each region and shard independently within them. Omit to preserve existing settings. Set to null to disable autoscaling and remove its settings. New deployments start with autoscaling off unless configured.",
 				CustomType:          customtypes.NewObjectType[TFAutoScalingModel](ctx),
 				Attributes: map[string]schema.Attribute{
 					"compute": schema.SingleNestedAttribute{
@@ -44,35 +44,6 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 								Optional:            true,
 								MarkdownDescription: "Flag that indicates whether Atlas lowers the Search Node tier when load drops. Takes effect only when `enabled` is `true`. If set to `true`, you must also set `minInstanceTier`. Scaling down is not supported yet, so setting this to `true` returns an error.",
 							},
-						},
-					},
-				},
-			},
-			"baseline_specs": schema.ListNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "List of starting settings for the Search Nodes in each cluster region.",
-				CustomType:          customtypes.NewNestedListType[TFBaselineSpecsModel](ctx),
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"cloud_provider": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Cloud service provider on which Search Nodes are provisioned.",
-						},
-						"instance_size": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Hardware specification for the Search Node instance sizes.",
-						},
-						"node_count": schema.Int64Attribute{
-							Computed:            true,
-							MarkdownDescription: "Number of Search Nodes for this configuration.",
-						},
-						"region_name": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Cloud provider region where Search Nodes are provisioned.",
-						},
-						"shard_id": schema.StringAttribute{
-							Computed:            true,
-							MarkdownDescription: "Shard that owns this Search Node configuration.",
 						},
 					},
 				},
@@ -174,7 +145,6 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 
 type TFModel struct {
 	AutoScaling              customtypes.ObjectValue[TFAutoScalingModel]        `tfsdk:"auto_scaling"`
-	BaselineSpecs            customtypes.NestedListValue[TFBaselineSpecsModel]  `tfsdk:"baseline_specs" autogen:"omitjson"`
 	ClusterName              types.String                                       `tfsdk:"cluster_name" autogen:"omitjson"`
 	DefaultNodeCount         types.Int64                                        `tfsdk:"default_node_count"`
 	EffectiveSpecs           customtypes.NestedListValue[TFEffectiveSpecsModel] `tfsdk:"effective_specs" autogen:"omitjson"`
@@ -194,13 +164,6 @@ type TFAutoScalingComputeModel struct {
 	MaxInstanceTier  types.String `tfsdk:"max_instance_tier"`
 	MinInstanceTier  types.String `tfsdk:"min_instance_tier"`
 	ScaleDownEnabled types.Bool   `tfsdk:"scale_down_enabled"`
-}
-type TFBaselineSpecsModel struct {
-	CloudProvider types.String `tfsdk:"cloud_provider" autogen:"omitjson"`
-	InstanceSize  types.String `tfsdk:"instance_size" autogen:"omitjson"`
-	NodeCount     types.Int64  `tfsdk:"node_count" autogen:"omitjson"`
-	RegionName    types.String `tfsdk:"region_name" autogen:"omitjson"`
-	ShardId       types.String `tfsdk:"shard_id" autogen:"omitjson"`
 }
 type TFEffectiveSpecsModel struct {
 	CloudProvider types.String `tfsdk:"cloud_provider" autogen:"omitjson"`
