@@ -1,0 +1,76 @@
+resources:
+  # version_header is omitted: the version must be derived from the newest media type, matching the generated schema.
+  test_resource_multi_version_default:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+      method: POST
+    datasources:
+      read:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+        method: GET
+      list:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResources
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId
+  # version_header is explicitly pinned to the older version and must be kept as is.
+  test_resource_multi_version_pinned:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+      method: POST
+    version_header: application/vnd.atlas.2023-01-01+json
+    datasources:
+      read:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+        method: GET
+      list:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResources
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId
+  # version_header is pinned between the available versions: schema must use the closest older version (2023-01-01)
+  # and the header must be kept unchanged.
+  test_resource_multi_version_pinned_between:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+      method: POST
+    version_header: application/vnd.atlas.2024-01-01+json
+    datasources:
+      read:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+        method: GET
+      list:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResources
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId
+  # Data source only entries: the data source model keeps a single shared version header, so each surface
+  # is exercised on its own to check its header derivation independently (singular newest 2024-05-30, list newest 2025-01-01).
+  test_resource_multi_version_singular_ds_only:
+    datasources:
+      read:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResource
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId
+  test_resource_multi_version_list_ds_only:
+    datasources:
+      list:
+        path: /api/atlas/v2/groups/{groupId}/multiVersionResources
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId

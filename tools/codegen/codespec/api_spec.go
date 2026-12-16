@@ -106,19 +106,29 @@ func getSchemaFromMediaType(mediaTypes *orderedmap.Map[string, *high.MediaType],
 		return nil, fmt.Errorf("no suitable media type found for configured version %q", target)
 	}
 
-	sortedMediaTypes := orderedmap.SortAlpha(mediaTypes)
-	if newest := sortedMediaTypes.Newest(); newest != nil {
-		mt := newest.Value
-		if mt != nil && mt.Schema != nil {
-			s, err := BuildSchema(mt.Schema)
-			if err != nil {
-				return nil, err
-			}
-			return s, nil
+	if _, mt := newestMediaType(mediaTypes); mt != nil && mt.Schema != nil {
+		s, err := BuildSchema(mt.Schema)
+		if err != nil {
+			return nil, err
 		}
+		return s, nil
 	}
 
 	return nil, errSchemaNotFound
+}
+
+// newestMediaType returns the newest versioned media type (key and value), ordering media types alphabetically,
+// which sorts the Atlas date segment chronologically. It is the single rule used to select the schema when no version
+// is configured, and to derive the version header in that same case, so both always refer to the same version.
+func newestMediaType(mediaTypes *orderedmap.Map[string, *high.MediaType]) (string, *high.MediaType) {
+	if mediaTypes == nil {
+		return "", nil
+	}
+	newest := orderedmap.SortAlpha(mediaTypes).Newest()
+	if newest == nil {
+		return "", nil
+	}
+	return newest.Key, newest.Value
 }
 
 // extractAtlasDateFromMediaType extracts the YYYY-MM-DD date segment from Atlas media types like:

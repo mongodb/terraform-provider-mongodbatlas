@@ -1,5 +1,5 @@
 schema:
-    description: Creates one Atlas Search index on the specified collection. Atlas Search indexes define the fields on which to create the index and the analyzers to use when creating the index. Only clusters running MongoDB v4.2 or later can use Atlas Search.
+    description: Creates one MongoDB Search index on the specified collection. MongoDB Search indexes define the fields on which to create the index and the analyzers to use when creating the index. Only clusters running MongoDB v4.2 or later can use MongoDB Search.
     discriminator:
         mapping:
             search:
@@ -16,7 +16,7 @@ schema:
         skip_validation: true
     attributes:
         - string: {}
-          description: Name of the cluster that contains the collection on which to create an Atlas Search index.
+          description: Name of the cluster that contains the collection on which to create a MongoDB Search index.
           computed_optional_required: required
           tf_schema_name: cluster_name
           tf_model_name: ClusterName
@@ -27,7 +27,7 @@ schema:
           present_in_any_response: false
           request_only_required_on_create: false
         - string: {}
-          description: Label that identifies the collection to create an Atlas Search index in.
+          description: Label that identifies the collection to create a MongoDB Search index in.
           computed_optional_required: required
           tf_schema_name: collection_name
           tf_model_name: CollectionName
@@ -38,7 +38,7 @@ schema:
           present_in_any_response: true
           request_only_required_on_create: false
         - string: {}
-          description: Label that identifies the database that contains the collection to create an Atlas Search index in.
+          description: Label that identifies the database that contains the collection to create a MongoDB Search index in.
           computed_optional_required: required
           tf_schema_name: database
           tf_model_name: Database
@@ -63,7 +63,7 @@ schema:
                         - removing common words
                         - reducing words to their root form (stemming)
                         - changing words to their base form (lemmatization)
-                         MongoDB Cloud uses the process you select to build the Atlas Search index.
+                         MongoDB Cloud uses the process you select to build the MongoDB Search index.
                       computed_optional_required: computed_optional
                       tf_schema_name: analyzer
                       tf_model_name: Analyzer
@@ -134,7 +134,7 @@ schema:
                                   request_only_required_on_create: false
                                 - map:
                                     element_type: 5
-                                  description: Tokenizer that you want to use to create tokens. Tokens determine how Atlas Search splits up text into discrete chunks for indexing.
+                                  description: Tokenizer that you want to use to create tokens. Tokens determine how MongoDB Search splits up text into discrete chunks for indexing.
                                   custom_type:
                                     model: customtypes.MapValue[jsontypes.Normalized]
                                     schema: customtypes.NewMapType[jsontypes.Normalized](ctx)
@@ -205,7 +205,7 @@ schema:
                                   request_only_required_on_create: false
                                 - map:
                                     element_type: 5
-                                  description: One or more field specifications for the Atlas Search index. Required if `mappings.dynamic` is omitted or set to `false`.
+                                  description: One or more field specifications for the MongoDB Search index. Required if `mappings.dynamic` is omitted or set to `false`.
                                   custom_type:
                                     model: customtypes.MapValue[jsontypes.Normalized]
                                     schema: customtypes.NewMapType[jsontypes.Normalized](ctx)
@@ -289,7 +289,7 @@ schema:
                       present_in_any_response: false
                       request_only_required_on_create: false
                     - string: {}
-                      description: Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
+                      description: Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
                       custom_type:
                         model: jsontypes.Normalized
                         schema: jsontypes.NormalizedType{}
@@ -439,6 +439,17 @@ schema:
           create_only: false
           present_in_any_response: false
           request_only_required_on_create: false
+        - int64: {}
+          description: Number of partitions the index is configured to use.
+          computed_optional_required: computed
+          tf_schema_name: effective_num_partitions
+          tf_model_name: EffectiveNumPartitions
+          api_name: effectiveNumPartitions
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
         - string: {}
           description: |-
             Unique 24-hexadecimal digit string that identifies your project. Use the [/groups](#tag/Projects/operation/listProjects) endpoint to retrieve all projects to which the authenticated user has access.
@@ -454,7 +465,7 @@ schema:
           present_in_any_response: false
           request_only_required_on_create: false
         - string: {}
-          description: Unique 24-hexadecimal digit string that identifies this Atlas Search index.
+          description: Unique 24-hexadecimal digit string that identifies this MongoDB Search index.
           computed_optional_required: computed
           tf_schema_name: index_id
           tf_model_name: IndexID
@@ -479,7 +490,7 @@ schema:
                         - removing common words
                         - reducing words to their root form (stemming)
                         - changing words to their base form (lemmatization)
-                         MongoDB Cloud uses the process you select to build the Atlas Search index.
+                         MongoDB Cloud uses the process you select to build the MongoDB Search index.
                       computed_optional_required: computed
                       tf_schema_name: analyzer
                       tf_model_name: Analyzer
@@ -550,7 +561,7 @@ schema:
                                   request_only_required_on_create: false
                                 - map:
                                     element_type: 5
-                                  description: Tokenizer that you want to use to create tokens. Tokens determine how Atlas Search splits up text into discrete chunks for indexing.
+                                  description: Tokenizer that you want to use to create tokens. Tokens determine how MongoDB Search splits up text into discrete chunks for indexing.
                                   custom_type:
                                     model: customtypes.MapValue[jsontypes.Normalized]
                                     schema: customtypes.NewMapType[jsontypes.Normalized](ctx)
@@ -621,7 +632,7 @@ schema:
                                   request_only_required_on_create: false
                                 - map:
                                     element_type: 5
-                                  description: One or more field specifications for the Atlas Search index. Required if `mappings.dynamic` is omitted or set to `false`.
+                                  description: One or more field specifications for the MongoDB Search index. Required if `mappings.dynamic` is omitted or set to `false`.
                                   custom_type:
                                     model: customtypes.MapValue[jsontypes.Normalized]
                                     schema: customtypes.NewMapType[jsontypes.Normalized](ctx)
@@ -705,7 +716,7 @@ schema:
                       present_in_any_response: true
                       request_only_required_on_create: false
                     - string: {}
-                      description: Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
+                      description: Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
                       custom_type:
                         model: jsontypes.Normalized
                         schema: jsontypes.NormalizedType{}
@@ -998,7 +1009,7 @@ schema:
                                               present_in_any_response: true
                                               request_only_required_on_create: false
                                             - string: {}
-                                              description: Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
+                                              description: Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
                                               custom_type:
                                                 model: jsontypes.Normalized
                                                 schema: jsontypes.NormalizedType{}
@@ -1186,7 +1197,7 @@ schema:
                                               present_in_any_response: true
                                               request_only_required_on_create: false
                                             - string: {}
-                                              description: Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
+                                              description: Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.
                                               custom_type:
                                                 model: jsontypes.Normalized
                                                 schema: jsontypes.NormalizedType{}
