@@ -162,20 +162,14 @@ func TestAccSearchDeployment_autoScaling(t *testing.T) {
 	var (
 		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
 		specsConfig            = configAutoScaling(t, projectID, clusterName, "")
-		enabledStep            = func(maxTier string) resource.TestStep {
-			return resource.TestStep{
-				Config: configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL(maxTier)),
-				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, true, maxTier)...),
-			}
-		}
-		errorStep = func(autoScalingHCL, errRegex string) resource.TestStep {
+		emptyCompute           = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = {} }`)
+		disabled               = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false } }`)
+		errorStep              = func(autoScalingHCL, errRegex string) resource.TestStep {
 			return resource.TestStep{
 				Config:      configAutoScaling(t, projectID, clusterName, autoScalingHCL),
 				ExpectError: regexp.MustCompile(errRegex),
 			}
 		}
-		disabled        = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false } }`)
-		disabledWithMax = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false, max_instance_tier = "S50" } }`)
 	)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { acc.PreCheckBasic(t) },
@@ -208,16 +202,38 @@ func TestAccSearchDeployment_autoScaling(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(autoScalingUnsetChecks(resourceID)...),
 			},
 			acc.TestStepCheckEmptyPlan(specsConfig),
-			enabledStep("S30"),
 			{
-				Config: disabledWithMax,
+				Config: configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S30")),
+				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, true, "S30")...),
+			},
+			{
+				Config: configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false, max_instance_tier = "S50" } }`),
 				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, false, "S50")...),
 			},
 			{
 				Config: disabled,
 				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingChecks(resourceID, false, "")...),
 			},
+			acc.TestStepCheckEmptyPlan(disabled),
 			importStep(),
+			// `auto_scaling = {}` fails at plan time; `compute = {}` clears the compute settings.
+			{
+				Config:      configAutoScaling(t, projectID, clusterName, `auto_scaling = {}`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)compute.*required`),
+			},
+			// Moving from set values to an empty compute container must not give inconsistent-result errors.
+			{Config: configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S50"))},
+			{
+				Config: emptyCompute,
+				Check:  resource.ComposeAggregateTestCheckFunc(autoScalingUnsetChecks(resourceID)...),
+			},
+			acc.TestStepCheckEmptyPlan(emptyCompute),
+			// Atlas returns the empty compute container, so import matches state.
+			importStep(),
+			// Block removed after an empty container.
+			{Config: specsConfig, Check: resource.ComposeAggregateTestCheckFunc(autoScalingUnsetChecks(resourceID)...)},
+			acc.TestStepCheckEmptyPlan(specsConfig),
 			errorStep(`auto_scaling = { compute = { enabled = true } }`, `(?i)maxInstanceTier`),
 			errorStep(autoScalingEnabledHCL("S10"), `(?i)starting tier`), // below the S20 baseline
 			errorStep(autoScalingEnabledHCL("S999"), `(?i)S999|invalid enum`),
@@ -365,54 +381,4 @@ func checkDestroy(state *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// `auto_scaling = {}` fails at plan time; `compute = {}` clears the compute settings.
-func TestAccSearchDeployment_autoScalingEmptyBlock(t *testing.T) {
-	var (
-		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
-		enabled                = configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S50"))
-		emptyAutoScaling       = configAutoScaling(t, projectID, clusterName, `auto_scaling = {}`)
-		emptyCompute           = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = {} }`)
-	)
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { acc.PreCheckBasic(t) },
-		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
-		CheckDestroy:             checkDestroy,
-		Steps: []resource.TestStep{
-			{Config: enabled},
-			{Config: emptyAutoScaling, PlanOnly: true, ExpectError: regexp.MustCompile(`(?s)compute.*required`)},
-			{Config: emptyCompute, Check: resource.ComposeAggregateTestCheckFunc(autoScalingUnsetChecks(resourceID)...)},
-			acc.TestStepCheckEmptyPlan(emptyCompute),
-			// Refresh must keep the configured empty container (no perpetual diff).
-			{RefreshState: true},
-			// Atlas returns the empty compute container, so import matches state.
-			importStep(),
-		},
-	})
-}
-
-// Risk probes: `{ enabled = false }` and moving from set values to `compute = {}` must not give inconsistent-result errors.
-func TestAccSearchDeployment_autoScalingEmptyRisks(t *testing.T) {
-	var (
-		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
-		base                   = configAutoScaling(t, projectID, clusterName, "")
-		disabled               = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = { enabled = false } }`)
-		enabled                = configAutoScaling(t, projectID, clusterName, autoScalingEnabledHCL("S50"))
-		emptyCompute           = configAutoScaling(t, projectID, clusterName, `auto_scaling = { compute = {} }`)
-	)
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { acc.PreCheckBasic(t) },
-		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
-		CheckDestroy:             checkDestroy,
-		Steps: []resource.TestStep{
-			{Config: disabled},
-			acc.TestStepCheckEmptyPlan(disabled),
-			{Config: enabled},
-			{Config: emptyCompute}, // set values -> compute = {}
-			acc.TestStepCheckEmptyPlan(emptyCompute),
-			{Config: base}, // block removed after an empty container
-			acc.TestStepCheckEmptyPlan(base),
-		},
-	})
 }
