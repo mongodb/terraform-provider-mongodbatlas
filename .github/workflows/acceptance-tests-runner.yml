@@ -331,6 +331,7 @@ jobs:
             - 'internal/serviceapi/aimodelratelimit/*.go'
             - 'internal/serviceapi/alertconfigurationapi/*.go'
             - 'internal/serviceapi/auditingapi/*.go'
+            - 'internal/serviceapi/cloudbackupprivateendpoint/*.go'
             - 'internal/serviceapi/customdbroleapi/*.go'
             - 'internal/serviceapi/databaseuserapi/*.go'
             - 'internal/serviceapi/maintenancewindowapi/*.go'
@@ -692,6 +693,7 @@ jobs:
             ./internal/serviceapi/aimodelratelimit
             ./internal/serviceapi/alertconfigurationapi
             ./internal/serviceapi/auditingapi
+            ./internal/serviceapi/cloudbackupprivateendpoint
             ./internal/serviceapi/customdbroleapi
             ./internal/serviceapi/databaseuserapi
             ./internal/serviceapi/logintegration
