@@ -57,6 +57,7 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/aimodelratelimit"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/cloudbackupcollectionrestorejob"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/cloudbackupcollectionrestorejobcollection"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/cloudbackupprivateendpoint"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/cloudbackupsnapshotdatabase"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/cloudbackupsnapshotdatabasecollection"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/clusteradaptivesettings"
@@ -399,6 +400,7 @@ func (p *MongodbatlasProvider) Resources(context.Context) []func() resource.Reso
 	resources := []func() resource.Resource{
 		metricintegration.Resource,
 		cloudbackupcollectionrestorejob.Resource,
+		cloudbackupprivateendpoint.Resource,
 		project.Resource,
 		logintegration.Resource,
 		orglogintegration.Resource,

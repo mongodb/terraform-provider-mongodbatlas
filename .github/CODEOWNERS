@@ -71,6 +71,7 @@
 /docs/resources/ai_model_api_key.md @mongodb/APIx-Integrations
 /docs/resources/ai_model_rate_limit.md @mongodb/APIx-Integrations
 /docs/resources/cloud_backup_collection_restore_job.md @mongodb/APIx-Integrations
+/docs/resources/cloud_backup_private_endpoint.md @mongodb/APIx-Integrations
 /docs/resources/cluster_adaptive_settings.md @mongodb/APIx-Integrations
 /docs/resources/cluster_overload_simulation.md @mongodb/APIx-Integrations
 /docs/resources/log_integration.md @mongodb/APIx-Integrations
