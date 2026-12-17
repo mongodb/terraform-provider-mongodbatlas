@@ -371,7 +371,6 @@ func checkAzure(projectID, serviceURL string, expectApproved bool) resource.Test
 	)
 }
 
-// configDataSources reads the test endpoint with the singular and plural data sources.
 func configDataSources() string {
 	return `
 		data "mongodbatlas_cloud_backup_private_endpoint" "test" {
@@ -388,8 +387,6 @@ func configDataSources() string {
 	`
 }
 
-// checkDataSource compares the singular data source with the resource, and checks that the plural data source lists the endpoint.
-// Attributes the data source does not set are compared as unset in both.
 func checkDataSource() resource.TestCheckFunc {
 	attrs := []string{"project_id", "cloud_provider", "endpoint_id", "status", "error_message", "region_name", "vpc_region_name", "private_endpoint_connection_name",
 		"role_id", "service_url", "storage_account_name", "storage_account_resource_id", "private_endpoint_resource_id"}
@@ -401,7 +398,6 @@ func checkDataSource() resource.TestCheckFunc {
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
 
-// pluralChecksAWS finds the endpoint by region_name, since each AWS test in this package uses a different region in the shared project.
 func pluralChecksAWS(region string) []statecheck.StateCheck {
 	return []statecheck.StateCheck{
 		acc.PluralResultCheck(pluralDSName, "region_name", knownvalue.StringExact(region), map[string]knownvalue.Check{
