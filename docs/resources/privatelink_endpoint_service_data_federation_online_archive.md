@@ -58,14 +58,11 @@ In addition to all arguments above, the following attributes are exported:
 
 ## Import
 
-Import the Private Endpoint Service resource for Data Federation and Online Archive using the project ID and endpoint ID in either of the following formats:
+Import the Private Endpoint Service resource for Data Federation and Online Archive using the project ID and endpoint ID in the following format:
 
-- `project_id--endpoint_id`
 - `project_id/endpoint_id`
 
 ```
-$ terraform import mongodbatlas_privatelink_endpoint_service_data_federation_online_archive.example 1112222b3bf99403840e8934--vpce-3bf78b0ddee411ba1
-
 $ terraform import mongodbatlas_privatelink_endpoint_service_data_federation_online_archive.example 1112222b3bf99403840e8934/vpce-3bf78b0ddee411ba1
 ```
 
