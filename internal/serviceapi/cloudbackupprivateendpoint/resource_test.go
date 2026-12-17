@@ -22,12 +22,25 @@ import (
 )
 
 const (
-	resourceType       = "mongodbatlas_cloud_backup_private_endpoint"
-	resourceName       = resourceType + ".test"
-	dataSourceName     = "data." + resourceType + ".test"
-	pluralDSName       = "data." + resourceType + "s.test"
-	cloudProviderAWS   = "AWS"
-	cloudProviderAzure = "AZURE"
+	resourceType         = "mongodbatlas_cloud_backup_private_endpoint"
+	resourceName         = resourceType + ".test"
+	dataSourceName       = "data.mongodbatlas_cloud_backup_private_endpoint.test"
+	pluralDataSourceName = "data.mongodbatlas_cloud_backup_private_endpoints.test"
+	cloudProviderAWS     = "AWS"
+	cloudProviderAzure   = "AZURE"
+	datasourcesConfig    = `
+		data "mongodbatlas_cloud_backup_private_endpoint" "test" {
+			project_id     = mongodbatlas_cloud_backup_private_endpoint.test.project_id
+			cloud_provider = mongodbatlas_cloud_backup_private_endpoint.test.cloud_provider
+			endpoint_id    = mongodbatlas_cloud_backup_private_endpoint.test.endpoint_id
+		}
+
+		data "mongodbatlas_cloud_backup_private_endpoints" "test" {
+			project_id     = mongodbatlas_cloud_backup_private_endpoint.test.project_id
+			cloud_provider = mongodbatlas_cloud_backup_private_endpoint.test.cloud_provider
+			depends_on     = [mongodbatlas_cloud_backup_private_endpoint.test]
+		}
+	`
 )
 
 func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
@@ -49,7 +62,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 			},
 			{
 				// vpc_region_name is omitted, so the empty plan after apply verifies that the API default is accepted.
-				Config:            configAWS(projectID, region, "", "") + configDataSources(),
+				Config:            configAWS(projectID, region, "", "") + datasourcesConfig,
 				Check:             resource.ComposeAggregateTestCheckFunc(checkAWS(projectID, region, region), checkDataSource()),
 				ConfigStateChecks: pluralChecksAWS(region),
 			},
@@ -62,7 +75,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 				ImportStateVerifyIdentifierAttribute: "endpoint_id",
 			},
 			{
-				Config:            configAWS(projectID, updatedRegion, "", "") + configDataSources(),
+				Config:            configAWS(projectID, updatedRegion, "", "") + datasourcesConfig,
 				ConfigPlanChecks:  expectReplacement(),
 				Check:             resource.ComposeAggregateTestCheckFunc(checkAWS(projectID, updatedRegion, updatedRegion), checkDataSource()),
 				ConfigStateChecks: pluralChecksAWS(updatedRegion),
@@ -160,14 +173,14 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 			},
 			{
 				// The endpoint is never approved, so destroying the test case also deletes an endpoint in PENDING_ACCEPTANCE.
-				Config: configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, true, "") + configDataSources(),
+				Config: configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, true, "") + datasourcesConfig,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkAzure(projectID, serviceURL, false),
 					resource.TestCheckNoResourceAttr(resourceName, "storage_account_resource_id"),
 					checkDataSource(),
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
-					acc.PluralResultCheck(pluralDSName, "service_url", knownvalue.StringExact(serviceURL), map[string]knownvalue.Check{
+					acc.PluralResultCheck(pluralDataSourceName, "service_url", knownvalue.StringExact(serviceURL), map[string]knownvalue.Check{
 						"cloud_provider":       knownvalue.StringExact(cloudProviderAzure),
 						"status":               knownvalue.StringExact("PENDING_ACCEPTANCE"),
 						"role_id":              knownvalue.NotNull(),
@@ -371,22 +384,6 @@ func checkAzure(projectID, serviceURL string, expectApproved bool) resource.Test
 	)
 }
 
-func configDataSources() string {
-	return `
-		data "mongodbatlas_cloud_backup_private_endpoint" "test" {
-			project_id     = mongodbatlas_cloud_backup_private_endpoint.test.project_id
-			cloud_provider = mongodbatlas_cloud_backup_private_endpoint.test.cloud_provider
-			endpoint_id    = mongodbatlas_cloud_backup_private_endpoint.test.endpoint_id
-		}
-
-		data "mongodbatlas_cloud_backup_private_endpoints" "test" {
-			project_id     = mongodbatlas_cloud_backup_private_endpoint.test.project_id
-			cloud_provider = mongodbatlas_cloud_backup_private_endpoint.test.cloud_provider
-			depends_on     = [mongodbatlas_cloud_backup_private_endpoint.test]
-		}
-	`
-}
-
 func checkDataSource() resource.TestCheckFunc {
 	attrs := []string{"project_id", "cloud_provider", "endpoint_id", "status", "error_message", "region_name", "vpc_region_name", "private_endpoint_connection_name",
 		"role_id", "service_url", "storage_account_name", "storage_account_resource_id", "private_endpoint_resource_id"}
@@ -394,13 +391,13 @@ func checkDataSource() resource.TestCheckFunc {
 	for _, attr := range attrs {
 		checks = append(checks, resource.TestCheckResourceAttrPair(dataSourceName, attr, resourceName, attr))
 	}
-	checks = append(checks, resource.TestCheckTypeSetElemAttrPair(pluralDSName, "results.*.endpoint_id", resourceName, "endpoint_id"))
+	checks = append(checks, resource.TestCheckTypeSetElemAttrPair(pluralDataSourceName, "results.*.endpoint_id", resourceName, "endpoint_id"))
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
 
 func pluralChecksAWS(region string) []statecheck.StateCheck {
 	return []statecheck.StateCheck{
-		acc.PluralResultCheck(pluralDSName, "region_name", knownvalue.StringExact(region), map[string]knownvalue.Check{
+		acc.PluralResultCheck(pluralDataSourceName, "region_name", knownvalue.StringExact(region), map[string]knownvalue.Check{
 			"cloud_provider":                   knownvalue.StringExact(cloudProviderAWS),
 			"vpc_region_name":                  knownvalue.StringExact(region),
 			"status":                           knownvalue.StringExact("ACTIVE"),
