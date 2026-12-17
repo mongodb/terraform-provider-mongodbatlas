@@ -38,9 +38,8 @@ resource "mongodbatlas_advanced_cluster" "this" {
 }
 
 # Recurring weekly window: every Friday and Saturday at 20:00 America/New_York, the cluster
-# scales to the target instance size with provisioned IOPS. `ebs_volume_type` applies only to AWS
-# and PROVISIONED IOPS requires Gen1 M30 or higher. The scheduled scaling changes the cluster's
-# instance size outside Terraform, so `ignore_changes` keeps the next apply from reverting it.
+# scales to the target instance size. Scheduled scaling changes the cluster's specs outside
+# Terraform, so `ignore_changes` keeps the next apply from reverting them.
 resource "mongodbatlas_cluster_scaling_schedule" "weekly" {
   project_id   = mongodbatlas_advanced_cluster.this.project_id
   cluster_name = mongodbatlas_advanced_cluster.this.name
@@ -59,9 +58,11 @@ resource "mongodbatlas_cluster_scaling_schedule" "weekly" {
       # PROVISIONED IOPS on AWS requires Gen1 M30 or higher.
       instance_size = var.scaling_instance_size
     }
+    # Opt-in: Atlas currently rejects cloud_provider_options in schedule targets
+    # (CLOUDP-493436), so keep this false unless the fix has landed. When enabled,
     # `ebs_volume_type` and configurable IOPS apply only to AWS; other providers
     # scale with their default storage configuration.
-    cloud_provider_options = var.cloud_provider == "AWS" ? [{
+    cloud_provider_options = var.provisioned_iops ? [{
       provider_name   = var.cloud_provider
       disk_iops       = var.disk_iops
       ebs_volume_type = "PROVISIONED"

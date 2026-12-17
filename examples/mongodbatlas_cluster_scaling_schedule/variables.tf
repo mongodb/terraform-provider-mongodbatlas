@@ -39,6 +39,12 @@ variable "disk_size_gb" {
   default     = 40
 }
 
+variable "provisioned_iops" {
+  description = "Set true to scale with provisioned IOPS through cloud_provider_options. Atlas currently rejects this in schedule targets (CLOUDP-493436), so it stays off by default until the fix lands."
+  type        = bool
+  default     = false
+}
+
 variable "disk_iops" {
   description = "Maximum input/output operations per second for storage attached to the nodes after scaling."
   type        = number
