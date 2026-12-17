@@ -2066,6 +2066,24 @@ resources:
           requires_replace: true
           # The spec flattener keeps only the Azure variant's description (last variant wins), so combine the AWS and Azure variants' text.
           description: "Cloud provider region in which the private endpoint is deployed. Omit to deploy the endpoint in the same region as the storage (same-region endpoint): the S3 bucket for AWS, or the storage account resolved from `service_url` for Azure. Set to a different region from the storage to create a cross-region endpoint. The private endpoint serves exports only from clusters in the region it is deployed in; for storage in a different region from your clusters, set `vpc_region_name` to a cluster region."
+    datasources:
+      read:
+        path: /api/atlas/v2/groups/{groupId}/backup/{cloudProvider}/privateEndpoints/{endpointId}
+        method: GET
+      list:
+        path: /api/atlas/v2/groups/{groupId}/backup/{cloudProvider}/privateEndpoints
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId
+          id: endpointId
+          results.id: endpointId
+        overrides:
+          project_id:
+            description: *project_id_description
+          vpc_region_name:
+            # The spec flattener keeps only the Azure variant's description (last variant wins), so combine the AWS and Azure variants' text.
+            description: "Cloud provider region in which the private endpoint is deployed. For AWS same-region endpoints, this is the same value as `region_name`. For Azure endpoints, this is the only region returned; the storage account's own region is not returned."
 
   # Snapshot namespace discovery for collection restore. PIT has no snapshot id; these DS are snapshot-only.
   # List-only: singular GET body is just `name`, a duplicate of the path param.
