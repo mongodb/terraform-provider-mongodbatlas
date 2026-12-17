@@ -38,9 +38,13 @@ resource "mongodbatlas_advanced_cluster" "this" {
 
   # Scheduled scaling changes the cluster's specs outside Terraform, so ignore_changes
   # keeps the next apply from reverting them. See the advanced cluster documentation
-  # for the trade-offs of ignoring instance size drift.
+  # for the trade-offs of ignoring spec drift.
   lifecycle {
-    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.instance_size]
+    ignore_changes = [
+      replication_specs[0].region_configs[0].electable_specs.instance_size,
+      replication_specs[0].region_configs[0].electable_specs.disk_iops,
+      replication_specs[0].region_configs[0].electable_specs.disk_size_gb,
+    ]
   }
 }
 

@@ -144,8 +144,8 @@ func TestAccClusterScalingSchedule_autoScalingOffTierDrift(t *testing.T) {
 			Config: m20Config,
 		},
 		{
-			// The recommended guidance: ignoring instance size changes keeps the plan empty.
-			Config:   withIgnoreInstanceSize(clusterInfo.TerraformStr),
+			// The recommended guidance: ignoring the tier and storage spec changes keeps the plan empty.
+			Config:   withIgnoreSpecChanges(clusterInfo.TerraformStr),
 			PlanOnly: true,
 		},
 		{
@@ -157,11 +157,11 @@ func TestAccClusterScalingSchedule_autoScalingOffTierDrift(t *testing.T) {
 	})
 }
 
-// withIgnoreInstanceSize appends the lifecycle block the documentation recommends so the
-// out-of-band tier change does not show as drift. The fixture renders a single resource block,
-// so the last closing brace is the resource's.
-func withIgnoreInstanceSize(config string) string {
-	const lifecycle = "\n  lifecycle {\n    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.instance_size]\n  }"
+// withIgnoreSpecChanges appends the lifecycle block the documentation recommends (instance size,
+// disk IOPS, and disk size) so the out-of-band tier change does not show as drift. The fixture
+// renders a single resource block, so the last closing brace is the resource's.
+func withIgnoreSpecChanges(config string) string {
+	const lifecycle = "\n  lifecycle {\n    ignore_changes = [\n      replication_specs[0].region_configs[0].electable_specs.instance_size,\n      replication_specs[0].region_configs[0].electable_specs.disk_iops,\n      replication_specs[0].region_configs[0].electable_specs.disk_size_gb,\n    ]\n  }"
 	idx := strings.LastIndex(config, "\n}")
 	if idx < 0 {
 		panic("no resource closing brace found in the cluster fixture")

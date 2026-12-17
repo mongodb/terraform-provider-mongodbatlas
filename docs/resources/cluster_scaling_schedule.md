@@ -10,7 +10,7 @@ subcategory: "Clusters"
 
 ~> **IMPORTANT:** Scaling schedules are available for dedicated clusters of tier M10 or higher, excluding free, shared, Flex, Atlas Infinite, NVMe, and paused clusters. Occurrences across a cluster's schedules must be at least one hour apart, and a cluster can have up to 200 schedules. When the cluster is deleted, its scaling schedules are removed.
 
--> **NOTE:** When a schedule fires, Atlas changes the cluster's instance tier like a manual edit. With cluster auto-scaling enabled, the `mongodbatlas_advanced_cluster` effective-fields handling absorbs the change and no extra configuration is needed. Without auto-scaling, the next plan reports the tier change as drift and an apply would revert it: add a `lifecycle` block that ignores changes to the instance size under `replication_specs`, as shown in the Example Usages below. See the `mongodbatlas_advanced_cluster` documentation for more information.
+-> **NOTE:** When a schedule fires, Atlas changes the cluster's instance tier like a manual edit. With cluster auto-scaling enabled, the `mongodbatlas_advanced_cluster` effective-fields handling absorbs the change and no extra configuration is needed. Without auto-scaling, the next plan reports the tier change as drift and an apply would revert it: add a `lifecycle` block that ignores changes to the instance size, disk IOPS, and disk size under `replication_specs`, as shown in the Example Usages below. See the `mongodbatlas_advanced_cluster` documentation for more information.
 
 ## Example Usages
 
@@ -42,9 +42,13 @@ resource "mongodbatlas_advanced_cluster" "this" {
 
   # Scheduled scaling changes the cluster's specs outside Terraform, so ignore_changes
   # keeps the next apply from reverting them. See the advanced cluster documentation
-  # for the trade-offs of ignoring instance size drift.
+  # for the trade-offs of ignoring spec drift.
   lifecycle {
-    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.instance_size]
+    ignore_changes = [
+      replication_specs[0].region_configs[0].electable_specs.instance_size,
+      replication_specs[0].region_configs[0].electable_specs.disk_iops,
+      replication_specs[0].region_configs[0].electable_specs.disk_size_gb,
+    ]
   }
 }
 
