@@ -4,7 +4,7 @@ author: "svc-apix-bot"
 
 inputs:
   script_call:
-    description: "The script to run."
+    description: "The script to run. It must be idempotent (it is re-run on push failure to regenerate the file against the latest remote head) and must only write files covered by file_to_commit."
     required: true
   file_to_commit:
     description: "The file to commit."
@@ -90,9 +90,12 @@ runs:
           if [[ $attempt -lt 3 ]]; then
             echo "Push rejected (attempt $attempt), syncing with remote and re-running the script."
             git fetch origin
+            # Discards uncommitted changes, so the script must only write files
+            # covered by file_to_commit (they are regenerated in the next step).
             git reset --hard '@{u}'
             ${{ inputs.script_call }}
           fi
         done
         echo "Failed to push after 3 attempts."
+        git reset --hard '@{u}'
         exit 1
