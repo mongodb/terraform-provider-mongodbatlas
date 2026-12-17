@@ -84,5 +84,8 @@ data "mongodbatlas_cluster_scaling_schedules" "this" {
 
   # Every argument is known at plan time, so this stops Terraform from reading the data source
   # before the cluster and schedule exist.
-  depends_on = [mongodbatlas_cluster_scaling_schedule.weekly]
+  depends_on = [
+    mongodbatlas_cluster_scaling_schedule.weekly,
+    mongodbatlas_cluster_scaling_schedule.one_time,
+  ]
 }
