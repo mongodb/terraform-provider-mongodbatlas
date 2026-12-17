@@ -48,9 +48,6 @@ runs:
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
       with:
         go-version-file: ${{ inputs.go-mod-path }}
-    - name: Run specified script
-      shell: bash
-      run: ${{ inputs.script_call }}
 
     - name: Import GPG key
       uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb
@@ -60,30 +57,24 @@ runs:
         git_user_signingkey: true
         git_commit_gpgsign: true
 
-    - name: Commit changes
+    - name: Run script and commit changes
       shell: bash
       run: |
-        if [[ -z $(git status --porcelain) ]]; then
-          echo "No changes to commit."
-          exit 0
-        fi
         git config --local user.email svc-api-experience-integrations-escalation@mongodb.com
         git config --local user.name svc-apix-bot
         git remote set-url origin ${{ inputs.remote }}
-        # Concurrent runs can land commits between checkout and push, so a push
-        # may be rejected. Never `git pull` with uncommitted changes: git aborts
-        # with "local changes would be overwritten" (e.g. two changelog runs
-        # racing). Instead, commit locally, push, and on rejection reset to the
-        # remote head and re-run the script so the file is regenerated against
-        # the latest commit before retrying.
+        # Concurrent runs can land commits between checkout and push. Never pull
+        # with uncommitted changes: git aborts with "local changes would be
+        # overwritten" (e.g. two changelog runs racing). Instead, run the
+        # script, commit and push; on push rejection, reset to the remote head
+        # and re-run the script so the file is regenerated against the latest
+        # commit. The script must be idempotent and only write files covered by
+        # file_to_commit (the reset discards any other uncommitted changes).
         for attempt in 1 2 3; do
+          ${{ inputs.script_call }}
           git add ${{ inputs.file_to_commit }}
           if git diff --cached --quiet; then
-            if [[ $attempt -gt 1 ]]; then
-              echo "Remote already up to date after sync (regenerated file matches remote)."
-            else
-              echo "No changes to commit."
-            fi
+            echo "No changes to commit."
             exit 0
           fi
           git commit -m "${{ inputs.commit_message }}"
@@ -94,10 +85,7 @@ runs:
           if [[ $attempt -lt 3 ]]; then
             echo "Push rejected (attempt $attempt), syncing with remote and re-running the script."
             git fetch origin
-            # Discards uncommitted changes, so the script must only write files
-            # covered by file_to_commit (they are regenerated in the next step).
             git reset --hard '@{u}'
-            ${{ inputs.script_call }}
           fi
         done
         echo "Failed to push after 3 attempts."
