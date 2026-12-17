@@ -74,7 +74,7 @@ runs:
           ${{ inputs.script_call }}
           git add ${{ inputs.file_to_commit }}
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            echo "No changes to commit (attempt $attempt)."
             exit 0
           fi
           git commit -m "${{ inputs.commit_message }}"
