@@ -127,7 +127,7 @@ func TestAccCloudBackupPrivateEndpoint_deleteOnCreateTimeout(t *testing.T) {
 // Until Azure is released, it is enabled per project, so run them locally with MONGODB_ATLAS_PROJECT_ID set to a project that has it enabled.
 
 func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
-	// CI creates a new project per run, which has no Azure support until it is released. Remove when Azure is released.
+	// TODO: Remove this skip before merging the dev branch to master. CI creates a new project per run, which has no Azure support until it is released.
 	acc.SkipTestForCI(t)
 
 	var (
@@ -301,8 +301,7 @@ func configAzureStorageAccount(t *testing.T, subscriptionID, serviceURL string) 
 	`, subscriptionID, accountName)
 }
 
-// configAzureApproval approves the connection on the storage account. Its name differs from private_endpoint_connection_name,
-// but its private endpoint ID ends with it.
+// configAzureApproval approves the connection on the storage account.
 func configAzureApproval() string {
 	return fmt.Sprintf(`
 		data "azapi_resource_list" "connections" {
