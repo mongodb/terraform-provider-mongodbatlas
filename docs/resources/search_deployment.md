@@ -10,6 +10,8 @@ subcategory: "Atlas Search"
 
 -> **NOTE:** Only a single search deployment resource can be defined for each cluster.
 
+-> **NOTE:** `specs` is the baseline size of the search deployment. When `auto_scaling` is enabled, Atlas can run a different tier, which is shown in `effective_specs` of the `mongodbatlas_search_deployment` data source. To disable autoscaling, remove the `auto_scaling` block or set `auto_scaling.compute.enabled` to `false`.
+
 ## Example Usages
 
 ```terraform
@@ -45,6 +47,13 @@ resource "mongodbatlas_search_deployment" "example" {
       node_count    = 2
     }
   ]
+
+  auto_scaling = {
+    compute = {
+      enabled           = true
+      max_instance_tier = "S30"
+    }
+  }
 }
 
 data "mongodbatlas_search_deployment" "example" {
@@ -71,10 +80,11 @@ output "mongodbatlas_search_deployment_encryption_at_rest_provider" {
 
 - `cluster_name` (String) Label that identifies the cluster to return the search nodes for.
 - `project_id` (String) Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
-- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. (see [below for nested schema](#nestedatt--specs))
+- `specs` (Attributes List) List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, reported in the `effective_specs` attribute of the `mongodbatlas_search_deployment` data source. (see [below for nested schema](#nestedatt--specs))
 
 ### Optional
 
+- `auto_scaling` (Attributes) Settings that let Atlas change the Search Node tier of this search deployment on its own. Bounds apply to the whole deployment and Atlas scales each region and shard independently within them. (see [below for nested schema](#nestedatt--auto_scaling))
 - `delete_on_create_timeout` (Boolean) Indicates whether to delete the resource being created if a timeout is reached when waiting for completion. When set to `true` and timeout occurs, it triggers the deletion and returns immediately without waiting for deletion to complete. When set to `false`, the timeout will not trigger resource deletion. If you suspect a transient error when the value is `true`, wait before retrying to allow resource deletion to finish. Default is `true`.
 - `skip_wait_on_update` (Boolean) If true, the resource update is executed without waiting until the state is `IDLE`, making the operation faster. This might cause update errors to go unnoticed and lead to non-empty plans at the next terraform execution.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
@@ -92,6 +102,23 @@ Required:
 
 - `instance_size` (String) Hardware specification for the search node instance sizes. The [MongoDB Atlas API](https://www.mongodb.com/docs/atlas/reference/api-resources-spec/#tag/Atlas-Search/operation/createAtlasSearchDeployment) describes the valid values. More details can also be found in the [Search Node Documentation](https://www.mongodb.com/docs/atlas/cluster-config/multi-cloud-distribution/#search-tier).
 - `node_count` (Number) Number of search nodes in the cluster.
+
+
+<a id="nestedatt--auto_scaling"></a>
+### Nested Schema for `auto_scaling`
+
+Required:
+
+- `compute` (Attributes) Settings that control Search Node tier scaling based on load. (see [below for nested schema](#nestedatt--auto_scaling--compute))
+
+<a id="nestedatt--auto_scaling--compute"></a>
+### Nested Schema for `auto_scaling.compute`
+
+Optional:
+
+- `enabled` (Boolean) Flag that indicates whether Atlas raises the Search Node tier when the nodes are under sustained load. If set to `true`, you must also set `max_instance_tier`.
+- `max_instance_tier` (String) Highest Search Node tier that Atlas can scale up to, such as `S30` or `S140`. Required when `enabled` is `true`. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs` (e.g. `S30_HIGHCPU_NVME`).
+
 
 
 <a id="nestedatt--timeouts"></a>

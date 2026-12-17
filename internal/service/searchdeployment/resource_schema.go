@@ -54,7 +54,28 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 						},
 					},
 				},
-				MarkdownDescription: "List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element.",
+				MarkdownDescription: "List of settings that configure the search nodes for your cluster. This list is currently limited to defining a single element. This is the baseline size of the search deployment: when `auto_scaling` is enabled, Atlas may run a different tier, reported in the `effective_specs` attribute of the `mongodbatlas_search_deployment` data source.",
+			},
+			"auto_scaling": schema.SingleNestedAttribute{
+				Optional:            true,
+				MarkdownDescription: "Settings that let Atlas change the Search Node tier of this search deployment on its own. Bounds apply to the whole deployment and Atlas scales each region and shard independently within them.",
+				Attributes: map[string]schema.Attribute{
+					// Required because the API needs `compute` inside `autoScaling`: it echoes `{"compute": {}}` when nothing is set, and `compute = {}` clears the settings.
+					"compute": schema.SingleNestedAttribute{
+						Required:            true,
+						MarkdownDescription: "Settings that control Search Node tier scaling based on load.",
+						Attributes: map[string]schema.Attribute{
+							"enabled": schema.BoolAttribute{
+								Optional:            true,
+								MarkdownDescription: "Flag that indicates whether Atlas raises the Search Node tier when the nodes are under sustained load. If set to `true`, you must also set `max_instance_tier`.",
+							},
+							"max_instance_tier": schema.StringAttribute{
+								Optional:            true,
+								MarkdownDescription: "Highest Search Node tier that Atlas can scale up to, such as `S30` or `S140`. Required when `enabled` is `true`. These tier names (`S10` through `S140`) differ from the `instance_size` values used in `specs` (e.g. `S30_HIGHCPU_NVME`).",
+							},
+						},
+					},
+				},
 			},
 			"state_name": schema.StringAttribute{
 				Computed:            true,
@@ -90,6 +111,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 
 type TFSearchDeploymentRSModel struct {
 	Specs                    types.List     `tfsdk:"specs"`
+	AutoScaling              types.Object   `tfsdk:"auto_scaling"`
 	ID                       types.String   `tfsdk:"id"`
 	ClusterName              types.String   `tfsdk:"cluster_name"`
 	ProjectID                types.String   `tfsdk:"project_id"`
@@ -108,4 +130,38 @@ type TFSearchNodeSpecModel struct {
 var SpecObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
 	"instance_size": types.StringType,
 	"node_count":    types.Int64Type,
+}}
+
+type TFAutoScalingModel struct {
+	Compute types.Object `tfsdk:"compute"`
+}
+
+type TFComputeAutoScalingModel struct {
+	MaxInstanceTier types.String `tfsdk:"max_instance_tier"`
+	Enabled         types.Bool   `tfsdk:"enabled"`
+}
+
+type TFEffectiveSpecModel struct {
+	CloudProvider types.String `tfsdk:"cloud_provider"`
+	InstanceSize  types.String `tfsdk:"instance_size"`
+	RegionName    types.String `tfsdk:"region_name"`
+	ShardID       types.String `tfsdk:"shard_id"`
+	NodeCount     types.Int64  `tfsdk:"node_count"`
+}
+
+var AutoScalingObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"compute": ComputeAutoScalingObjectType,
+}}
+
+var ComputeAutoScalingObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"enabled":           types.BoolType,
+	"max_instance_tier": types.StringType,
+}}
+
+var EffectiveSpecObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"cloud_provider": types.StringType,
+	"instance_size":  types.StringType,
+	"node_count":     types.Int64Type,
+	"region_name":    types.StringType,
+	"shard_id":       types.StringType,
 }}
