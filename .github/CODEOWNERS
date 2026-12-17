@@ -35,6 +35,8 @@
 /docs/data-sources/cloud_backup_collection_restore_job_collection.md @mongodb/APIx-Integrations
 /docs/data-sources/cloud_backup_collection_restore_job_collections.md @mongodb/APIx-Integrations
 /docs/data-sources/cloud_backup_collection_restore_jobs.md @mongodb/APIx-Integrations
+/docs/data-sources/cloud_backup_private_endpoint.md @mongodb/APIx-Integrations
+/docs/data-sources/cloud_backup_private_endpoints.md @mongodb/APIx-Integrations
 /docs/data-sources/cloud_backup_snapshot_database_collections.md @mongodb/APIx-Integrations
 /docs/data-sources/cloud_backup_snapshot_databases.md @mongodb/APIx-Integrations
 /docs/data-sources/cluster_adaptive_settings.md @mongodb/APIx-Integrations
