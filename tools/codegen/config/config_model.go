@@ -82,6 +82,7 @@ type Override struct {
 	RequestBodyUsage   *ReqBodyUsage  `yaml:"request_body_usage,omitempty"`
 	SkipStateListMerge *bool          `yaml:"skip_state_list_merge"`
 	ImmutableComputed  *bool          `yaml:"immutable_computed"` // Generates UseStateForUnknown() plan modifier; only meaningful for computed/computed_optional attributes on resource schemas (not data sources).
+	RequiresReplace    *bool          `yaml:"requires_replace"`   // Generates RequiresReplace() plan modifier (RequiresReplaceIfConfigured() for computed_optional) instead of CreateOnly(); not allowed on computed attributes; resource schemas only (not data sources).
 	Type               *Type          `yaml:"type"`
 	Description        string         `yaml:"description"`
 	PlanModifiers      []PlanModifier `yaml:"plan_modifiers"`
