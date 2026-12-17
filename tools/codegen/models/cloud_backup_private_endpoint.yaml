@@ -243,5 +243,396 @@ operations:
         http_method: GET
         path: /api/atlas/v2/groups/{projectId}/backup/{cloudProvider}/privateEndpoints/{endpointId}
     version_header: application/vnd.atlas.2024-11-13+json
+data_sources:
+    singular:
+        description: 'Returns one private endpoint, identified by its ID, for object storage backup operations. The AZURE value is in limited early access: the capability is enabled per project via a feature flag and is not generally available. Contact MongoDB to become an early adopter.'
+        discriminator:
+            mapping:
+                AWS:
+                    allowed:
+                        - api_name: privateEndpointConnectionName
+                          tf_schema_name: private_endpoint_connection_name
+                        - api_name: regionName
+                          tf_schema_name: region_name
+                        - api_name: vpcRegionName
+                          tf_schema_name: vpc_region_name
+                AZURE:
+                    allowed:
+                        - api_name: privateEndpointConnectionName
+                          tf_schema_name: private_endpoint_connection_name
+                        - api_name: privateEndpointResourceId
+                          tf_schema_name: private_endpoint_resource_id
+                        - api_name: roleId
+                          tf_schema_name: role_id
+                        - api_name: serviceUrl
+                          tf_schema_name: service_url
+                        - api_name: storageAccountName
+                          tf_schema_name: storage_account_name
+                        - api_name: storageAccountResourceId
+                          tf_schema_name: storage_account_resource_id
+                        - api_name: vpcRegionName
+                          tf_schema_name: vpc_region_name
+            property_name:
+                api_name: cloudProvider
+                tf_schema_name: cloud_provider
+            skip_validation: true
+        attributes:
+            - string: {}
+              description: Human-readable label that identifies the cloud provider of the private endpoint.
+              computed_optional_required: required
+              tf_schema_name: cloud_provider
+              tf_model_name: CloudProvider
+              api_name: cloudProvider
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: Unique 24-hexadecimal digit string that identifies the private endpoint.
+              computed_optional_required: required
+              tf_schema_name: endpoint_id
+              tf_model_name: EndpointId
+              api_name: endpointId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: Error message for failures associated with the Object Storage private endpoint.
+              computed_optional_required: computed
+              tf_schema_name: error_message
+              tf_model_name: ErrorMessage
+              api_name: errorMessage
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AWS, AZURE. Connection name of the Private Endpoint.'
+              computed_optional_required: computed
+              tf_schema_name: private_endpoint_connection_name
+              tf_model_name: PrivateEndpointConnectionName
+              api_name: privateEndpointConnectionName
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AZURE. Cloud provider resource ID of the private endpoint. Returned for Azure private endpoints once the endpoint has been provisioned.'
+              computed_optional_required: computed
+              tf_schema_name: private_endpoint_resource_id
+              tf_model_name: PrivateEndpointResourceId
+              api_name: privateEndpointResourceId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
+              computed_optional_required: required
+              tf_schema_name: project_id
+              tf_model_name: ProjectId
+              api_name: groupId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AWS. For AWS, the region of the object storage the private endpoint accesses. For AWS cross-region endpoints, this differs from `vpcRegionName`, which is the region in which the interface endpoint is deployed.'
+              computed_optional_required: computed
+              tf_schema_name: region_name
+              tf_model_name: RegionName
+              api_name: regionName
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AZURE. Unique 24-hexadecimal digit string that identifies the Cloud Provider Access role used to provision the private endpoint and re-validate storage account access. Returned for Azure private endpoints only.'
+              computed_optional_required: computed
+              tf_schema_name: role_id
+              tf_model_name: RoleId
+              api_name: roleId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AZURE. URL of the Azure Storage Account for the private endpoint, exactly as supplied at creation. Returned for Azure private endpoints only.'
+              computed_optional_required: computed
+              tf_schema_name: service_url
+              tf_model_name: ServiceUrl
+              api_name: serviceUrl
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: State of the Object Storage private endpoint.
+              computed_optional_required: computed
+              tf_schema_name: status
+              tf_model_name: Status
+              api_name: status
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AZURE. Name of the Azure Storage Account the private endpoint is attached to. Returned for Azure private endpoints only.'
+              computed_optional_required: computed
+              tf_schema_name: storage_account_name
+              tf_model_name: StorageAccountName
+              api_name: storageAccountName
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AZURE. ARM resource ID of the Azure Storage Account that the private endpoint connects to. Returned for Azure private endpoints only.'
+              computed_optional_required: computed
+              tf_schema_name: storage_account_resource_id
+              tf_model_name: StorageAccountResourceId
+              api_name: storageAccountResourceId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: 'Applies to cloud_provider: AWS, AZURE. Cloud provider region in which the private endpoint is deployed. For AWS same-region endpoints, this is the same value as `region_name`. For Azure endpoints, this is the only region returned; the storage account''s own region is not returned.'
+              computed_optional_required: computed
+              tf_schema_name: vpc_region_name
+              tf_model_name: VpcRegionName
+              api_name: vpcRegionName
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+    plural:
+        description: 'Returns the private endpoints of the specified cloud provider for object storage backup operations. The AZURE value is in limited early access: the capability is enabled per project via a feature flag and is not generally available. Contact MongoDB to become an early adopter.'
+        attributes:
+            - string: {}
+              description: Human-readable label that identifies the cloud provider for the private endpoints to return.
+              computed_optional_required: required
+              tf_schema_name: cloud_provider
+              tf_model_name: CloudProvider
+              api_name: cloudProvider
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
+              computed_optional_required: required
+              tf_schema_name: project_id
+              tf_model_name: ProjectId
+              api_name: groupId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - list_nested:
+                nested_object:
+                    discriminator:
+                        mapping:
+                            AWS:
+                                allowed:
+                                    - api_name: privateEndpointConnectionName
+                                      tf_schema_name: private_endpoint_connection_name
+                                    - api_name: regionName
+                                      tf_schema_name: region_name
+                                    - api_name: vpcRegionName
+                                      tf_schema_name: vpc_region_name
+                            AZURE:
+                                allowed:
+                                    - api_name: privateEndpointConnectionName
+                                      tf_schema_name: private_endpoint_connection_name
+                                    - api_name: privateEndpointResourceId
+                                      tf_schema_name: private_endpoint_resource_id
+                                    - api_name: roleId
+                                      tf_schema_name: role_id
+                                    - api_name: serviceUrl
+                                      tf_schema_name: service_url
+                                    - api_name: storageAccountName
+                                      tf_schema_name: storage_account_name
+                                    - api_name: storageAccountResourceId
+                                      tf_schema_name: storage_account_resource_id
+                                    - api_name: vpcRegionName
+                                      tf_schema_name: vpc_region_name
+                        property_name:
+                            api_name: cloudProvider
+                            tf_schema_name: cloud_provider
+                        skip_validation: true
+                    attributes:
+                        - string: {}
+                          description: Human-readable label that identifies the cloud provider.
+                          computed_optional_required: computed
+                          tf_schema_name: cloud_provider
+                          tf_model_name: CloudProvider
+                          api_name: cloudProvider
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Error message for failures associated with the Object Storage private endpoint.
+                          computed_optional_required: computed
+                          tf_schema_name: error_message
+                          tf_model_name: ErrorMessage
+                          api_name: errorMessage
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Unique 24-hexadecimal digit string that identifies the Private Endpoint Service.
+                          computed_optional_required: computed
+                          tf_schema_name: endpoint_id
+                          tf_model_name: EndpointId
+                          api_name: id
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AWS, AZURE. Connection name of the Private Endpoint.'
+                          computed_optional_required: computed
+                          tf_schema_name: private_endpoint_connection_name
+                          tf_model_name: PrivateEndpointConnectionName
+                          api_name: privateEndpointConnectionName
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AZURE. Cloud provider resource ID of the private endpoint. Returned for Azure private endpoints once the endpoint has been provisioned.'
+                          computed_optional_required: computed
+                          tf_schema_name: private_endpoint_resource_id
+                          tf_model_name: PrivateEndpointResourceId
+                          api_name: privateEndpointResourceId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AWS. For AWS, the region of the object storage the private endpoint accesses. For AWS cross-region endpoints, this differs from `vpcRegionName`, which is the region in which the interface endpoint is deployed.'
+                          computed_optional_required: computed
+                          tf_schema_name: region_name
+                          tf_model_name: RegionName
+                          api_name: regionName
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AZURE. Unique 24-hexadecimal digit string that identifies the Cloud Provider Access role used to provision the private endpoint and re-validate storage account access. Returned for Azure private endpoints only.'
+                          computed_optional_required: computed
+                          tf_schema_name: role_id
+                          tf_model_name: RoleId
+                          api_name: roleId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AZURE. URL of the Azure Storage Account for the private endpoint, exactly as supplied at creation. Returned for Azure private endpoints only.'
+                          computed_optional_required: computed
+                          tf_schema_name: service_url
+                          tf_model_name: ServiceUrl
+                          api_name: serviceUrl
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: State of the Object Storage private endpoint.
+                          computed_optional_required: computed
+                          tf_schema_name: status
+                          tf_model_name: Status
+                          api_name: status
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AZURE. Name of the Azure Storage Account the private endpoint is attached to. Returned for Azure private endpoints only.'
+                          computed_optional_required: computed
+                          tf_schema_name: storage_account_name
+                          tf_model_name: StorageAccountName
+                          api_name: storageAccountName
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AZURE. ARM resource ID of the Azure Storage Account that the private endpoint connects to. Returned for Azure private endpoints only.'
+                          computed_optional_required: computed
+                          tf_schema_name: storage_account_resource_id
+                          tf_model_name: StorageAccountResourceId
+                          api_name: storageAccountResourceId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: 'Applies to cloud_provider: AWS, AZURE. Cloud provider region in which the private endpoint is deployed. For AWS same-region endpoints, this is the same value as `region_name`. For Azure endpoints, this is the only region returned; the storage account''s own region is not returned.'
+                          computed_optional_required: computed
+                          tf_schema_name: vpc_region_name
+                          tf_model_name: VpcRegionName
+                          api_name: vpcRegionName
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+              description: List of returned documents that MongoDB Cloud provides when completing this request.
+              custom_type:
+                name: Results
+                model: customtypes.NestedListValue[TFResultsModel]
+                schema: customtypes.NewNestedListType[TFResultsModel](ctx)
+                packages:
+                    - customtypes
+              computed_optional_required: computed
+              tf_schema_name: results
+              tf_model_name: Results
+              api_name: results
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+    operations:
+        read:
+            http_method: GET
+            path: /api/atlas/v2/groups/{projectId}/backup/{cloudProvider}/privateEndpoints/{endpointId}
+        list:
+            http_method: GET
+            path: /api/atlas/v2/groups/{projectId}/backup/{cloudProvider}/privateEndpoints
+        version_header: application/vnd.atlas.2024-11-13+json
 name: cloud_backup_private_endpoint
 packageName: cloudbackupprivateendpoint
