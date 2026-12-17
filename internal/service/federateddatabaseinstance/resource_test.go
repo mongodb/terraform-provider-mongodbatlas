@@ -22,7 +22,7 @@ import (
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
-var (
+const (
 	resourceName         = "mongodbatlas_federated_database_instance.test"
 	dataSourceName       = "data.mongodbatlas_federated_database_instance.test"
 	pluralDataSourceName = "data.mongodbatlas_federated_database_instances.test"
@@ -878,6 +878,7 @@ func checkAttrs(projectID, name, cloudProvider string, extraAttrs map[string]str
 	}
 
 	maps.Copy(attrsMap, extraAttrs)
+	dataSourceName := "data.mongodbatlas_federated_database_instance.test"
 	check := acc.CheckRSAndDS(resourceName, &dataSourceName, nil, nil, attrsMap, extra...)
 	return check
 }
