@@ -1,0 +1,15 @@
+---
+subcategory: "Clusters"
+---
+
+# {{.Type}}: {{.Name}}
+
+`{{.Name}}` describes one scaling schedule for one MongoDB Atlas cluster.
+
+~> **IMPORTANT:** Scaling schedules are available for dedicated clusters of tier M10 or higher, excluding free, shared, Flex, Atlas Infinite, NVMe, and paused clusters. Occurrences across a cluster's schedules must be at least one hour apart, and a cluster can have up to 200 schedules. When the cluster is deleted, its scaling schedules are removed.
+
+## Example Usages
+
+{{ tffile "examples/mongodbatlas_cluster_scaling_schedule/main.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}

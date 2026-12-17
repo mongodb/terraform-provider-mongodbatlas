@@ -69,3 +69,16 @@ resource "mongodbatlas_cluster_scaling_schedule" "one_time" {
     }
   }]
 }
+
+# Read back the weekly schedule by its ID.
+data "mongodbatlas_cluster_scaling_schedule" "weekly" {
+  project_id   = mongodbatlas_cluster_scaling_schedule.weekly.project_id
+  cluster_name = mongodbatlas_cluster_scaling_schedule.weekly.cluster_name
+  schedule_id  = mongodbatlas_cluster_scaling_schedule.weekly.schedule_id
+}
+
+# Read back all schedules configured for the cluster.
+data "mongodbatlas_cluster_scaling_schedules" "this" {
+  project_id   = mongodbatlas_cluster_scaling_schedule.weekly.project_id
+  cluster_name = mongodbatlas_cluster_scaling_schedule.weekly.cluster_name
+}

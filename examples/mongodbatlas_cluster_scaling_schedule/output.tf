@@ -17,3 +17,13 @@ output "one_time_schedule_status" {
   description = "Current state of the one-time scaling schedule."
   value       = mongodbatlas_cluster_scaling_schedule.one_time.status
 }
+
+output "weekly_schedule_read_back" {
+  description = "Weekly scaling schedule read back through the singular data source."
+  value       = data.mongodbatlas_cluster_scaling_schedule.weekly.status
+}
+
+output "all_schedule_ids" {
+  description = "Identifiers of all scaling schedules configured for the cluster, read through the plural data source."
+  value       = [for schedule in data.mongodbatlas_cluster_scaling_schedules.this.results : schedule.schedule_id]
+}

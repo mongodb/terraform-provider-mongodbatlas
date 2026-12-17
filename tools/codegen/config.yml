@@ -205,6 +205,22 @@ resources:
           immutable_computed: true # Reduces plan verbosity.
         schedule_id:
           immutable_computed: true # Reduces plan verbosity.
+    datasources:
+      read:
+        path: *cluster-scaling-schedule-item-path
+        method: GET
+      list:
+        path: /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/scalingSchedules
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId
+          id: scheduleId # Path parameter is `scheduleId` while the response body property is `id`.
+          results.id: scheduleId
+        ignores: ["links", "results.links"]
+        overrides:
+          project_id:
+            description: *project_id_description
 
   cluster_old_api:
     deprecation_message: "This resource is deprecated. Please use the mongodbatlas_cluster_api resource instead."
