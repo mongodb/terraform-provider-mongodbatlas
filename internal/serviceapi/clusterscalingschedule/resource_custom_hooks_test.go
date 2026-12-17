@@ -18,9 +18,8 @@ import (
 )
 
 // TestResourceSchemaImmutableFields guards the ResourceSchema hook: schedules are immutable, so
-// project_id, cluster_name, schedule, and targets must all force replacement. The hook's type
-// assertions fail silently if generation renames or retypes an attribute, so this asserts the
-// RequiresReplace plan modifiers survive schema generation.
+// these attributes must force replacement. The hook's type assertions fail silently if generation
+// renames an attribute.
 func TestResourceSchemaImmutableFields(t *testing.T) {
 	var resp resource.SchemaResponse
 	clusterscalingschedule.Resource().Schema(context.Background(), resource.SchemaRequest{}, &resp)

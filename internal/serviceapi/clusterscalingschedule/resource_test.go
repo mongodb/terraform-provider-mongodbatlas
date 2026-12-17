@@ -66,8 +66,7 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 				checkDataSources(&clusterInfo),
 			),
 			ConfigStateChecks: []statecheck.StateCheck{
-				// The start date is known upfront and identifies this test's weekly schedule
-				// regardless of the order the plural data source returns results in.
+				// The start date identifies this test's schedule regardless of the plural data source's result order.
 				acc.PluralResultCheck(
 					pluralDataSourceName,
 					"schedule.start_date",
@@ -110,12 +109,9 @@ func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
 	})
 }
 
-// TestAccClusterScalingSchedule_autoScalingOffTierDrift pins the documented plan behavior for
-// clusters with auto-scaling off (see the resource documentation): a fired schedule changes the
-// cluster's tier like a manual edit, which this test simulates with a Terraform-applied tier
-// change instead of waiting days for a schedule to fire. Without lifecycle ignore_changes the
-// next plan reports the drift and an apply would revert it; with the recommended ignore_changes
-// the plan stays empty.
+// TestAccClusterScalingSchedule_autoScalingOffTierDrift simulates a fired schedule with an
+// out-of-band tier change: without ignore_changes the plan reports the drift, with the
+// recommended ignore_changes it stays empty.
 func TestAccClusterScalingSchedule_autoScalingOffTierDrift(t *testing.T) {
 	if acc.ExistingClusterUsed() {
 		t.Skip("requires a Terraform-managed cluster fixture")
@@ -157,9 +153,8 @@ func TestAccClusterScalingSchedule_autoScalingOffTierDrift(t *testing.T) {
 	})
 }
 
-// withIgnoreSpecChanges appends the lifecycle block the documentation recommends (instance size,
-// disk IOPS, and disk size) so the out-of-band tier change does not show as drift. The fixture
-// renders a single resource block, so the last closing brace is the resource's.
+// withIgnoreSpecChanges appends the documented lifecycle block (ignoring instance size, disk
+// IOPS, and disk size). The fixture renders one resource block, so the last closing brace is its.
 func withIgnoreSpecChanges(config string) string {
 	const lifecycle = "\n  lifecycle {\n    ignore_changes = [\n      replication_specs[0].region_configs[0].electable_specs.instance_size,\n      replication_specs[0].region_configs[0].electable_specs.disk_iops,\n      replication_specs[0].region_configs[0].electable_specs.disk_size_gb,\n    ]\n  }"
 	idx := strings.LastIndex(config, "\n}")
@@ -234,9 +229,8 @@ func configOneTime(info *acc.ClusterInfo, weeklyAttrs bool) string {
 }
 
 // configDataSources reads back the schedule with the singular data source and all schedules of
-// the cluster with the plural one, both in the same step the schedule exists. The plural data
-// source needs depends_on: its arguments are all known at plan time, so Terraform would otherwise
-// read it before the cluster and schedule exist.
+// the cluster with the plural one. The plural needs depends_on: its arguments are all known at
+// plan time, so the read would otherwise run before the cluster and schedule exist.
 func configDataSources(info *acc.ClusterInfo) string {
 	return fmt.Sprintf(`
 		data "mongodbatlas_cluster_scaling_schedule" "test" {
