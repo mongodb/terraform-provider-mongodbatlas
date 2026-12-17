@@ -10,7 +10,7 @@ variable "cluster_name" {
 }
 
 variable "cloud_provider" {
-  description = "Cloud provider for the MongoDB Atlas cluster. `ebs_volume_type` applies only to AWS."
+  description = "Cloud provider for the MongoDB Atlas cluster."
   type        = string
   default     = "AWS"
 }
@@ -28,27 +28,9 @@ variable "instance_size" {
 }
 
 variable "scaling_instance_size" {
-  description = "Instance size the cluster scales to when a scaling schedule fires. PROVISIONED IOPS requires Gen1 M30 or higher."
+  description = "Instance size the cluster scales to when a scaling schedule fires."
   type        = string
-  default     = "M30"
-}
-
-variable "disk_size_gb" {
-  description = "Storage capacity of the cluster's instance data volumes in gigabytes. PROVISIONED IOPS is bounded by the volume size, so the default supports the default `disk_iops`."
-  type        = number
-  default     = 40
-}
-
-variable "provisioned_iops" {
-  description = "Set true to scale with provisioned IOPS through cloud_provider_options. Atlas currently rejects this in schedule targets (CLOUDP-493436), so it stays off by default until the fix lands."
-  type        = bool
-  default     = false
-}
-
-variable "disk_iops" {
-  description = "Maximum input/output operations per second for storage attached to the nodes after scaling."
-  type        = number
-  default     = 2000
+  default     = "M20"
 }
 
 variable "time_zone_id" {
