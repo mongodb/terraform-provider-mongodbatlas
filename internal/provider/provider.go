@@ -369,6 +369,8 @@ func (p *MongodbatlasProvider) DataSources(context.Context) []func() datasource.
 		cloudbackupcollectionrestorejobcollection.PluralDataSource,
 		cloudbackupsnapshotdatabase.PluralDataSource,
 		cloudbackupsnapshotdatabasecollection.PluralDataSource,
+		cloudbackupprivateendpoint.DataSource,
+		cloudbackupprivateendpoint.PluralDataSource,
 		privatelinkendpointservicedatafederationonlinearchive.DataSource,
 		privatelinkendpointservicedatafederationonlinearchive.PluralDataSource,
 		aimodelapikey.DataSource,
