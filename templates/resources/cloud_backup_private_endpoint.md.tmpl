@@ -10,7 +10,7 @@ To export snapshots over the endpoint, set `require_private_networking = true` o
 
 ~> **Note:** The private endpoint can't be updated. Changing `project_id`, `cloud_provider`, `region_name`, `role_id`, `service_url`, or `storage_account_resource_id`, or setting `vpc_region_name` to a different region, destroys the endpoint and creates a new one. Create waits until `status` is no longer `INITIATING`.
 
-For Azure, create returns when `status` is `PENDING_ACCEPTANCE`. You then approve the private endpoint connection on your storage account, and Atlas sets `status` to `ACTIVE` once it detects the approval.
+~> **Note:** For Azure, create returns when `status` is `PENDING_ACCEPTANCE`. You then approve the private endpoint connection on your storage account, and Atlas sets `status` to `ACTIVE` once it detects the approval.
 
 {{ .SchemaMarkdown | trimspace }}
 
