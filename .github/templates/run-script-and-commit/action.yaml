@@ -79,7 +79,11 @@ runs:
         for attempt in 1 2 3; do
           git add ${{ inputs.file_to_commit }}
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            if [[ $attempt -gt 1 ]]; then
+              echo "Remote already up to date after sync (regenerated file matches remote)."
+            else
+              echo "No changes to commit."
+            fi
             exit 0
           fi
           git commit -m "${{ inputs.commit_message }}"
