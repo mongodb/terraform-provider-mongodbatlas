@@ -60,7 +60,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 	connV2 := r.Client.AtlasV2
 	projectID := plan.ProjectID.ValueString()
 	clusterName := plan.ClusterName.ValueString()
-	createReq := NewSearchDeploymentReq(ctx, &plan)
+	createReq := NewSearchDeploymentReq(ctx, &plan, nil)
 	createTimeout, localDiags := plan.Timeouts.Create(ctx, defaultSearchNodeTimeout)
 	diags.Append(localDiags...)
 	if diags.HasError() {
@@ -130,7 +130,9 @@ func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.
 func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan TFSearchDeploymentRSModel
 	diags := &resp.Diagnostics
+	var state TFSearchDeploymentRSModel
 	diags.Append(req.Plan.Get(ctx, &plan)...)
+	diags.Append(req.State.Get(ctx, &state)...)
 	if diags.HasError() {
 		return
 	}
@@ -138,7 +140,7 @@ func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resou
 	connV2 := r.Client.AtlasV2
 	projectID := plan.ProjectID.ValueString()
 	clusterName := plan.ClusterName.ValueString()
-	updateReq := NewSearchDeploymentReq(ctx, &plan)
+	updateReq := NewSearchDeploymentReq(ctx, &plan, &state)
 	deploymentResp, _, err := connV2.AtlasSearchAPI.UpdateClusterSearchDeployment(ctx, projectID, clusterName, &updateReq).Execute()
 	if err != nil {
 		diags.AddError("error during search deployment update", err.Error())

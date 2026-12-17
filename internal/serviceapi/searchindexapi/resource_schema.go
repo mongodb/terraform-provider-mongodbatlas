@@ -19,17 +19,17 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 		Attributes: map[string]schema.Attribute{
 			"cluster_name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Name of the cluster that contains the collection on which to create an Atlas Search index.",
+				MarkdownDescription: "Name of the cluster that contains the collection on which to create a MongoDB Search index.",
 				PlanModifiers:       []planmodifier.String{customplanmodifier.CreateOnly()},
 			},
 			"collection_name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Label that identifies the collection to create an Atlas Search index in.",
+				MarkdownDescription: "Label that identifies the collection to create a MongoDB Search index in.",
 				PlanModifiers:       []planmodifier.String{customplanmodifier.CreateOnly()},
 			},
 			"database": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Label that identifies the database that contains the collection to create an Atlas Search index in.",
+				MarkdownDescription: "Label that identifies the database that contains the collection to create a MongoDB Search index in.",
 				PlanModifiers:       []planmodifier.String{customplanmodifier.CreateOnly()},
 			},
 			"definition": schema.SingleNestedAttribute{
@@ -40,7 +40,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 					"analyzer": schema.StringAttribute{
 						Computed:            true,
 						Optional:            true,
-						MarkdownDescription: "Specific pre-defined method chosen to convert database field text into searchable words. This conversion reduces the text of fields into the smallest units of text. These units are called a **term** or **token**. This process, known as tokenization, involves making the following changes to the text in fields:\n\n- extracting words\n- removing punctuation\n- removing accents\n- changing to lowercase\n- removing common words\n- reducing words to their root form (stemming)\n- changing words to their base form (lemmatization)\n MongoDB Cloud uses the process you select to build the Atlas Search index.",
+						MarkdownDescription: "Specific pre-defined method chosen to convert database field text into searchable words. This conversion reduces the text of fields into the smallest units of text. These units are called a **term** or **token**. This process, known as tokenization, involves making the following changes to the text in fields:\n\n- extracting words\n- removing punctuation\n- removing accents\n- changing to lowercase\n- removing common words\n- reducing words to their root form (stemming)\n- changing words to their base form (lemmatization)\n MongoDB Cloud uses the process you select to build the MongoDB Search index.",
 					},
 					"analyzers": schema.ListNestedAttribute{
 						Optional:            true,
@@ -66,7 +66,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 								},
 								"tokenizer": schema.MapAttribute{
 									Required:            true,
-									MarkdownDescription: "Tokenizer that you want to use to create tokens. Tokens determine how Atlas Search splits up text into discrete chunks for indexing.",
+									MarkdownDescription: "Tokenizer that you want to use to create tokens. Tokens determine how MongoDB Search splits up text into discrete chunks for indexing.",
 									CustomType:          customtypes.NewMapType[jsontypes.Normalized](ctx),
 									ElementType:         jsontypes.NormalizedType{},
 								},
@@ -91,7 +91,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 							},
 							"fields": schema.MapAttribute{
 								Optional:            true,
-								MarkdownDescription: "One or more field specifications for the Atlas Search index. Required if `mappings.dynamic` is omitted or set to `false`.",
+								MarkdownDescription: "One or more field specifications for the MongoDB Search index. Required if `mappings.dynamic` is omitted or set to `false`.",
 								CustomType:          customtypes.NewMapType[jsontypes.Normalized](ctx),
 								ElementType:         jsontypes.NormalizedType{},
 							},
@@ -118,7 +118,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 					},
 					"stored_source": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
+						MarkdownDescription: "Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
 						CustomType:          jsontypes.NormalizedType{},
 					},
 					"synonyms": schema.ListNestedAttribute{
@@ -170,6 +170,10 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 					},
 				},
 			},
+			"effective_num_partitions": schema.Int64Attribute{
+				Computed:            true,
+				MarkdownDescription: "Number of partitions the index is configured to use.",
+			},
 			"group_id": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "Unique 24-hexadecimal digit string that identifies your project. Use the [/groups](#tag/Projects/operation/listProjects) endpoint to retrieve all projects to which the authenticated user has access.\n\n**NOTE**: Groups and projects are synonymous terms. Your group id is the same as your project id. For existing groups, your group/project id remains the same. The resource and corresponding endpoints use the term groups.",
@@ -177,7 +181,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"index_id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Unique 24-hexadecimal digit string that identifies this Atlas Search index.",
+				MarkdownDescription: "Unique 24-hexadecimal digit string that identifies this MongoDB Search index.",
 			},
 			"latest_definition": schema.SingleNestedAttribute{
 				Computed:   true,
@@ -185,7 +189,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 				Attributes: map[string]schema.Attribute{
 					"analyzer": schema.StringAttribute{
 						Computed:            true,
-						MarkdownDescription: "Specific pre-defined method chosen to convert database field text into searchable words. This conversion reduces the text of fields into the smallest units of text. These units are called a **term** or **token**. This process, known as tokenization, involves making the following changes to the text in fields:\n\n- extracting words\n- removing punctuation\n- removing accents\n- changing to lowercase\n- removing common words\n- reducing words to their root form (stemming)\n- changing words to their base form (lemmatization)\n MongoDB Cloud uses the process you select to build the Atlas Search index.",
+						MarkdownDescription: "Specific pre-defined method chosen to convert database field text into searchable words. This conversion reduces the text of fields into the smallest units of text. These units are called a **term** or **token**. This process, known as tokenization, involves making the following changes to the text in fields:\n\n- extracting words\n- removing punctuation\n- removing accents\n- changing to lowercase\n- removing common words\n- reducing words to their root form (stemming)\n- changing words to their base form (lemmatization)\n MongoDB Cloud uses the process you select to build the MongoDB Search index.",
 					},
 					"analyzers": schema.ListNestedAttribute{
 						Computed:            true,
@@ -211,7 +215,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 								},
 								"tokenizer": schema.MapAttribute{
 									Computed:            true,
-									MarkdownDescription: "Tokenizer that you want to use to create tokens. Tokens determine how Atlas Search splits up text into discrete chunks for indexing.",
+									MarkdownDescription: "Tokenizer that you want to use to create tokens. Tokens determine how MongoDB Search splits up text into discrete chunks for indexing.",
 									CustomType:          customtypes.NewMapType[jsontypes.Normalized](ctx),
 									ElementType:         jsontypes.NormalizedType{},
 								},
@@ -236,7 +240,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 							},
 							"fields": schema.MapAttribute{
 								Computed:            true,
-								MarkdownDescription: "One or more field specifications for the Atlas Search index. Required if `mappings.dynamic` is omitted or set to `false`.",
+								MarkdownDescription: "One or more field specifications for the MongoDB Search index. Required if `mappings.dynamic` is omitted or set to `false`.",
 								CustomType:          customtypes.NewMapType[jsontypes.Normalized](ctx),
 								ElementType:         jsontypes.NormalizedType{},
 							},
@@ -261,7 +265,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 					},
 					"stored_source": schema.StringAttribute{
 						Computed:            true,
-						MarkdownDescription: "Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
+						MarkdownDescription: "Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
 						CustomType:          jsontypes.NormalizedType{},
 					},
 					"synonyms": schema.ListNestedAttribute{
@@ -377,7 +381,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 										},
 										"stored_source": schema.StringAttribute{
 											Computed:            true,
-											MarkdownDescription: "Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
+											MarkdownDescription: "Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
 											CustomType:          jsontypes.NormalizedType{},
 										},
 									},
@@ -441,7 +445,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 										},
 										"stored_source": schema.StringAttribute{
 											Computed:            true,
-											MarkdownDescription: "Flag that indicates whether to store all fields (true) on Atlas Search. By default, Atlas doesn't store (false) the fields on Atlas Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on Atlas Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
+											MarkdownDescription: "Flag that indicates whether to store all fields (true) on MongoDB Search. By default, Atlas doesn't store (false) the fields on MongoDB Search.  Alternatively, you can specify an object that only contains the list of fields to store (include) or not store (exclude) on MongoDB Search. Note that storing all fields (true) is not allowed for vector search indexes. To learn more, see Stored Source Fields.",
 											CustomType:          jsontypes.NormalizedType{},
 										},
 									},
@@ -517,6 +521,7 @@ type TFModel struct {
 	CollectionName             types.String                                            `tfsdk:"collection_name" autogen:"omitjsonupdate"`
 	Database                   types.String                                            `tfsdk:"database" autogen:"omitjsonupdate"`
 	Definition                 customtypes.ObjectValue[TFDefinitionModel]              `tfsdk:"definition"`
+	EffectiveNumPartitions     types.Int64                                             `tfsdk:"effective_num_partitions" autogen:"omitjson"`
 	GroupId                    types.String                                            `tfsdk:"group_id" autogen:"omitjson"`
 	IndexID                    types.String                                            `tfsdk:"index_id" autogen:"omitjson"`
 	LatestDefinition           customtypes.ObjectValue[TFLatestDefinitionModel]        `tfsdk:"latest_definition" autogen:"omitjson"`
