@@ -371,21 +371,21 @@ func checkAzure(projectID, serviceURL string, expectApproved bool) resource.Test
 	)
 }
 
-// configDataSources reads the endpoint created by resourceName with the singular and plural data sources.
+// configDataSources reads the test endpoint with the singular and plural data sources.
 func configDataSources() string {
-	return fmt.Sprintf(`
-		data %[1]q "test" {
-			project_id     = %[2]s.project_id
-			cloud_provider = %[2]s.cloud_provider
-			endpoint_id    = %[2]s.endpoint_id
+	return `
+		data "mongodbatlas_cloud_backup_private_endpoint" "test" {
+			project_id     = mongodbatlas_cloud_backup_private_endpoint.test.project_id
+			cloud_provider = mongodbatlas_cloud_backup_private_endpoint.test.cloud_provider
+			endpoint_id    = mongodbatlas_cloud_backup_private_endpoint.test.endpoint_id
 		}
 
-		data "%[1]ss" "test" {
-			project_id     = %[2]s.project_id
-			cloud_provider = %[2]s.cloud_provider
-			depends_on     = [%[2]s]
+		data "mongodbatlas_cloud_backup_private_endpoints" "test" {
+			project_id     = mongodbatlas_cloud_backup_private_endpoint.test.project_id
+			cloud_provider = mongodbatlas_cloud_backup_private_endpoint.test.cloud_provider
+			depends_on     = [mongodbatlas_cloud_backup_private_endpoint.test]
 		}
-	`, resourceType, resourceName)
+	`
 }
 
 // checkDataSource compares the singular data source with the resource, and checks that the plural data source lists the endpoint.
