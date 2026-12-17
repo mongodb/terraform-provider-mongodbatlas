@@ -6,10 +6,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
-func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan *TFSearchDeploymentRSModel) admin.ApiSearchDeploymentRequest {
+func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan, priorState *TFSearchDeploymentRSModel) admin.ApiSearchDeploymentRequest {
 	var specs []TFSearchNodeSpecModel
 	searchDeploymentPlan.Specs.ElementsAs(ctx, &specs, true)
 
@@ -20,9 +22,30 @@ func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan *TFSearchD
 			NodeCount:    new(int(spec.NodeCount.ValueInt64())),
 		}
 	}
-	return admin.ApiSearchDeploymentRequest{
-		Specs: resultSpecs,
+	var autoScaling *admin.ApiSearchAutoScaling
+	if !searchDeploymentPlan.AutoScaling.IsNull() && !searchDeploymentPlan.AutoScaling.IsUnknown() {
+		var as TFAutoScalingModel
+		searchDeploymentPlan.AutoScaling.As(ctx, &as, basetypes.ObjectAsOptions{})
+		if !as.Compute.IsNull() && !as.Compute.IsUnknown() {
+			var compute TFComputeAutoScalingModel
+			as.Compute.As(ctx, &compute, basetypes.ObjectAsOptions{})
+			autoScaling = &admin.ApiSearchAutoScaling{
+				Compute: &admin.ApiSearchComputeAutoScaling{
+					Enabled:         conversion.NilForUnknown(compute.Enabled, compute.Enabled.ValueBoolPointer()),
+					MaxInstanceTier: conversion.NilForUnknown(compute.MaxInstanceTier, compute.MaxInstanceTier.ValueStringPointer()),
+				},
+			}
+		}
 	}
+	req := admin.ApiSearchDeploymentRequest{
+		Specs:       resultSpecs,
+		AutoScaling: autoScaling,
+	}
+	// Omitting autoScaling keeps Atlas's settings, so a removed block sends null; gated on state so never-configured deployments are untouched.
+	if priorState != nil && searchDeploymentPlan.AutoScaling.IsNull() && !priorState.AutoScaling.IsNull() {
+		req.NullFields = []string{"AutoScaling"}
+	}
+	return req
 }
 
 func NewTFSearchDeployment(ctx context.Context, clusterName string, deployResp *admin.ApiSearchDeploymentResponse, timeout *timeouts.Value, allowMultipleSpecs bool) (*TFSearchDeploymentRSModel, diag.Diagnostics) {
@@ -47,7 +70,14 @@ func NewTFSearchDeployment(ctx context.Context, clusterName string, deployResp *
 		return nil, diagnostics
 	}
 	result.Specs = specsList
-	return &result, diagnostics
+
+	autoScaling, autoScalingDiags := newTFAutoScaling(ctx, deployResp.AutoScaling)
+	if autoScalingDiags.HasError() {
+		return nil, autoScalingDiags
+	}
+	result.AutoScaling = autoScaling
+
+	return &result, nil
 }
 
 func newTFSpecsModel(specs []admin.ApiSearchDeploymentSpec) []TFSearchNodeSpecModel {
@@ -59,5 +89,46 @@ func newTFSpecsModel(specs []admin.ApiSearchDeploymentSpec) []TFSearchNodeSpecMo
 		}
 	}
 
+	return result
+}
+
+func newTFAutoScaling(ctx context.Context, respAutoScaling *admin.ApiSearchAutoScaling) (types.Object, diag.Diagnostics) {
+	if respAutoScaling == nil {
+		return types.ObjectNull(AutoScalingObjectType.AttrTypes), nil
+	}
+	compute := types.ObjectNull(ComputeAutoScalingObjectType.AttrTypes)
+	if respAutoScaling.Compute != nil {
+		computeValue, diags := types.ObjectValueFrom(ctx, ComputeAutoScalingObjectType.AttrTypes, newTFComputeAutoScalingModel(respAutoScaling.Compute))
+		if diags.HasError() {
+			return types.Object{}, diags
+		}
+		compute = computeValue
+	}
+	return types.ObjectValueFrom(ctx, AutoScalingObjectType.AttrTypes, TFAutoScalingModel{Compute: compute})
+}
+
+func newTFComputeAutoScalingModel(compute *admin.ApiSearchComputeAutoScaling) TFComputeAutoScalingModel {
+	return TFComputeAutoScalingModel{
+		Enabled:         types.BoolPointerValue(compute.Enabled),
+		MaxInstanceTier: types.StringPointerValue(compute.MaxInstanceTier),
+	}
+}
+
+// newTFEffectiveSpecsList is only used by the data source: effective fields are not exposed in the resource to reduce plan verbosity.
+func newTFEffectiveSpecsList(ctx context.Context, specs []admin.ApiSearchDeploymentEffectiveSpec) (types.List, diag.Diagnostics) {
+	return types.ListValueFrom(ctx, EffectiveSpecObjectType, newTFEffectiveSpecsModel(specs))
+}
+
+func newTFEffectiveSpecsModel(specs []admin.ApiSearchDeploymentEffectiveSpec) []TFEffectiveSpecModel {
+	result := make([]TFEffectiveSpecModel, len(specs))
+	for i, v := range specs {
+		result[i] = TFEffectiveSpecModel{
+			CloudProvider: types.StringPointerValue(v.CloudProvider),
+			InstanceSize:  types.StringPointerValue(v.InstanceSize),
+			NodeCount:     types.Int64PointerValue(conversion.IntPtrToInt64Ptr(v.NodeCount)),
+			RegionName:    types.StringPointerValue(v.RegionName),
+			ShardID:       types.StringPointerValue(v.ShardId),
+		}
+	}
 	return result
 }
