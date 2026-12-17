@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
@@ -58,6 +60,20 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 					captureScheduleID(resourceName, &scheduleID),
 					checkDataSources(&clusterInfo),
 				),
+				ConfigStateChecks: []statecheck.StateCheck{
+					// Each test run gets its own randomly named cluster, so the plural data source
+					// must list this test's weekly schedule; the start date is known upfront and
+					// identifies it regardless of result order.
+					acc.PluralResultCheck(
+						pluralDataSourceName,
+						"schedule.start_date",
+						knownvalue.StringExact(scheduleStartDate),
+						map[string]knownvalue.Check{
+							"schedule.type": knownvalue.StringExact("WEEKLY"),
+							"status":        knownvalue.StringExact("ACTIVE"),
+						},
+					),
+				},
 			},
 			{
 				ResourceName:                         resourceName,
@@ -155,7 +171,9 @@ func configWeekly(info *acc.ClusterInfo) string {
 }
 
 // configDataSources reads back the schedule with the singular data source and all schedules of
-// the cluster with the plural one, both in the same step the schedule exists.
+// the cluster with the plural one, both in the same step the schedule exists. The plural data
+// source needs depends_on: its arguments are all known at plan time, so Terraform would otherwise
+// read it before the cluster and schedule exist.
 func configDataSources(info *acc.ClusterInfo) string {
 	return fmt.Sprintf(`
 		data "mongodbatlas_cluster_scaling_schedule" "test" {
@@ -167,13 +185,14 @@ func configDataSources(info *acc.ClusterInfo) string {
 		data "mongodbatlas_cluster_scaling_schedules" "test" {
 			project_id   = mongodbatlas_cluster_scaling_schedule.test.project_id
 			cluster_name = %[1]s
+
+			depends_on = [mongodbatlas_cluster_scaling_schedule.test]
 		}
 	`, info.TerraformNameRef)
 }
 
-// checkDataSources verifies the singular data source returns the created schedule and the plural
-// one lists at least one schedule; parallel tests share the cluster, so the plural list can hold
-// more entries than this test created.
+// checkDataSources verifies the singular data source returns the created schedule; the plural one
+// is verified through the step's ConfigStateChecks plural result check.
 func checkDataSources(info *acc.ClusterInfo) resource.TestCheckFunc {
 	singularChecks := acc.AddAttrChecks(dataSourceName, nil, map[string]string{
 		"project_id":    info.ProjectID,
@@ -184,14 +203,7 @@ func checkDataSources(info *acc.ClusterInfo) resource.TestCheckFunc {
 	singularChecks = append(singularChecks,
 		resource.TestCheckResourceAttrPair(dataSourceName, "schedule_id", resourceName, "schedule_id"),
 	)
-	pluralChecks := acc.AddAttrChecks(pluralDataSourceName, nil, map[string]string{
-		"project_id":   info.ProjectID,
-		"cluster_name": info.Name,
-	})
-	pluralChecks = append(pluralChecks,
-		resource.TestCheckResourceAttrWith(pluralDataSourceName, "results.#", acc.IntGreatThan(0)),
-	)
-	return resource.ComposeAggregateTestCheckFunc(append(singularChecks, pluralChecks...)...)
+	return resource.ComposeAggregateTestCheckFunc(singularChecks...)
 }
 
 // configWeeklyMissingRequired builds a WEEKLY schedule config that omits the required

@@ -94,6 +94,10 @@ data "mongodbatlas_cluster_scaling_schedule" "weekly" {
 data "mongodbatlas_cluster_scaling_schedules" "this" {
   project_id   = mongodbatlas_cluster_scaling_schedule.weekly.project_id
   cluster_name = mongodbatlas_cluster_scaling_schedule.weekly.cluster_name
+
+  # Every argument is known at plan time, so this stops Terraform from reading the data source
+  # before the cluster and schedule exist.
+  depends_on = [mongodbatlas_cluster_scaling_schedule.weekly]
 }
 ```
 
