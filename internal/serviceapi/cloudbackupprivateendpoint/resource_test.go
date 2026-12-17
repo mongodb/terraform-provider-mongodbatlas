@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 
@@ -22,6 +24,8 @@ import (
 const (
 	resourceType       = "mongodbatlas_cloud_backup_private_endpoint"
 	resourceName       = resourceType + ".test"
+	dataSourceName     = "data." + resourceType + ".test"
+	pluralDSName       = "data." + resourceType + "s.test"
 	cloudProviderAWS   = "AWS"
 	cloudProviderAzure = "AZURE"
 )
@@ -45,8 +49,9 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 			},
 			{
 				// vpc_region_name is omitted, so the empty plan after apply verifies that the API default is accepted.
-				Config: configAWS(projectID, region, "", ""),
-				Check:  checkAWS(projectID, region, region),
+				Config:            configAWS(projectID, region, "", "") + configDataSources(),
+				Check:             resource.ComposeAggregateTestCheckFunc(checkAWS(projectID, region, region), checkDataSource()),
+				ConfigStateChecks: pluralChecksAWS(region),
 			},
 			{
 				ResourceName:                         resourceName,
@@ -57,9 +62,10 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 				ImportStateVerifyIdentifierAttribute: "endpoint_id",
 			},
 			{
-				Config:           configAWS(projectID, updatedRegion, "", ""),
-				ConfigPlanChecks: expectReplacement(),
-				Check:            checkAWS(projectID, updatedRegion, updatedRegion),
+				Config:            configAWS(projectID, updatedRegion, "", "") + configDataSources(),
+				ConfigPlanChecks:  expectReplacement(),
+				Check:             resource.ComposeAggregateTestCheckFunc(checkAWS(projectID, updatedRegion, updatedRegion), checkDataSource()),
+				ConfigStateChecks: pluralChecksAWS(updatedRegion),
 			},
 		},
 	})
@@ -151,11 +157,21 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 			},
 			{
 				// The endpoint is never approved, so destroying the test case also deletes an endpoint in PENDING_ACCEPTANCE.
-				Config: configAzure(projectID, serviceURL, true, ""),
+				Config: configAzure(projectID, serviceURL, true, "") + configDataSources(),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkAzure(projectID, serviceURL, false),
 					resource.TestCheckNoResourceAttr(resourceName, "storage_account_resource_id"),
+					checkDataSource(),
 				),
+				ConfigStateChecks: []statecheck.StateCheck{
+					acc.PluralResultCheck(pluralDSName, "service_url", knownvalue.StringExact(serviceURL), map[string]knownvalue.Check{
+						"cloud_provider":       knownvalue.StringExact(cloudProviderAzure),
+						"status":               knownvalue.StringExact("PENDING_ACCEPTANCE"),
+						"role_id":              knownvalue.NotNull(),
+						"storage_account_name": knownvalue.NotNull(),
+						"vpc_region_name":      knownvalue.NotNull(),
+					}),
+				},
 			},
 			{
 				ResourceName:                         resourceName,
@@ -348,6 +364,49 @@ func checkAzure(projectID, serviceURL string, expectApproved bool) resource.Test
 		resource.TestCheckResourceAttrSet(resourceName, "private_endpoint_resource_id"),
 		resource.TestCheckNoResourceAttr(resourceName, "region_name"),
 	)
+}
+
+// configDataSources reads the endpoint created by resourceName with the singular and plural data sources.
+func configDataSources() string {
+	return fmt.Sprintf(`
+		data %[1]q "test" {
+			project_id     = %[2]s.project_id
+			cloud_provider = %[2]s.cloud_provider
+			endpoint_id    = %[2]s.endpoint_id
+		}
+
+		data "%[1]ss" "test" {
+			project_id     = %[2]s.project_id
+			cloud_provider = %[2]s.cloud_provider
+			depends_on     = [%[2]s]
+		}
+	`, resourceType, resourceName)
+}
+
+// checkDataSource compares the singular data source with the resource, and checks that the plural data source lists the endpoint.
+// Attributes the data source does not set are compared as unset in both.
+func checkDataSource() resource.TestCheckFunc {
+	attrs := []string{"project_id", "cloud_provider", "endpoint_id", "status", "error_message", "region_name", "vpc_region_name", "private_endpoint_connection_name",
+		"role_id", "service_url", "storage_account_name", "storage_account_resource_id", "private_endpoint_resource_id"}
+	checks := make([]resource.TestCheckFunc, 0, len(attrs)+1)
+	for _, attr := range attrs {
+		checks = append(checks, resource.TestCheckResourceAttrPair(dataSourceName, attr, resourceName, attr))
+	}
+	checks = append(checks, resource.TestCheckTypeSetElemAttrPair(pluralDSName, "results.*.endpoint_id", resourceName, "endpoint_id"))
+	return resource.ComposeAggregateTestCheckFunc(checks...)
+}
+
+// pluralChecksAWS finds the endpoint by region_name, since each AWS test in this package uses a different region in the shared project.
+func pluralChecksAWS(region string) []statecheck.StateCheck {
+	return []statecheck.StateCheck{
+		acc.PluralResultCheck(pluralDSName, "region_name", knownvalue.StringExact(region), map[string]knownvalue.Check{
+			"cloud_provider":                   knownvalue.StringExact(cloudProviderAWS),
+			"vpc_region_name":                  knownvalue.StringExact(region),
+			"status":                           knownvalue.StringExact("ACTIVE"),
+			"endpoint_id":                      knownvalue.NotNull(),
+			"private_endpoint_connection_name": knownvalue.NotNull(),
+		}),
+	}
 }
 
 func configAWS(projectID, regionName, vpcRegionName, extra string) string {
