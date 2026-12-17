@@ -133,12 +133,15 @@ func TestAccCloudBackupPrivateEndpoint_deleteOnCreateTimeout(t *testing.T) {
 // Until Azure is released, it is enabled per project, so run them locally with MONGODB_ATLAS_PROJECT_ID set to a project that has it enabled.
 
 func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
-	// TODO: Remove this skip before merging the dev branch to master. CI creates a new project per run, which has no Azure support until it is released.
+	// TODO: Remove this skip before merging the dev branch to master (CLOUDP-487875). CI creates a new project per run, which has no Azure support until it is released.
 	acc.SkipTestForCI(t)
 
 	var (
-		projectID  = acc.ProjectIDExecution(t)
-		serviceURL = os.Getenv("AZURE_SERVICE_URL")
+		projectID          = acc.ProjectIDExecution(t)
+		serviceURL         = os.Getenv("AZURE_SERVICE_URL")
+		atlasAzureAppID    = os.Getenv("AZURE_ATLAS_APP_ID")
+		servicePrincipalID = os.Getenv("AZURE_SERVICE_PRINCIPAL_ID")
+		tenantID           = os.Getenv("AZURE_TENANT_ID")
 	)
 
 	resource.Test(t, resource.TestCase{
@@ -151,13 +154,13 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config:      configAzure(projectID, serviceURL, false, ""),
+				Config:      configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, false, ""),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`must be set when cloud_provider is "AZURE"`),
 			},
 			{
 				// The endpoint is never approved, so destroying the test case also deletes an endpoint in PENDING_ACCEPTANCE.
-				Config: configAzure(projectID, serviceURL, true, "") + configDataSources(),
+				Config: configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, true, "") + configDataSources(),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkAzure(projectID, serviceURL, false),
 					resource.TestCheckNoResourceAttr(resourceName, "storage_account_resource_id"),
@@ -189,13 +192,16 @@ func TestAccCloudBackupPrivateEndpoint_approveAzure(t *testing.T) {
 	acc.SkipTestForCI(t) // uses the azure/azapi Terraform provider, which can log sensitive information in CI like the Azure subscription ID in parent_id
 
 	var (
-		projectID      = acc.ProjectIDExecution(t)
-		serviceURL     = os.Getenv("AZURE_SERVICE_URL")
-		subscriptionID = os.Getenv("AZURE_SUBSCRIPTION_ID")
-		endpointID     string
-		azapiProvider  = acc.ConfigAzapiProvider(subscriptionID, os.Getenv("AZURE_CLIENT_ID"), os.Getenv("AZURE_APP_SECRET"), os.Getenv("AZURE_TENANT_ID"))
-		storageAccount = configAzureStorageAccount(t, subscriptionID, serviceURL)
-		endpoint       = configAzure(projectID, serviceURL, true, "storage_account_resource_id = local.storage_account_id")
+		projectID          = acc.ProjectIDExecution(t)
+		serviceURL         = os.Getenv("AZURE_SERVICE_URL")
+		subscriptionID     = os.Getenv("AZURE_SUBSCRIPTION_ID")
+		atlasAzureAppID    = os.Getenv("AZURE_ATLAS_APP_ID")
+		servicePrincipalID = os.Getenv("AZURE_SERVICE_PRINCIPAL_ID")
+		tenantID           = os.Getenv("AZURE_TENANT_ID")
+		endpointID         string
+		azapiProvider      = acc.ConfigAzapiProvider(subscriptionID, os.Getenv("AZURE_CLIENT_ID"), os.Getenv("AZURE_APP_SECRET"), tenantID)
+		storageAccount     = configAzureStorageAccount(t, subscriptionID, serviceURL)
+		endpoint           = configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, true, "storage_account_resource_id = local.storage_account_id")
 	)
 
 	resource.Test(t, resource.TestCase{
@@ -238,7 +244,7 @@ func waitForActive(t *testing.T, projectID, endpointID string) {
 	var (
 		status   string
 		lastErr  error
-		deadline = time.Now().Add(45 * time.Minute)
+		deadline = time.Now().Add(20 * time.Minute)
 	)
 	for time.Now().Before(deadline) {
 		endpoint, _, err := acc.ConnV2().CloudBackupsAPI.GetBackupPrivateEndpoint(context.Background(), projectID, cloudProviderAzure, endpointID).Execute()
@@ -258,7 +264,7 @@ func waitForActive(t *testing.T, projectID, endpointID string) {
 	t.Fatalf("cloud backup private endpoint %s did not become ACTIVE, last status %q, last error: %v", endpointID, status, lastErr)
 }
 
-func configAzure(projectID, serviceURL string, withRoleID bool, extra string) string {
+func configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID string, withRoleID bool, extra string) string {
 	var roleID string
 	if withRoleID {
 		roleID = "role_id = mongodbatlas_cloud_provider_access_authorization.auth_role.role_id"
@@ -284,15 +290,14 @@ func configAzure(projectID, serviceURL string, withRoleID bool, extra string) st
 			}
 		}
 
-		resource %[5]q "test" {
+		resource "mongodbatlas_cloud_backup_private_endpoint" "test" {
 			project_id     = %[1]q
-			cloud_provider = %[6]q
-			service_url    = %[7]q
+			cloud_provider = %[5]q
+			service_url    = %[6]q
+			%[7]s
 			%[8]s
-			%[9]s
 		}
-	`, projectID, os.Getenv("AZURE_ATLAS_APP_ID"), os.Getenv("AZURE_SERVICE_PRINCIPAL_ID"), os.Getenv("AZURE_TENANT_ID"),
-		resourceType, cloudProviderAzure, serviceURL, roleID, extra)
+	`, projectID, atlasAzureAppID, servicePrincipalID, tenantID, cloudProviderAzure, serviceURL, roleID, extra)
 }
 
 // configAzureStorageAccount looks up the storage account of serviceURL by name, so the test needs no resource group variable.
@@ -418,13 +423,13 @@ func configAWS(projectID, regionName, vpcRegionName, extra string) string {
 		attrs += fmt.Sprintf("vpc_region_name = %q\n", vpcRegionName)
 	}
 	return fmt.Sprintf(`
-		resource %[1]q "test" {
-			project_id     = %[2]q
-			cloud_provider = %[3]q
+		resource "mongodbatlas_cloud_backup_private_endpoint" "test" {
+			project_id     = %[1]q
+			cloud_provider = %[2]q
+			%[3]s
 			%[4]s
-			%[5]s
 		}
-	`, resourceType, projectID, cloudProviderAWS, attrs, extra)
+	`, projectID, cloudProviderAWS, attrs, extra)
 }
 
 func expectReplacement() resource.ConfigPlanChecks {
