@@ -148,18 +148,14 @@ func writeReplicationSpec(cluster *hclwrite.Body, specs []admin.ReplicationSpec2
 				rcMap["backing_provider_name"] = cty.StringVal(*rc.BackingProviderName)
 			}
 
-			if rc.AutoScaling == nil {
+			// Disk auto-scaling is disabled by default, so only an enabled value needs to be rendered.
+			as := rc.GetAutoScaling()
+			if as.Compute != nil {
+				return fmt.Errorf("auto_scaling.compute is not supported yet %v", as)
+			}
+			if as.DiskGB != nil && as.DiskGB.Enabled != nil && *as.DiskGB.Enabled {
 				rcMap["auto_scaling"] = cty.ObjectVal(map[string]cty.Value{
-					"disk_gb_enabled": cty.BoolVal(false),
-				})
-			} else {
-				as := rc.GetAutoScaling()
-				asDisk := as.GetDiskGB()
-				if as.Compute != nil {
-					return fmt.Errorf("auto_scaling.compute is not supported yet %v", as)
-				}
-				rcMap["auto_scaling"] = cty.ObjectVal(map[string]cty.Value{
-					"disk_gb_enabled": cty.BoolVal(asDisk.GetEnabled()),
+					"disk_gb_enabled": cty.BoolVal(true),
 				})
 			}
 

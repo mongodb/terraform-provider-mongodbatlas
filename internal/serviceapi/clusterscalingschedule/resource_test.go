@@ -110,6 +110,65 @@ func TestAccClusterScalingSchedule_oneTime(t *testing.T) {
 	})
 }
 
+// TestAccClusterScalingSchedule_autoScalingOffTierDrift pins the documented plan behavior for
+// clusters with auto-scaling off (see the resource documentation): a fired schedule changes the
+// cluster's tier like a manual edit, which this test simulates with a Terraform-applied tier
+// change instead of waiting days for a schedule to fire. Without lifecycle ignore_changes the
+// next plan reports the drift and an apply would revert it; with the recommended ignore_changes
+// the plan stays empty.
+func TestAccClusterScalingSchedule_autoScalingOffTierDrift(t *testing.T) {
+	if acc.ExistingClusterUsed() {
+		t.Skip("requires a Terraform-managed cluster fixture")
+	}
+	req := &acc.ClusterRequest{
+		MongoDBMajorVersion: "9.0",
+		DiskSizeGb:          40,
+		ReplicationSpecs:    []acc.ReplicationSpecRequest{{InstanceSize: "M10"}},
+	}
+	clusterInfo := acc.GetClusterInfo(t, req)
+	req.ReplicationSpecs[0].InstanceSize = "M20"
+	m20Config, _, _, err := acc.ClusterResourceHcl(req)
+	if err != nil {
+		t.Fatalf("failed to render the M20 cluster config: %v", err)
+	}
+
+	runParallel(t, &clusterInfo, []resource.TestStep{
+		{
+			Config: clusterInfo.TerraformStr,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				checkClusterExists(&clusterInfo),
+			),
+		},
+		{
+			// Simulates a fired schedule: the tier in Atlas is now M20 while the configuration still says M10.
+			Config: m20Config,
+		},
+		{
+			// The recommended guidance: ignoring instance size changes keeps the plan empty.
+			Config:   withIgnoreInstanceSize(clusterInfo.TerraformStr),
+			PlanOnly: true,
+		},
+		{
+			// Without the guidance, the plan reports the drift and an apply would revert the tier change.
+			Config:             clusterInfo.TerraformStr,
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+		},
+	})
+}
+
+// withIgnoreInstanceSize appends the lifecycle block the documentation recommends so the
+// out-of-band tier change does not show as drift. The fixture renders a single resource block,
+// so the last closing brace is the resource's.
+func withIgnoreInstanceSize(config string) string {
+	const lifecycle = "\n  lifecycle {\n    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.instance_size]\n  }"
+	idx := strings.LastIndex(config, "\n}")
+	if idx < 0 {
+		panic("no resource closing brace found in the cluster fixture")
+	}
+	return config[:idx] + lifecycle + config[idx:]
+}
+
 // configSchedule renders the resource config for the given schedule body and target instance size.
 func configSchedule(info *acc.ClusterInfo, scheduleHCL, instanceSize string) string {
 	return fmt.Sprintf(`
