@@ -1,6 +1,6 @@
 locals {
-  # Update these dates so they are in the future when you apply the example: start_date cannot
-  # be in the past and scheduled_time must be at most six months out.
+  # Update these dates so they are in the future when you apply the example: start_date and
+  # scheduled_time cannot be in the past or more than six months out.
   weekly_start_date = "2027-01-15"
   weekly_end_date   = "2027-06-30"
   one_time_time     = "2027-01-15T08:00:00Z"

@@ -81,7 +81,7 @@ func TestAccClusterScalingSchedule_basic(t *testing.T) {
 		},
 		importStep(),
 		{
-			// After import, planning the same configuration must produce no diff for the immutable fields.
+			// Planning the same configuration after apply must produce no diff for the immutable fields.
 			Config:   configWeekly(&clusterInfo),
 			PlanOnly: true,
 		},
@@ -202,7 +202,7 @@ func checkBasic(info *acc.ClusterInfo, scheduleType, instanceSize string) resour
 		"status":        "ACTIVE",
 		"schedule.type": scheduleType,
 		"targets.0.electable_specs.instance_size": instanceSize,
-		// A healthy schedule has no status reason; this also guards the stale-state hook.
+		// A healthy schedule has no status reason; the stale-state hook has its own unit test.
 		"status_reason.%": "0",
 	})
 	checks = acc.AddAttrSetChecks(resourceName, checks, "schedule_id", "created_at", "next_scheduled_time")

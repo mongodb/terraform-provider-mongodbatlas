@@ -14,8 +14,8 @@ subcategory: "Clusters"
 
 ```terraform
 locals {
-  # Update these dates so they are in the future when you apply the example: start_date cannot
-  # be in the past and scheduled_time must be at most six months out.
+  # Update these dates so they are in the future when you apply the example: start_date and
+  # scheduled_time cannot be in the past or more than six months out.
   weekly_start_date = "2027-01-15"
   weekly_end_date   = "2027-06-30"
   one_time_time     = "2027-01-15T08:00:00Z"
@@ -197,5 +197,5 @@ Read-Only:
 Import a cluster scaling schedule by using the project ID, cluster name, and schedule ID in the format `PROJECT_ID/CLUSTER_NAME/SCHEDULE_ID`, for example:
 
 ```shell
-terraform import mongodbatlas_cluster_scaling_schedule.this 0123456789abcdef01234567/Cluster0/89abcdef0123456701234567
+terraform import mongodbatlas_cluster_scaling_schedule.weekly 0123456789abcdef01234567/Cluster0/89abcdef0123456701234567
 ```
