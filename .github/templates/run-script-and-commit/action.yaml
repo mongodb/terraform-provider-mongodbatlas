@@ -63,14 +63,36 @@ runs:
     - name: Commit changes
       shell: bash
       run: |
-        if [[ $(git status --porcelain) ]]; then
-          git pull
-          git config --local user.email svc-api-experience-integrations-escalation@mongodb.com
-          git config --local user.name svc-apix-bot
-          git remote set-url origin ${{ inputs.remote }}
-          git add ${{ inputs.file_to_commit }}
-          git commit -m "${{ inputs.commit_message }}"
-          git push origin
-        else
+        if [[ -z $(git status --porcelain) ]]; then
           echo "No changes to commit."
+          exit 0
         fi
+        git config --local user.email svc-api-experience-integrations-escalation@mongodb.com
+        git config --local user.name svc-apix-bot
+        git remote set-url origin ${{ inputs.remote }}
+        # Concurrent runs can land commits between checkout and push, so a push
+        # may be rejected. Never `git pull` with uncommitted changes: git aborts
+        # with "local changes would be overwritten" (e.g. two changelog runs
+        # racing). Instead, commit locally, push, and on rejection reset to the
+        # remote head and re-run the script so the file is regenerated against
+        # the latest commit before retrying.
+        for attempt in 1 2 3; do
+          git add ${{ inputs.file_to_commit }}
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "${{ inputs.commit_message }}"
+          if git push origin; then
+            echo "Push succeeded (attempt $attempt)."
+            exit 0
+          fi
+          if [[ $attempt -lt 3 ]]; then
+            echo "Push rejected (attempt $attempt), syncing with remote and re-running the script."
+            git fetch origin
+            git reset --hard '@{u}'
+            ${{ inputs.script_call }}
+          fi
+        done
+        echo "Failed to push after 3 attempts."
+        exit 1
