@@ -61,6 +61,7 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/cloudbackupsnapshotdatabasecollection"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/clusteradaptivesettings"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/clusteroverloadsimulation"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/clusterscalingschedule"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/logintegration"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/mcpconfig"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/serviceapi/mcpconfigsecret"
@@ -443,6 +444,7 @@ func (p *MongodbatlasProvider) Resources(context.Context) []func() resource.Reso
 		mcpconfigsecret.Resource,
 		projectmcpconfig.Resource,
 		projectmcpconfigsecret.Resource,
+		clusterscalingschedule.Resource,
 	}
 	analyticsResources := []func() resource.Resource{}
 	for _, resourceFunc := range resources {

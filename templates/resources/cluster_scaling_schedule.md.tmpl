@@ -1,0 +1,25 @@
+---
+subcategory: "Clusters"
+---
+
+# {{.Type}}: {{.Name}}
+
+`{{.Name}}` creates one scaling schedule for one MongoDB Atlas cluster. A scaling schedule scales the cluster to a target configuration when it fires: either once at a scheduled time (`ONE_TIME`) or on recurring days of the week (`WEEKLY`).
+
+-> **NOTE:** Scaling schedules are immutable. Terraform plans a replacement when a descriptive attribute changes: apply to delete and recreate the schedule with the new values.
+
+~> **IMPORTANT:** Scaling schedules are available for dedicated clusters of tier M10 or higher, excluding free, shared, Flex, Atlas Infinite, NVMe, and paused clusters. Occurrences across a cluster's schedules must be at least one hour apart, and a cluster can have up to 200 schedules. When the cluster is deleted, its scaling schedules are removed.
+
+## Example Usages
+
+{{ tffile (printf "examples/%s/main.tf" .Name)}}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import a cluster scaling schedule by using the project ID, cluster name, and schedule ID in the format `PROJECT_ID/CLUSTER_NAME/SCHEDULE_ID`, for example:
+
+```shell
+terraform import mongodbatlas_cluster_scaling_schedule.this 0123456789abcdef01234567/Cluster0/89abcdef0123456701234567
+```

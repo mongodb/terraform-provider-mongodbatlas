@@ -73,6 +73,7 @@
 /docs/resources/cloud_backup_collection_restore_job.md @mongodb/APIx-Integrations
 /docs/resources/cluster_adaptive_settings.md @mongodb/APIx-Integrations
 /docs/resources/cluster_overload_simulation.md @mongodb/APIx-Integrations
+/docs/resources/cluster_scaling_schedule.md @mongodb/APIx-Integrations
 /docs/resources/log_integration.md @mongodb/APIx-Integrations
 /docs/resources/mcp_config.md @mongodb/APIx-Integrations
 /docs/resources/mcp_config_secret.md @mongodb/APIx-Integrations
