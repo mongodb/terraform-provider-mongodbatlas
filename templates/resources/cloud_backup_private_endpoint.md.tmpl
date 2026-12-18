@@ -12,6 +12,24 @@ To export snapshots over the endpoint, set `require_private_networking = true` o
 
 ~> **Note:** For Azure, create returns when `status` is `PENDING_ACCEPTANCE`. You then approve the private endpoint connection on your storage account, and Atlas sets `status` to `ACTIVE` once it detects the approval.
 
+## Example Usage
+
+### AWS
+
+The following example creates a private endpoint to an S3 bucket.
+
+{{ tffile "examples/mongodbatlas_cloud_backup_private_endpoint/aws/main.tf" }}
+
+### Azure
+
+The following example creates a private endpoint to an Azure Blob Storage account and approves the connection on the storage account with the `azapi` provider.
+
+{{ tffile "examples/mongodbatlas_cloud_backup_private_endpoint/azure/main.tf" }}
+
+### Further Examples
+- [AWS Cloud Backup Private Endpoint](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_cloud_backup_private_endpoint/aws)
+- [Azure Cloud Backup Private Endpoint](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_cloud_backup_private_endpoint/azure)
+
 {{ .SchemaMarkdown | trimspace }}
 
 ## Import
