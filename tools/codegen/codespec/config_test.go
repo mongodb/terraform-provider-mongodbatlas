@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/stringcase"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/codespec"
 	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/config"
@@ -1951,5 +1952,96 @@ func TestApplyTransformationsToResource_DiscriminatorTypesPrune(t *testing.T) {
 		err := codespec.ApplyTransformationsToResource(cfg, resource)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "Nope")
+	})
+}
+
+// nestedDiscriminatorResource builds a resource where type=OTEL has a nested discriminator on auth_type.
+func nestedDiscriminatorResource(authTypeComputability codespec.ComputedOptionalRequired) *codespec.Resource {
+	n := codespec.NewDiscriminatorAttrName
+	strAttr := func(api string, cor codespec.ComputedOptionalRequired) codespec.Attribute {
+		return codespec.Attribute{
+			TFSchemaName: stringcase.ToSnakeCase(api), TFModelName: stringcase.Capitalize(api), APIName: api,
+			ComputedOptionalRequired: cor, String: &codespec.StringAttribute{},
+		}
+	}
+	return &codespec.Resource{
+		Schema: &codespec.Schema{
+			Discriminator: &codespec.Discriminator{
+				PropertyName: n("type"),
+				Mapping: map[string]codespec.DiscriminatorType{
+					"S3": {Allowed: []codespec.DiscriminatorAttrName{n("bucket")}},
+					"OTEL": {
+						Allowed: []codespec.DiscriminatorAttrName{n("authType"), n("headers"), n("tokenUrl")},
+						Discriminator: &codespec.Discriminator{
+							PropertyName: n("authType"),
+							Mapping: map[string]codespec.DiscriminatorType{
+								"HEADER": {Allowed: []codespec.DiscriminatorAttrName{n("headers")}, Required: []codespec.DiscriminatorAttrName{n("headers")}},
+								"OAUTH2": {Allowed: []codespec.DiscriminatorAttrName{n("tokenUrl")}},
+							},
+						},
+					},
+				},
+			},
+			Attributes: codespec.Attributes{
+				strAttr("type", codespec.Required),
+				strAttr("bucket", codespec.Optional),
+				strAttr("authType", authTypeComputability),
+				strAttr("headers", codespec.Optional),
+				strAttr("tokenUrl", codespec.Optional),
+			},
+		},
+		Operations: codespec.APIOperations{Create: &codespec.APIOperation{}, Read: &codespec.APIOperation{}},
+	}
+}
+
+func TestApplyTransformationsToResource_NestedDiscriminator(t *testing.T) {
+	nested := func(r *codespec.Resource) *codespec.Discriminator {
+		return r.Schema.Discriminator.Mapping["OTEL"].Discriminator
+	}
+	tfNames := func(in []codespec.DiscriminatorAttrName) []string {
+		out := make([]string, len(in))
+		for i, a := range in {
+			out[i] = a.TFSchemaName
+		}
+		return out
+	}
+
+	t.Run("aliases apply to nested property and nested variant attributes", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Aliases: map[string]string{"authType": "auth_method", "tokenUrl": "token_endpoint"}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.Equal(t, "auth_method", nested(res).PropertyName.TFSchemaName)
+		assert.Equal(t, []string{"token_endpoint"}, tfNames(nested(res).Mapping["OAUTH2"].Allowed))
+		assert.Equal(t, []string{"auth_method", "headers", "token_endpoint"}, tfNames(res.Schema.Discriminator.Mapping["OTEL"].Allowed))
+		assert.False(t, nested(res).SkipValidation)
+	})
+
+	t.Run("computed nested property skips nested validation only", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Computed)
+		require.NoError(t, codespec.ApplyTransformationsToResource(&config.Resource{}, res))
+
+		assert.True(t, nested(res).SkipValidation)
+		assert.False(t, res.Schema.Discriminator.SkipValidation)
+	})
+
+	t.Run("ignore_validators discriminator on nested property skips nested validation only", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {IgnoreValidators: []string{"discriminator"}},
+		}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.True(t, nested(res).SkipValidation)
+		assert.False(t, res.Schema.Discriminator.SkipValidation)
+	})
+
+	t.Run("data source skips every level", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		ds := &codespec.DataSources{Singular: res.Schema}
+		require.NoError(t, codespec.ApplyTransformationsToDataSources(&config.DataSources{}, ds))
+
+		assert.True(t, ds.Singular.Discriminator.SkipValidation)
+		assert.True(t, ds.Singular.Discriminator.Mapping["OTEL"].Discriminator.SkipValidation)
 	})
 }
