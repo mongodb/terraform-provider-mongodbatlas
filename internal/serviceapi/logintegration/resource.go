@@ -38,8 +38,9 @@ func (r *rs) Schema(ctx context.Context, req resource.SchemaRequest, resp *resou
 }
 
 func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan TFModel
+	var plan, cfg TFModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -57,6 +58,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 		Resp:       resp,
 		Client:     r.Client,
 		Plan:       &plan,
+		Config:     &cfg,
 		CallParams: &callParams,
 	}
 	autogen.HandleCreate(ctx, reqHandle)
@@ -80,9 +82,10 @@ func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.
 }
 
 func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan TFModel
+	var plan, cfg TFModel
 	var state TFModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -103,6 +106,7 @@ func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resou
 		Resp:       resp,
 		Client:     r.Client,
 		Plan:       &plan,
+		Config:     &cfg,
 		CallParams: &callParams,
 	}
 	autogen.HandleUpdate(ctx, reqHandle)

@@ -5,6 +5,9 @@ package logintegration
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -67,7 +70,6 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			"otel_supplied_headers": schema.ListNestedAttribute{
 				Optional:            true,
 				MarkdownDescription: "Required for type: OTEL_LOG_EXPORT. HTTP headers for authentication and configuration. Maximum 10 headers, total size limit 2KB.",
-				Sensitive:           true,
 				CustomType:          customtypes.NewNestedListType[TFOtelSuppliedHeadersModel](ctx),
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -76,9 +78,22 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 							MarkdownDescription: "Header name.",
 						},
 						"value": schema.StringAttribute{
-							Required:            true,
+							Optional:            true,
 							MarkdownDescription: "Header value.",
 							Sensitive:           true,
+							Validators:          []validator.String{stringvalidator.ExactlyOneOf(path.MatchRelative().AtParent().AtName("value_wo"))},
+						},
+						"value_wo": schema.StringAttribute{
+							Optional:            true,
+							WriteOnly:           true,
+							Sensitive:           true,
+							MarkdownDescription: "Header value (write-only, never stored in state). Bump `wo_version` to send a new value.",
+							Validators:          []validator.String{stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("wo_version"))},
+						},
+						"wo_version": schema.Int64Attribute{
+							Optional:            true,
+							MarkdownDescription: "Version of `value_wo`. Change it to re-send the secrets in this header.",
+							Validators:          []validator.Int64{int64validator.AlsoRequires(path.MatchRelative().AtParent().AtName("value_wo"))},
 						},
 					},
 				},
@@ -157,7 +172,7 @@ type TFModel struct {
 	KmsKey                 types.String                                            `tfsdk:"kms_key"`
 	LogTypes               customtypes.SetValue[types.String]                      `tfsdk:"log_types"`
 	OtelEndpoint           types.String                                            `tfsdk:"otel_endpoint"`
-	OtelSuppliedHeaders    customtypes.NestedListValue[TFOtelSuppliedHeadersModel] `tfsdk:"otel_supplied_headers" autogen:"sensitive"`
+	OtelSuppliedHeaders    customtypes.NestedListValue[TFOtelSuppliedHeadersModel] `tfsdk:"otel_supplied_headers"`
 	PrefixPath             types.String                                            `tfsdk:"prefix_path"`
 	Region                 types.String                                            `tfsdk:"region"`
 	RoleId                 types.String                                            `tfsdk:"role_id"`
@@ -167,6 +182,8 @@ type TFModel struct {
 	UseLegacyPathStructure types.Bool                                              `tfsdk:"use_legacy_path_structure"`
 }
 type TFOtelSuppliedHeadersModel struct {
-	Name  types.String `tfsdk:"name"`
-	Value types.String `tfsdk:"value" autogen:"sensitive"`
+	Name      types.String `tfsdk:"name"`
+	Value     types.String `tfsdk:"value" autogen:"sensitive,neverreturned"`
+	ValueWo   types.String `tfsdk:"value_wo" apiname:"value" autogen:"writeonly"`
+	WoVersion types.Int64  `tfsdk:"wo_version" autogen:"omitjson"`
 }

@@ -82,6 +82,9 @@ func unmarshalAttrs(objJSON map[string]any, model any) error {
 		}
 
 		tags := GetPropertyTags(&field)
+		if tags.WriteOnly || tags.NeverReturned {
+			continue // never set from a response: write-only must stay null, and a redacted value must not replace the configured one
+		}
 		apiName := getAPINameFromTag(field.Name, tags)
 
 		// Look up the JSON property

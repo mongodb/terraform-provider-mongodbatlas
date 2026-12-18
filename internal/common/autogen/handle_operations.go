@@ -50,6 +50,7 @@ type HandleCreateReq struct {
 	Resp                  *resource.CreateResponse
 	Client                *config.MongoDBClient
 	Plan                  any
+	Config                any // optional, source of `writeonly` fields
 	CallParams            *config.APICallParams
 	DeleteReq             func(model any) *HandleDeleteReq
 	Wait                  *WaitReq
@@ -58,6 +59,12 @@ type HandleCreateReq struct {
 
 func HandleCreate(ctx context.Context, req HandleCreateReq) {
 	d := &req.Resp.Diagnostics
+	if req.Config != nil {
+		if err := CopyWriteOnlyFromConfig(req.Plan, req.Config); err != nil {
+			addError(d, opCreate, errBuildingAPIRequest, err)
+			return
+		}
+	}
 	bodyReq, err := Marshal(req.Plan, false)
 	if err != nil {
 		addError(d, opCreate, errBuildingAPIRequest, err)
@@ -90,6 +97,10 @@ func HandleCreate(ctx context.Context, req HandleCreateReq) {
 	}
 	if errWait != nil {
 		addError(d, opCreate, errWaitingForChanges, errWait)
+		return
+	}
+	if err := NullWriteOnly(req.Plan); err != nil {
+		addError(d, opCreate, errResolvingResponse, err)
 		return
 	}
 	req.Resp.Diagnostics.Append(req.Resp.State.Set(ctx, req.Plan)...)
@@ -241,12 +252,19 @@ type HandleUpdateReq struct {
 	Resp       *resource.UpdateResponse
 	Client     *config.MongoDBClient
 	Plan       any
+	Config     any // optional, source of `writeonly` fields
 	CallParams *config.APICallParams
 	Wait       *WaitReq
 }
 
 func HandleUpdate(ctx context.Context, req HandleUpdateReq) {
 	d := &req.Resp.Diagnostics
+	if req.Config != nil {
+		if err := CopyWriteOnlyFromConfig(req.Plan, req.Config); err != nil {
+			addError(d, opUpdate, errBuildingAPIRequest, err)
+			return
+		}
+	}
 	bodyReq, err := Marshal(req.Plan, true)
 	if err != nil {
 		addError(d, opUpdate, errBuildingAPIRequest, err)
@@ -269,6 +287,10 @@ func HandleUpdate(ctx context.Context, req HandleUpdateReq) {
 	}
 	if err := handleWaitCreateUpdate(ctx, req.Wait, req.Client, req.Plan, req.Hooks); err != nil {
 		addError(d, opUpdate, errWaitingForChanges, err)
+		return
+	}
+	if err := NullWriteOnly(req.Plan); err != nil {
+		addError(d, opUpdate, errResolvingResponse, err)
 		return
 	}
 	req.Resp.Diagnostics.Append(req.Resp.State.Set(ctx, req.Plan)...)
