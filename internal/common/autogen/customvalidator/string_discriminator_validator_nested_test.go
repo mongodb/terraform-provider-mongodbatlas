@@ -1,0 +1,96 @@
+package customvalidator_test
+
+import (
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	schemavalidator "github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/customvalidator"
+)
+
+func TestValidateDiscriminator_Nested(t *testing.T) {
+	objType := tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"type":      tftypes.String,
+		"bucket":    tftypes.String,
+		"endpoint":  tftypes.String,
+		"auth_type": tftypes.String,
+		"headers":   tftypes.String,
+		"token_url": tftypes.String,
+	}}
+	def := customvalidator.DiscriminatorDefinition{Mapping: map[string]customvalidator.VariantDefinition{
+		"S3": {Allowed: []string{"bucket"}, Required: []string{"bucket"}},
+		"OTEL": {
+			Allowed:  []string{"endpoint", "auth_type", "headers", "token_url"},
+			Required: []string{"endpoint"},
+			Nested: &customvalidator.NestedDiscriminator{
+				Property: "auth_type",
+				Definition: customvalidator.DiscriminatorDefinition{Mapping: map[string]customvalidator.VariantDefinition{
+					"HEADER": {Allowed: []string{"headers"}, Required: []string{"headers"}},
+					"OAUTH2": {Allowed: []string{"token_url"}, Required: []string{"token_url"}},
+				}},
+			},
+		},
+	}}
+
+	str := func(v any) tftypes.Value { return tftypes.NewValue(tftypes.String, v) }
+	null := str(nil)
+	unknown := str(tftypes.UnknownValue)
+	obj := func(typ, bucket, endpoint, authType, headers, tokenURL tftypes.Value) tftypes.Value {
+		return tftypes.NewValue(objType, map[string]tftypes.Value{
+			"type": typ, "bucket": bucket, "endpoint": endpoint, "auth_type": authType, "headers": headers, "token_url": tokenURL,
+		})
+	}
+
+	tests := map[string]struct {
+		raw          tftypes.Value
+		typeValue    string
+		expectPaths  []string
+		expectDetail []string
+		expectErrors int
+	}{
+		"header variant with headers is valid":              {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), str("h"), null)},
+		"oauth2 variant with token url is valid":            {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("OAUTH2"), null, str("u"))},
+		"nested required missing":                           {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), null, null), expectErrors: 1, expectDetail: []string{`"headers" must be set when auth_type is "HEADER"`}, expectPaths: []string{"auth_type"}},
+		"attribute of other nested variant is not allowed":  {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), str("h"), str("u")), expectErrors: 1, expectDetail: []string{`"token_url" is not allowed when auth_type is "HEADER"`}, expectPaths: []string{"auth_type"}},
+		"parent and nested errors are both reported":        {typeValue: "OTEL", raw: obj(str("OTEL"), null, null, str("OAUTH2"), null, null), expectErrors: 2, expectDetail: []string{`"endpoint" must be set when type is "OTEL"`, `"token_url" must be set when auth_type is "OAUTH2"`}},
+		"null nested discriminator skips nested checks":     {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), null, str("h"), str("u"))},
+		"unknown nested discriminator skips nested checks":  {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), unknown, str("h"), str("u"))},
+		"unmapped nested discriminator value skips checks":  {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("OTHER"), str("h"), str("u"))},
+		"other parent variant forbids nested attributes":    {typeValue: "S3", raw: obj(str("S3"), str("b"), null, null, null, str("u")), expectErrors: 1, expectDetail: []string{`"token_url" is not allowed when type is "S3"`}},
+		"other parent variant forbids nested discriminator": {typeValue: "S3", raw: obj(str("S3"), str("b"), null, str("HEADER"), null, null), expectErrors: 1, expectDetail: []string{`"auth_type" is not allowed when type is "S3"`}},
+		"variant without nested is unaffected":              {typeValue: "S3", raw: obj(str("S3"), str("b"), null, null, null, null)},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			req := schemavalidator.StringRequest{
+				ConfigValue: types.StringValue(tt.typeValue),
+				Path:        path.Root("type"),
+				Config:      tfsdk.Config{Raw: tt.raw},
+			}
+			resp := &schemavalidator.StringResponse{Diagnostics: diag.Diagnostics{}}
+			customvalidator.ValidateDiscriminator(def).ValidateString(t.Context(), req, resp)
+
+			errs := resp.Diagnostics.Errors()
+			if len(errs) != tt.expectErrors {
+				t.Fatalf("expected %d errors, got %d: %v", tt.expectErrors, len(errs), errs)
+			}
+			for i, p := range tt.expectPaths {
+				if got := errs[i].(diag.DiagnosticWithPath).Path().String(); got != p {
+					t.Errorf("expected diagnostic path %q, got %q", p, got)
+				}
+			}
+			for _, msg := range tt.expectDetail {
+				if !diagnosticContains(errs, msg) {
+					t.Errorf("expected diagnostic detail containing %q, got: %v", msg, errs)
+				}
+			}
+		})
+	}
+}

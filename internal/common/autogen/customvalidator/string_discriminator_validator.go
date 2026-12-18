@@ -13,8 +13,19 @@ import (
 // VariantDefinition describes which sibling attributes are allowed and required when a particular discriminator value is active.
 // Required attributes must also be present in the Allowed list.
 type VariantDefinition struct {
+	// Nested is an optional discriminator that only applies when this variant is active. Its property is a
+	// sibling attribute of the same object (it must be part of Allowed, as must the nested variants' attributes).
+	Nested   *NestedDiscriminator
 	Allowed  []string
 	Required []string
+}
+
+// NestedDiscriminator describes a discriminator scoped to one variant of a parent discriminator,
+// e.g. authType (HEADER|OAUTH2) when type is OTEL_LOG_EXPORT.
+type NestedDiscriminator struct {
+	Definition DiscriminatorDefinition
+	// Property is the name of the sibling attribute that holds the nested discriminator value.
+	Property string
 }
 
 type DiscriminatorDefinition struct {
@@ -65,14 +76,22 @@ func (v discriminatorValidator) ValidateString(ctx context.Context, req schemava
 		return
 	}
 
-	allTypeSpecific := allTypeSpecificAttrs(v.def)
+	validateVariant(ctx, v.def, variant, req.Path, discriminatorName, discriminatorValue, siblingAttrs, resp)
+}
+
+// validateVariant checks the sibling attributes against the active variant of def and then, if the variant
+// declares a nested discriminator whose value is known, recursively against the nested variant.
+// Diagnostics are attached to the path of the discriminator attribute whose value is being checked.
+func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant VariantDefinition, attrPath path.Path,
+	discriminatorName, discriminatorValue string, siblingAttrs map[string]tftypes.Value, resp *schemavalidator.StringResponse) {
+	allTypeSpecific := allTypeSpecificAttrs(def)
 	activeAllowed := toSet(variant.Allowed)
 
 	for _, name := range variant.Required {
 		val, exists := siblingAttrs[name]
 		if !exists || val.IsNull() {
 			resp.Diagnostics.AddAttributeError(
-				req.Path,
+				attrPath,
 				"Missing Required Attribute",
 				fmt.Sprintf("Attribute %q must be set when %s is %q", name, discriminatorName, discriminatorValue),
 			)
@@ -86,12 +105,31 @@ func (v discriminatorValidator) ValidateString(ctx context.Context, req schemava
 		val, exists := siblingAttrs[name]
 		if exists && !val.IsNull() {
 			resp.Diagnostics.AddAttributeError(
-				req.Path,
+				attrPath,
 				"Invalid Attribute Combination",
 				fmt.Sprintf("Attribute %q is not allowed when %s is %q", name, discriminatorName, discriminatorValue),
 			)
 		}
 	}
+
+	if variant.Nested == nil {
+		return
+	}
+	nestedVal, exists := siblingAttrs[variant.Nested.Property]
+	if !exists || nestedVal.IsNull() || !nestedVal.IsKnown() {
+		return
+	}
+	var nestedValue string
+	if err := nestedVal.As(&nestedValue); err != nil {
+		return
+	}
+	nestedVariant, ok := variant.Nested.Definition.Mapping[nestedValue]
+	if !ok {
+		tflog.Warn(ctx, "Nested discriminator validation skipped: no mapping found for discriminator value",
+			map[string]any{"path": attrPath.String(), "property": variant.Nested.Property, "value": nestedValue})
+		return
+	}
+	validateVariant(ctx, variant.Nested.Definition, nestedVariant, attrPath.ParentPath().AtName(variant.Nested.Property), variant.Nested.Property, nestedValue, siblingAttrs, resp)
 }
 
 func allTypeSpecificAttrs(def DiscriminatorDefinition) map[string]bool {
