@@ -39,6 +39,8 @@
 /docs/data-sources/cloud_backup_snapshot_databases.md @mongodb/APIx-Integrations
 /docs/data-sources/cluster_adaptive_settings.md @mongodb/APIx-Integrations
 /docs/data-sources/cluster_overload_simulation.md @mongodb/APIx-Integrations
+/docs/data-sources/cluster_scaling_schedule.md @mongodb/APIx-Integrations
+/docs/data-sources/cluster_scaling_schedules.md @mongodb/APIx-Integrations
 /docs/data-sources/log_integration.md @mongodb/APIx-Integrations
 /docs/data-sources/log_integrations.md @mongodb/APIx-Integrations
 /docs/data-sources/mcp_config.md @mongodb/APIx-Integrations

@@ -10,12 +10,14 @@ subcategory: "Clusters"
 
 ~> **IMPORTANT:** Scaling schedules are available for dedicated clusters of tier M10 or higher, excluding free, shared, Flex, Atlas Infinite, NVMe, and paused clusters. Occurrences across a cluster's schedules must be at least one hour apart, and a cluster can have up to 200 schedules. When the cluster is deleted, its scaling schedules are removed.
 
+-> **NOTE:** When a schedule fires, Atlas changes the cluster's instance tier like a manual edit. With cluster auto-scaling enabled, the `mongodbatlas_advanced_cluster` effective-fields handling absorbs the change and no extra configuration is needed. Without auto-scaling, the next plan reports the tier change as drift and an apply would revert it: add a `lifecycle` block that ignores changes to the instance size, disk IOPS, and disk size under `replication_specs`, as shown in the Example Usages below. See the `mongodbatlas_advanced_cluster` documentation for more information.
+
 ## Example Usages
 
 ```terraform
 locals {
-  # Update these dates so they are in the future when you apply the example: start_date cannot
-  # be in the past and scheduled_time must be at most six months out.
+  # Update these dates so they are in the future when you apply the example: start_date and
+  # scheduled_time cannot be in the past or more than six months out.
   weekly_start_date = "2027-01-15"
   weekly_end_date   = "2027-06-30"
   one_time_time     = "2027-01-15T08:00:00Z"
@@ -40,9 +42,13 @@ resource "mongodbatlas_advanced_cluster" "this" {
 
   # Scheduled scaling changes the cluster's specs outside Terraform, so ignore_changes
   # keeps the next apply from reverting them. See the advanced cluster documentation
-  # for the trade-offs of ignoring instance size drift.
+  # for the trade-offs of ignoring spec drift.
   lifecycle {
-    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.instance_size]
+    ignore_changes = [
+      replication_specs[0].region_configs[0].electable_specs.instance_size,
+      replication_specs[0].region_configs[0].electable_specs.disk_iops,
+      replication_specs[0].region_configs[0].electable_specs.disk_size_gb,
+    ]
   }
 }
 
@@ -83,6 +89,26 @@ resource "mongodbatlas_cluster_scaling_schedule" "one_time" {
       instance_size = var.scaling_instance_size
     }
   }]
+}
+
+# Read back the weekly schedule by its ID.
+data "mongodbatlas_cluster_scaling_schedule" "weekly" {
+  project_id   = mongodbatlas_cluster_scaling_schedule.weekly.project_id
+  cluster_name = mongodbatlas_cluster_scaling_schedule.weekly.cluster_name
+  schedule_id  = mongodbatlas_cluster_scaling_schedule.weekly.schedule_id
+}
+
+# Read back all schedules configured for the cluster.
+data "mongodbatlas_cluster_scaling_schedules" "this" {
+  project_id   = mongodbatlas_cluster_scaling_schedule.weekly.project_id
+  cluster_name = mongodbatlas_cluster_scaling_schedule.weekly.cluster_name
+
+  # Every argument is known at plan time, so this stops Terraform from reading the data source
+  # before the cluster and schedule exist.
+  depends_on = [
+    mongodbatlas_cluster_scaling_schedule.weekly,
+    mongodbatlas_cluster_scaling_schedule.one_time,
+  ]
 }
 ```
 
@@ -172,10 +198,12 @@ Read-Only:
 - `detail` (String) Human-readable explanation of the error code.
 - `error_code` (String) Validation error code that explains why the scaling schedule is invalid.
 
+For more information see: [MongoDB Atlas - Create One Scaling Schedule for One Cluster](https://mongodb.com/docs/atlas/reference/api-resources-spec/v2/#tag/Clusters/operation/createGroupClusterScalingSchedule) Documentation.
+
 ## Import
 
 Import a cluster scaling schedule by using the project ID, cluster name, and schedule ID in the format `PROJECT_ID/CLUSTER_NAME/SCHEDULE_ID`, for example:
 
 ```shell
-terraform import mongodbatlas_cluster_scaling_schedule.this 0123456789abcdef01234567/Cluster0/89abcdef0123456701234567
+terraform import mongodbatlas_cluster_scaling_schedule.weekly 0123456789abcdef01234567/Cluster0/89abcdef0123456701234567
 ```

@@ -20,9 +20,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 3
@@ -52,9 +49,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         ebs_volume_type = "STANDARD"
         instance_size   = "M30"
@@ -80,9 +74,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 3
@@ -107,9 +98,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 3
@@ -134,9 +122,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 3
@@ -148,9 +133,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
     zone_name = "Zone 1"
     }, {
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 3
@@ -174,9 +156,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 3
@@ -185,9 +164,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
       provider_name = "AWS"
       region_name   = "US_WEST_1"
       }, {
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 3
@@ -212,9 +188,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         disk_size_gb  = 40
         instance_size = "M10"
@@ -270,9 +243,6 @@ resource "mongodbatlas_advanced_cluster" "cluster_info" {
 
   replication_specs = [{
     region_configs = [{
-      auto_scaling = {
-        disk_gb_enabled = false
-      }
       electable_specs = {
         instance_size = "M10"
         node_count    = 5

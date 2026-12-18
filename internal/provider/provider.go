@@ -388,6 +388,8 @@ func (p *MongodbatlasProvider) DataSources(context.Context) []func() datasource.
 		projectmcpconfig.PluralDataSource,
 		projectmcpconfigsecret.DataSource,
 		projectmcpconfigsecret.PluralDataSource,
+		clusterscalingschedule.DataSource,
+		clusterscalingschedule.PluralDataSource,
 	}
 	analyticsDataSources := []func() datasource.DataSource{}
 	for _, dataSourceFunc := range dataSources {
