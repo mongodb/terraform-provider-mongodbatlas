@@ -12,16 +12,10 @@ For more information, see [Return One Object Storage Private Endpoint for Cloud 
 
 ## Example Usage
 
-The following example creates a `mongodbatlas_cloud_backup_private_endpoint` resource for AWS, then uses this data source to read back the endpoint by its endpoint ID and output its status.
+The following example uses this data source to read back an AWS `mongodbatlas_cloud_backup_private_endpoint` resource by its endpoint ID and output its status.
 
 ```terraform
-# Create a private endpoint that Atlas uses to export Cloud Backup snapshots to an AWS S3 bucket over AWS PrivateLink.
-resource "mongodbatlas_cloud_backup_private_endpoint" "this" {
-  project_id     = var.project_id
-  cloud_provider = "AWS"
-  region_name    = var.region_name
-}
-
+# Read the private endpoint back by its endpoint ID.
 data "mongodbatlas_cloud_backup_private_endpoint" "this" {
   project_id     = mongodbatlas_cloud_backup_private_endpoint.this.project_id
   cloud_provider = mongodbatlas_cloud_backup_private_endpoint.this.cloud_provider
@@ -31,17 +25,6 @@ data "mongodbatlas_cloud_backup_private_endpoint" "this" {
 output "endpoint_status" {
   description = "Status of the private endpoint, read back with the singular data source."
   value       = data.mongodbatlas_cloud_backup_private_endpoint.this.status
-}
-
-data "mongodbatlas_cloud_backup_private_endpoints" "this" {
-  project_id     = mongodbatlas_cloud_backup_private_endpoint.this.project_id
-  cloud_provider = mongodbatlas_cloud_backup_private_endpoint.this.cloud_provider
-  depends_on     = [mongodbatlas_cloud_backup_private_endpoint.this]
-}
-
-output "endpoint_ids" {
-  description = "IDs of all AWS Cloud Backup private endpoints in the project, read with the plural data source."
-  value       = [for e in data.mongodbatlas_cloud_backup_private_endpoints.this.results : e.endpoint_id]
 }
 ```
 

@@ -12,9 +12,9 @@ For more information, see [Return One Object Storage Private Endpoint for Cloud 
 
 ## Example Usage
 
-The following example creates a `mongodbatlas_cloud_backup_private_endpoint` resource for AWS, then uses this data source to read back the endpoint by its endpoint ID and output its status.
+The following example uses this data source to read back an AWS `mongodbatlas_cloud_backup_private_endpoint` resource by its endpoint ID and output its status.
 
-{{ tffile "examples/mongodbatlas_cloud_backup_private_endpoint/aws/main.tf" }}
+{{ tffile "examples/mongodbatlas_cloud_backup_private_endpoint/aws/read_endpoint.tf" }}
 
 ### Further Examples
 - [AWS Cloud Backup Private Endpoint](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_cloud_backup_private_endpoint/aws)
