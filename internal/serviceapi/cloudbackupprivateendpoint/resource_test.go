@@ -45,6 +45,7 @@ const (
 
 func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 	var (
+		withDS        = true
 		projectID     = acc.ProjectIDExecution(t)
 		region        = "US_EAST_1"
 		updatedRegion = "US_EAST_2"
@@ -63,7 +64,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 			{
 				// vpc_region_name is omitted, so the empty plan after apply verifies that the API default is accepted.
 				Config:            configAWS(projectID, region, "", "") + datasourcesConfig,
-				Check:             checkAWS(projectID, region, region, true),
+				Check:             checkAWS(projectID, region, region, withDS),
 				ConfigStateChecks: pluralChecksAWS(region),
 			},
 			{
@@ -77,7 +78,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 			{
 				Config:            configAWS(projectID, updatedRegion, "", "") + datasourcesConfig,
 				ConfigPlanChecks:  expectReplacement(),
-				Check:             checkAWS(projectID, updatedRegion, updatedRegion, true),
+				Check:             checkAWS(projectID, updatedRegion, updatedRegion, withDS),
 				ConfigStateChecks: pluralChecksAWS(updatedRegion),
 			},
 		},
@@ -86,6 +87,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 
 func TestAccCloudBackupPrivateEndpoint_crossRegionAWS(t *testing.T) {
 	var (
+		withDS    = true
 		projectID = acc.ProjectIDExecution(t)
 		region    = "US_WEST_2"
 		vpcRegion = "US_WEST_1"
@@ -101,13 +103,13 @@ func TestAccCloudBackupPrivateEndpoint_crossRegionAWS(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: configAWS(projectID, region, region, timeouts),
-				Check:  checkAWS(projectID, region, region, false),
+				Check:  checkAWS(projectID, region, region, !withDS),
 			},
 			{
 				// The VPC endpoint is deployed in a different region from the S3 bucket.
 				Config:           configAWS(projectID, region, vpcRegion, timeouts),
 				ConfigPlanChecks: expectReplacement(),
-				Check:            checkAWS(projectID, region, vpcRegion, false),
+				Check:            checkAWS(projectID, region, vpcRegion, !withDS),
 			},
 			{
 				// Removing vpc_region_name keeps the existing endpoint instead of replacing it.
@@ -115,7 +117,7 @@ func TestAccCloudBackupPrivateEndpoint_crossRegionAWS(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
-				Check: checkAWS(projectID, region, vpcRegion, false),
+				Check: checkAWS(projectID, region, vpcRegion, !withDS),
 			},
 		},
 	})
@@ -149,6 +151,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 	acc.SkipTestForCI(t)
 
 	var (
+		withDS             = true
 		projectID          = acc.ProjectIDExecution(t)
 		serviceURL         = os.Getenv("AZURE_SERVICE_URL")
 		atlasAzureAppID    = os.Getenv("AZURE_ATLAS_APP_ID")
@@ -175,7 +178,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 				// The endpoint is never approved, so destroying the test case also deletes an endpoint in PENDING_ACCEPTANCE.
 				Config: configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, true, "") + datasourcesConfig,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					checkAzure(projectID, serviceURL, false, true),
+					checkAzure(projectID, serviceURL, false, withDS),
 					resource.TestCheckNoResourceAttr(resourceName, "storage_account_resource_id"),
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
@@ -204,6 +207,7 @@ func TestAccCloudBackupPrivateEndpoint_approveAzure(t *testing.T) {
 	acc.SkipTestForCI(t) // uses the azure/azapi Terraform provider, which can log sensitive information in CI like the Azure subscription ID in parent_id
 
 	var (
+		withDS             = true
 		projectID          = acc.ProjectIDExecution(t)
 		serviceURL         = os.Getenv("AZURE_SERVICE_URL")
 		subscriptionID     = os.Getenv("AZURE_SUBSCRIPTION_ID")
@@ -231,7 +235,7 @@ func TestAccCloudBackupPrivateEndpoint_approveAzure(t *testing.T) {
 			{
 				Config: azapiProvider + storageAccount + endpoint,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					checkAzure(projectID, serviceURL, false, false),
+					checkAzure(projectID, serviceURL, false, !withDS),
 					resource.TestCheckResourceAttrSet(resourceName, "storage_account_resource_id"),
 				),
 			},
@@ -245,7 +249,7 @@ func TestAccCloudBackupPrivateEndpoint_approveAzure(t *testing.T) {
 			{
 				PreConfig:    func() { waitForActive(t, projectID, endpointID) },
 				RefreshState: true,
-				Check:        checkAzure(projectID, serviceURL, true, false),
+				Check:        checkAzure(projectID, serviceURL, true, !withDS),
 			},
 		},
 	})
