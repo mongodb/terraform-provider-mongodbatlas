@@ -63,8 +63,6 @@ Apply creates the endpoint and approves the connection. The `endpoint_status` ou
 terraform apply -refresh-only
 ```
 
-Alternatively, you can approve the connection yourself instead of with `azapi_update_resource`: in the Azure portal, go to your storage account, then **Networking** > **Private endpoint connections**, and approve the pending connection from Atlas. In that case, remove `data "azapi_resource_list" "connections"`, `azapi_update_resource.approval`, and the `azapi` provider from the example, and skip the `ARM_*` exports.
-
 To export snapshots over the endpoint, wait until `status` is `ACTIVE`, then set `require_private_networking = true` on a `mongodbatlas_cloud_backup_snapshot_export_bucket` for the storage account.
 
 **5\. Destroy the resources.**
