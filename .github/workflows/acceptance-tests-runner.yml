@@ -683,6 +683,8 @@ jobs:
           AZURE_TENANT_ID: ${{ inputs.azure_tenant_id }}
           AZURE_ATLAS_APP_ID: ${{ inputs.azure_atlas_app_id }}
           AZURE_SERVICE_PRINCIPAL_ID: ${{ inputs.azure_service_principal_id }}
+          AZURE_SERVICE_URL: ${{ secrets.azure_service_url_backup }}
+          AZURE_BLOB_STORAGE_CONTAINER_NAME: ${{ secrets.azure_blob_storage_container_backup }}
           GCP_PROJECT_ID: ${{ secrets.gcp_project_id }}
           MONGODB_ATLAS_METRIC_INTEGRATION_ENDPOINT: ${{ secrets.mongodb_atlas_metric_integration_endpoint }}
           MONGODB_ATLAS_METRIC_INTEGRATION_API_KEY: ${{ secrets.mongodb_atlas_metric_integration_api_key }}
