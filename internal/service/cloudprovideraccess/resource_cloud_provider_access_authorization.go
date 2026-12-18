@@ -369,9 +369,13 @@ func featureUsagesSchema() *schema.Resource {
 
 func featureToSchema(feature admin.CloudProviderAccessFeatureUsage) map[string]any {
 	featureID := feature.GetFeatureId()
-	featureIDMap := map[string]any{
-		"project_id":  featureID.GetGroupId(),
-		"bucket_name": featureID.GetBucketName(),
+	featureIDMap := map[string]any{}
+	// Only include fields present in the API response to avoid adding empty values to the state.
+	if groupID := featureID.GetGroupId(); groupID != "" {
+		featureIDMap["project_id"] = groupID
+	}
+	if bucketName := featureID.GetBucketName(); bucketName != "" {
+		featureIDMap["bucket_name"] = bucketName
 	}
 	return map[string]any{
 		"feature_type": feature.GetFeatureType(),
