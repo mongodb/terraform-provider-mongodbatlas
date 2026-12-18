@@ -189,3 +189,5 @@ Read-Only:
 Read-Only:
 
 - `instance_size` (String) Instance size for the nodes after scaling.
+
+For more information see: [MongoDB Atlas - Return All Scaling Schedules for One Cluster](https://mongodb.com/docs/atlas/reference/api-resources-spec/v2/#tag/Clusters/operation/listGroupClusterScalingSchedules) Documentation.
