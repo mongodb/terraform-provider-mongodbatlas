@@ -63,7 +63,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 			{
 				// vpc_region_name is omitted, so the empty plan after apply verifies that the API default is accepted.
 				Config:            configAWS(projectID, region, "", "") + datasourcesConfig,
-				Check:             resource.ComposeAggregateTestCheckFunc(checkAWS(projectID, region, region), checkDataSource()),
+				Check:             checkAWS(projectID, region, region, true),
 				ConfigStateChecks: pluralChecksAWS(region),
 			},
 			{
@@ -77,7 +77,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
 			{
 				Config:            configAWS(projectID, updatedRegion, "", "") + datasourcesConfig,
 				ConfigPlanChecks:  expectReplacement(),
-				Check:             resource.ComposeAggregateTestCheckFunc(checkAWS(projectID, updatedRegion, updatedRegion), checkDataSource()),
+				Check:             checkAWS(projectID, updatedRegion, updatedRegion, true),
 				ConfigStateChecks: pluralChecksAWS(updatedRegion),
 			},
 		},
@@ -101,13 +101,13 @@ func TestAccCloudBackupPrivateEndpoint_crossRegionAWS(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: configAWS(projectID, region, region, timeouts),
-				Check:  checkAWS(projectID, region, region),
+				Check:  checkAWS(projectID, region, region, false),
 			},
 			{
 				// The VPC endpoint is deployed in a different region from the S3 bucket.
 				Config:           configAWS(projectID, region, vpcRegion, timeouts),
 				ConfigPlanChecks: expectReplacement(),
-				Check:            checkAWS(projectID, region, vpcRegion),
+				Check:            checkAWS(projectID, region, vpcRegion, false),
 			},
 			{
 				// Removing vpc_region_name keeps the existing endpoint instead of replacing it.
@@ -115,7 +115,7 @@ func TestAccCloudBackupPrivateEndpoint_crossRegionAWS(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
-				Check: checkAWS(projectID, region, vpcRegion),
+				Check: checkAWS(projectID, region, vpcRegion, false),
 			},
 		},
 	})
@@ -175,9 +175,8 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 				// The endpoint is never approved, so destroying the test case also deletes an endpoint in PENDING_ACCEPTANCE.
 				Config: configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, true, "") + datasourcesConfig,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					checkAzure(projectID, serviceURL, false),
+					checkAzure(projectID, serviceURL, false, true),
 					resource.TestCheckNoResourceAttr(resourceName, "storage_account_resource_id"),
-					checkDataSource(),
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
 					acc.PluralResultCheck(pluralDataSourceName, "service_url", knownvalue.StringExact(serviceURL), map[string]knownvalue.Check{
@@ -231,7 +230,7 @@ func TestAccCloudBackupPrivateEndpoint_approveAzure(t *testing.T) {
 			{
 				Config: azapiProvider + storageAccount + endpoint,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					checkAzure(projectID, serviceURL, false),
+					checkAzure(projectID, serviceURL, false, false),
 					resource.TestCheckResourceAttrSet(resourceName, "storage_account_resource_id"),
 				),
 			},
@@ -245,7 +244,7 @@ func TestAccCloudBackupPrivateEndpoint_approveAzure(t *testing.T) {
 			{
 				PreConfig:    func() { waitForActive(t, projectID, endpointID) },
 				RefreshState: true,
-				Check:        checkAzure(projectID, serviceURL, true),
+				Check:        checkAzure(projectID, serviceURL, true, false),
 			},
 		},
 	})
@@ -363,36 +362,32 @@ func configAzureApproval() string {
 	`, resourceName)
 }
 
-func checkAzure(projectID, serviceURL string, expectApproved bool) resource.TestCheckFunc {
+func checkAzure(projectID, serviceURL string, expectApproved, withDS bool) resource.TestCheckFunc {
 	status := "PENDING_ACCEPTANCE"
 	if expectApproved {
 		status = "ACTIVE"
 	}
-	return resource.ComposeAggregateTestCheckFunc(
-		checkExists(resourceName),
-		resource.TestCheckResourceAttr(resourceName, "project_id", projectID),
-		resource.TestCheckResourceAttr(resourceName, "cloud_provider", cloudProviderAzure),
-		resource.TestCheckResourceAttr(resourceName, "service_url", serviceURL),
-		resource.TestCheckResourceAttr(resourceName, "status", status),
-		resource.TestCheckResourceAttrSet(resourceName, "role_id"),
-		resource.TestCheckResourceAttrSet(resourceName, "endpoint_id"),
-		resource.TestCheckResourceAttrSet(resourceName, "vpc_region_name"),
-		resource.TestCheckResourceAttrSet(resourceName, "storage_account_name"),
-		resource.TestCheckResourceAttrSet(resourceName, "private_endpoint_connection_name"),
-		resource.TestCheckResourceAttrSet(resourceName, "private_endpoint_resource_id"),
-		resource.TestCheckNoResourceAttr(resourceName, "region_name"),
-	)
+	attrsMap := map[string]string{
+		"project_id":     projectID,
+		"cloud_provider": cloudProviderAzure,
+		"service_url":    serviceURL,
+		"status":         status,
+	}
+	attrsSet := []string{"role_id", "endpoint_id", "vpc_region_name", "storage_account_name", "private_endpoint_connection_name", "private_endpoint_resource_id"}
+	return checkResourceAndDS(attrsSet, attrsMap, withDS, resource.TestCheckNoResourceAttr(resourceName, "region_name"))
 }
 
-func checkDataSource() resource.TestCheckFunc {
-	attrs := []string{"project_id", "cloud_provider", "endpoint_id", "status", "error_message", "region_name", "vpc_region_name", "private_endpoint_connection_name",
-		"role_id", "service_url", "storage_account_name", "storage_account_resource_id", "private_endpoint_resource_id"}
-	checks := make([]resource.TestCheckFunc, 0, len(attrs)+1)
-	for _, attr := range attrs {
-		checks = append(checks, resource.TestCheckResourceAttrPair(dataSourceName, attr, resourceName, attr))
+func checkResourceAndDS(attrsSet []string, attrsMap map[string]string, withDS bool, extra ...resource.TestCheckFunc) resource.TestCheckFunc {
+	var dsName *string
+	if withDS {
+		dsName = new(dataSourceName)
+		// Attributes the endpoint may not set are compared as unset in both, and the plural data source must list the endpoint.
+		for _, attr := range []string{"error_message", "storage_account_resource_id"} {
+			extra = append(extra, resource.TestCheckResourceAttrPair(dataSourceName, attr, resourceName, attr))
+		}
+		extra = append(extra, resource.TestCheckTypeSetElemAttrPair(pluralDataSourceName, "results.*.endpoint_id", resourceName, "endpoint_id"))
 	}
-	checks = append(checks, resource.TestCheckTypeSetElemAttrPair(pluralDataSourceName, "results.*.endpoint_id", resourceName, "endpoint_id"))
-	return resource.ComposeAggregateTestCheckFunc(checks...)
+	return acc.CheckRSAndDS(resourceName, dsName, nil, attrsSet, attrsMap, append(extra, checkExists(resourceName))...)
 }
 
 func pluralChecksAWS(region string) []statecheck.StateCheck {
@@ -433,17 +428,15 @@ func expectReplacement() resource.ConfigPlanChecks {
 	}
 }
 
-func checkAWS(projectID, regionName, vpcRegionName string) resource.TestCheckFunc {
-	return resource.ComposeAggregateTestCheckFunc(
-		checkExists(resourceName),
-		resource.TestCheckResourceAttr(resourceName, "project_id", projectID),
-		resource.TestCheckResourceAttr(resourceName, "cloud_provider", cloudProviderAWS),
-		resource.TestCheckResourceAttr(resourceName, "region_name", regionName),
-		resource.TestCheckResourceAttr(resourceName, "vpc_region_name", vpcRegionName),
-		resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
-		resource.TestCheckResourceAttrSet(resourceName, "endpoint_id"),
-		resource.TestCheckResourceAttrSet(resourceName, "private_endpoint_connection_name"),
-	)
+func checkAWS(projectID, regionName, vpcRegionName string, withDS bool) resource.TestCheckFunc {
+	attrsMap := map[string]string{
+		"project_id":      projectID,
+		"cloud_provider":  cloudProviderAWS,
+		"region_name":     regionName,
+		"vpc_region_name": vpcRegionName,
+		"status":          "ACTIVE",
+	}
+	return checkResourceAndDS([]string{"endpoint_id", "private_endpoint_connection_name"}, attrsMap, withDS)
 }
 
 func checkExists(name string) resource.TestCheckFunc {
