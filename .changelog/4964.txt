@@ -1,0 +1,3 @@
+```release-note:bug
+resource/mongodbatlas_cloud_provider_access_authorization: Avoids adding empty `project_id` and `bucket_name` values to `feature_usages.feature_id` during deserialization
+```
