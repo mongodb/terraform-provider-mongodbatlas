@@ -18,16 +18,16 @@ data "azapi_resource_list" "connections" {
 resource "azapi_update_resource" "approval" {
   type = "Microsoft.Storage/storageAccounts/privateEndpointConnections@2023-05-01"
   resource_id = one([
-    for c in jsondecode(data.azapi_resource_list.connections.output).value : c.id
+    for c in data.azapi_resource_list.connections.output.value : c.id
     if endswith(c.properties.privateEndpoint.id, "/${mongodbatlas_cloud_backup_private_endpoint.this.private_endpoint_connection_name}")
   ])
 
-  body = jsonencode({
+  body = {
     properties = {
       privateLinkServiceConnectionState = {
         description = "Approved via Terraform"
         status      = "Approved"
       }
     }
-  })
+  }
 }
