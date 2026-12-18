@@ -123,8 +123,7 @@ func TestAccCloudBackupPrivateEndpoint_deleteOnCreateTimeout(t *testing.T) {
 	})
 }
 
-// The Azure tests use resource.Test so they never run at the same time: a project can have only one endpoint per storage account and region.
-// Until Azure is released, it is enabled per project, so run them locally with MONGODB_ATLAS_PROJECT_ID set to a project that has it enabled.
+// Until Azure is released, it is enabled per project, so run the Azure tests locally with MONGODB_ATLAS_PROJECT_ID set to a project that has it enabled.
 
 func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 	// TODO: Remove this skip before merging the dev branch to master (CLOUDP-487875). CI creates a new project per run, which has no Azure support until it is released.
@@ -138,6 +137,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 		tenantID           = os.Getenv("AZURE_TENANT_ID")
 	)
 
+	// Sequential (resource.Test, not ParallelTest): a project can have only one endpoint per storage account and region.
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			acc.PreCheckBasic(t)
@@ -150,7 +150,7 @@ func TestAccCloudBackupPrivateEndpoint_basicAzure(t *testing.T) {
 			{
 				Config:      configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, false, ""),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`must be set when cloud_provider is "AZURE"`),
+				ExpectError: regexp.MustCompile(`Attribute "role_id" must be set when cloud_provider is "AZURE"`),
 			},
 			{
 				// The endpoint is never approved, so destroying the test case also deletes an endpoint in PENDING_ACCEPTANCE.
@@ -188,6 +188,7 @@ func TestAccCloudBackupPrivateEndpoint_approveAzure(t *testing.T) {
 		endpoint           = configAzure(projectID, serviceURL, atlasAzureAppID, servicePrincipalID, tenantID, true, "storage_account_resource_id = local.storage_account_id")
 	)
 
+	// Sequential (resource.Test, not ParallelTest): a project can have only one endpoint per storage account and region.
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			acc.PreCheckBasic(t)
