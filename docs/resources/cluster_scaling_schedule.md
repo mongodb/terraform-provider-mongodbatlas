@@ -198,6 +198,8 @@ Read-Only:
 - `detail` (String) Human-readable explanation of the error code.
 - `error_code` (String) Validation error code that explains why the scaling schedule is invalid.
 
+For more information see: [MongoDB Atlas - Create One Scaling Schedule for One Cluster](https://mongodb.com/docs/atlas/reference/api-resources-spec/v2/#tag/Clusters/operation/createGroupClusterScalingSchedule) Documentation.
+
 ## Import
 
 Import a cluster scaling schedule by using the project ID, cluster name, and schedule ID in the format `PROJECT_ID/CLUSTER_NAME/SCHEDULE_ID`, for example:
