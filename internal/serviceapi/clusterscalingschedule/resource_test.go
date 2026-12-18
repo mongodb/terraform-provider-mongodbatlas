@@ -141,8 +141,9 @@ func TestAccClusterScalingSchedule_autoScalingOffTierDrift(t *testing.T) {
 		},
 		{
 			// The recommended guidance: ignoring the tier and storage spec changes keeps the plan empty.
-			Config:   withIgnoreSpecChanges(clusterInfo.TerraformStr),
-			PlanOnly: true,
+			Config:             withIgnoreSpecChanges(clusterInfo.TerraformStr),
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: false,
 		},
 		{
 			// Without the guidance, the plan reports the drift and an apply would revert the tier change.
@@ -229,14 +230,16 @@ func configOneTime(info *acc.ClusterInfo, weeklyAttrs bool) string {
 }
 
 // configDataSources reads back the schedule with the singular data source and all schedules of
-// the cluster with the plural one. The plural needs depends_on: its arguments are all known at
-// plan time, so the read would otherwise run before the cluster and schedule exist.
+// the cluster with the plural one. Both carry an explicit depends_on: the plural's arguments are
+// all known at plan time, so its read would otherwise run before the cluster and schedule exist.
 func configDataSources(info *acc.ClusterInfo) string {
 	return fmt.Sprintf(`
 		data "mongodbatlas_cluster_scaling_schedule" "test" {
 			project_id   = mongodbatlas_cluster_scaling_schedule.test.project_id
 			cluster_name = %[1]s
 			schedule_id  = mongodbatlas_cluster_scaling_schedule.test.schedule_id
+
+			depends_on = [mongodbatlas_cluster_scaling_schedule.test]
 		}
 
 		data "mongodbatlas_cluster_scaling_schedules" "test" {
