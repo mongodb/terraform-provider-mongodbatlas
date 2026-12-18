@@ -2568,3 +2568,42 @@ func TestConvertToProviderSpec_versionHeaderMatchesSchemaVersion_dataSourceSurfa
 		})
 	}
 }
+
+func TestConvertToProviderSpec_nestedDiscriminator(t *testing.T) {
+	resourceName := "test_nested_discriminator_resource"
+	result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Resources, 1)
+
+	disc := result.Resources[0].Schema.Discriminator
+	require.NotNil(t, disc)
+	assert.Equal(t, "type", disc.PropertyName.TFSchemaName)
+
+	names := func(in []codespec.DiscriminatorAttrName) []string {
+		out := make([]string, len(in))
+		for i, n := range in {
+			out[i] = n.TFSchemaName
+		}
+		return out
+	}
+
+	// Variant without nested discriminator is unchanged.
+	s3 := disc.Mapping["S3"]
+	assert.Nil(t, s3.Discriminator)
+	assert.Equal(t, []string{"bucket"}, names(s3.Allowed))
+
+	otel := disc.Mapping["OTEL"]
+	// Nested variant attributes are added to the parent's allowed list; the nested property itself stays allowed.
+	assert.Equal(t, []string{"auth_type", "endpoint", "headers", "oauth_config"}, names(otel.Allowed))
+	// headers is conditional on auth_type=HEADER, so it is removed from the parent's required list.
+	assert.Equal(t, []string{"endpoint"}, names(otel.Required))
+
+	nested := otel.Discriminator
+	require.NotNil(t, nested)
+	assert.Equal(t, "auth_type", nested.PropertyName.TFSchemaName)
+	assert.Equal(t, "authType", nested.PropertyName.APIName)
+	assert.Equal(t, []string{"headers"}, names(nested.Mapping["HEADER"].Allowed))
+	assert.Equal(t, []string{"headers"}, names(nested.Mapping["HEADER"].Required))
+	assert.Equal(t, []string{"oauth_config"}, names(nested.Mapping["OAUTH2"].Allowed))
+	assert.Equal(t, []string{"oauth_config"}, names(nested.Mapping["OAUTH2"].Required))
+}

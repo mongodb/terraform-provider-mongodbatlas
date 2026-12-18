@@ -32,8 +32,12 @@ type DiscriminatorExtension struct {
 }
 
 type DiscriminatorExtensionType struct {
-	Properties []string `yaml:"properties,omitempty"`
-	Required   []string `yaml:"required,omitempty"`
+	// Discriminator is an optional nested discriminator scoped to this variant. Its propertyName must be one of Properties.
+	// NOTE: this nested shape is an assumption of the POC (the format for formal nested oneOf/IPA-125 is not decided);
+	// all parsing of it is confined to this type and extractNestedDiscriminator.
+	Discriminator *DiscriminatorExtension `yaml:"discriminator,omitempty"`
+	Properties    []string                `yaml:"properties,omitempty"`
+	Required      []string                `yaml:"required,omitempty"`
 }
 
 type APISpecSchema struct {

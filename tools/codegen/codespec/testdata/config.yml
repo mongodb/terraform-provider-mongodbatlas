@@ -335,6 +335,20 @@ resources:
       path: /api/atlas/v2/groups/{groupId}/polymorphicResource
       method: DELETE
 
+  test_nested_discriminator_resource:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: POST
+    update:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: PATCH
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: DELETE
+
   test_nested_polymorphic_resource:
     read:
       path: /api/atlas/v2/groups/{groupId}/nestedPolymorphicResource

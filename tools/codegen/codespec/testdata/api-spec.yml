@@ -1498,6 +1498,69 @@ paths:
       summary: List multi version resources
       tags:
         - Test Resource
+  "/api/atlas/v2/groups/{groupId}/logSink":
+    post:
+      description: post API description
+      operationId: createLogSink
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/LogSinkRequest"
+            x-xgen-version: 2023-01-01
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/LogSinkResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
+    get:
+      description: get API description
+      operationId: getLogSink
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/LogSinkResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
+    patch:
+      description: patch API description
+      operationId: updateLogSink
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/LogSinkRequest"
+            x-xgen-version: 2023-01-01
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/LogSinkResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
+    delete:
+      description: delete API description
+      operationId: deleteLogSink
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
 components:
   parameters:
     groupId:
@@ -1532,6 +1595,88 @@ components:
     accepted:
       description: Accepted.
   schemas:
+    LogSinkRequest:
+      type: object
+      description: Log sink with a nested discriminator
+      properties:
+        type:
+          type: string
+          enum: [S3, OTEL]
+        bucket:
+          type: string
+        endpoint:
+          type: string
+        authType:
+          type: string
+          enum: [HEADER, OAUTH2]
+        headers:
+          type: string
+        oauthConfig:
+          type: object
+          properties:
+            clientId:
+              type: string
+      required:
+        - type
+      x-xgen-discriminator:
+        propertyName: type
+        mapping:
+          S3:
+            properties: [bucket, type]
+            required: [bucket]
+          OTEL:
+            properties: [endpoint, authType, headers, oauthConfig, type]
+            required: [endpoint, headers]
+            discriminator:
+              propertyName: authType
+              mapping:
+                HEADER:
+                  properties: [headers, authType]
+                  required: [headers]
+                OAUTH2:
+                  properties: [oauthConfig, authType]
+                  required: [oauthConfig]
+    LogSinkResponse:
+      type: object
+      description: Log sink with a nested discriminator
+      properties:
+        type:
+          type: string
+          enum: [S3, OTEL]
+        bucket:
+          type: string
+        endpoint:
+          type: string
+        authType:
+          type: string
+          enum: [HEADER, OAUTH2]
+        headers:
+          type: string
+        oauthConfig:
+          type: object
+          properties:
+            clientId:
+              type: string
+      required:
+        - type
+      x-xgen-discriminator:
+        propertyName: type
+        mapping:
+          S3:
+            properties: [bucket, type]
+            required: [bucket]
+          OTEL:
+            properties: [endpoint, authType, headers, oauthConfig, type]
+            required: [endpoint, headers]
+            discriminator:
+              propertyName: authType
+              mapping:
+                HEADER:
+                  properties: [headers, authType]
+                  required: [headers]
+                OAUTH2:
+                  properties: [oauthConfig, authType]
+                  required: [oauthConfig]
     TagsAndLabels:
       type: object
       properties:
