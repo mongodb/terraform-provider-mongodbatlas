@@ -10,4 +10,14 @@ To use this data source, the requesting Service Account or API Key must have the
 
 For more information, see [Return Object Storage Private Endpoints for Cloud Backups for One Cloud Provider in One Project](https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/operation/operation-listgroupbackupprivateendpoints) in the MongoDB Atlas API documentation.
 
+## Example Usage
+
+The following example creates a `mongodbatlas_cloud_backup_private_endpoint` resource for AWS, then uses this data source to list all AWS Cloud Backup private endpoints in the project and output their `endpoint_id` values.
+
+{{ tffile "examples/mongodbatlas_cloud_backup_private_endpoint/aws/main.tf" }}
+
+### Further Examples
+- [AWS Cloud Backup Private Endpoint](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_cloud_backup_private_endpoint/aws)
+- [Azure Cloud Backup Private Endpoint](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_cloud_backup_private_endpoint/azure)
+
 {{ .SchemaMarkdown | trimspace }}
