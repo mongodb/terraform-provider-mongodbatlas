@@ -453,3 +453,52 @@ func TestGenerateSchemaAttributes_DiscriminatorSkipValidation(t *testing.T) {
 	assert.NotContains(t, result.Code, "Validators:")
 	assert.NotContains(t, result.Code, "customvalidator")
 }
+
+func TestGenerateSchemaAttributes_NestedDiscriminatorValidator(t *testing.T) {
+	n := func(name string) codespec.DiscriminatorAttrName {
+		return codespec.DiscriminatorAttrName{TFSchemaName: name}
+	}
+	newDisc := func(skipNested bool) *codespec.Discriminator {
+		return &codespec.Discriminator{
+			PropertyName: codespec.DiscriminatorAttrName{APIName: "type", TFSchemaName: "type"},
+			Mapping: map[string]codespec.DiscriminatorType{
+				"S3": {Allowed: []codespec.DiscriminatorAttrName{n("bucket")}},
+				"OTEL": {
+					Allowed:  []codespec.DiscriminatorAttrName{n("auth_type"), n("endpoint"), n("headers"), n("oauth_config")},
+					Required: []codespec.DiscriminatorAttrName{n("endpoint")},
+					Discriminator: &codespec.Discriminator{
+						PropertyName:   n("auth_type"),
+						SkipValidation: skipNested,
+						Mapping: map[string]codespec.DiscriminatorType{
+							"HEADER": {Allowed: []codespec.DiscriminatorAttrName{n("headers")}, Required: []codespec.DiscriminatorAttrName{n("headers")}},
+							"OAUTH2": {Allowed: []codespec.DiscriminatorAttrName{n("oauth_config")}, Required: []codespec.DiscriminatorAttrName{n("oauth_config")}},
+						},
+					},
+				},
+			},
+		}
+	}
+	attr := codespec.Attribute{
+		TFSchemaName: "type", TFModelName: "Type", String: &codespec.StringAttribute{}, ComputedOptionalRequired: codespec.Required,
+	}
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+
+	t.Run("nested discriminator is emitted inside the parent variant", func(t *testing.T) {
+		result, err := schema.GenerateSchemaAttributes([]codespec.Attribute{attr}, newDisc(false))
+		require.NoError(t, err)
+		expected := `"OTEL":{Allowed:[]string{"auth_type","endpoint","headers","oauth_config"},Required:[]string{"endpoint"},` +
+			`Nested:&customvalidator.NestedDiscriminator{Property:"auth_type",Definition:customvalidator.DiscriminatorDefinition{` +
+			`Mapping:map[string]customvalidator.VariantDefinition{` +
+			`"HEADER":{Allowed:[]string{"headers"},Required:[]string{"headers"},},` +
+			`"OAUTH2":{Allowed:[]string{"oauth_config"},Required:[]string{"oauth_config"},},},},},},`
+		assert.Contains(t, squash(result.Code), expected)
+		assert.Contains(t, result.Code, `"S3": {`)
+	})
+
+	t.Run("nested discriminator with SkipValidation is not emitted", func(t *testing.T) {
+		result, err := schema.GenerateSchemaAttributes([]codespec.Attribute{attr}, newDisc(true))
+		require.NoError(t, err)
+		assert.NotContains(t, result.Code, "NestedDiscriminator")
+		assert.Contains(t, result.Code, `"OTEL"`)
+	})
+}

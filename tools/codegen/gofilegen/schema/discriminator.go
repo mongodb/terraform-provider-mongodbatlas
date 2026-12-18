@@ -17,29 +17,34 @@ const (
 // discriminatorValidatorProperty generates a single ValidateDiscriminator call for a discriminator string attribute.
 // It returns just the validator entry; the wrapping Validators: []validator.String{...} block is handled by commonProperties.
 func discriminatorValidatorProperty(disc *codespec.Discriminator) CodeStatement {
-	var mappingEntries []string
-	keys := sortedDiscriminatorKeys(disc.Mapping)
-	for _, key := range keys {
-		variant := disc.Mapping[key]
-		entry := variantDefinitionCode(key, variant)
-		mappingEntries = append(mappingEntries, entry)
-	}
-
-	mappingCode := strings.Join(mappingEntries, "\n")
-	code := fmt.Sprintf(`%[1]s.ValidateDiscriminator(%[1]s.DiscriminatorDefinition{
-			Mapping: map[string]%[1]s.VariantDefinition{
-				%[2]s
-			},
-		})`, customValidatorPkgName, mappingCode)
-
+	code := fmt.Sprintf("%s.ValidateDiscriminator(%s)", customValidatorPkgName, discriminatorDefinitionCode(disc))
 	return CodeStatement{
 		Code:    code,
 		Imports: []string{importCustomValidator},
 	}
 }
 
+// discriminatorDefinitionCode generates a DiscriminatorDefinition literal. It is recursive because
+// a variant can carry a nested discriminator (see variantDefinitionCode).
+func discriminatorDefinitionCode(disc *codespec.Discriminator) string {
+	var mappingEntries []string
+	for _, key := range sortedDiscriminatorKeys(disc.Mapping) {
+		mappingEntries = append(mappingEntries, variantDefinitionCode(key, disc.Mapping[key]))
+	}
+
+	return fmt.Sprintf(`%[1]s.DiscriminatorDefinition{
+			Mapping: map[string]%[1]s.VariantDefinition{
+				%[2]s
+			},
+		}`, customValidatorPkgName, strings.Join(mappingEntries, "\n"))
+}
+
 func variantDefinitionCode(key string, variant codespec.DiscriminatorType) string {
-	if len(variant.Allowed) == 0 && len(variant.Required) == 0 {
+	nested := variant.Discriminator
+	if nested != nil && nested.SkipValidation {
+		nested = nil
+	}
+	if len(variant.Allowed) == 0 && len(variant.Required) == 0 && nested == nil {
 		return fmt.Sprintf(`%q: {},`, key)
 	}
 
@@ -51,6 +56,10 @@ func variantDefinitionCode(key string, variant codespec.DiscriminatorType) strin
 	}
 	if len(required) > 0 {
 		fields = append(fields, fmt.Sprintf("Required: []string{%s}", `"`+strings.Join(required, `", "`)+`"`))
+	}
+	if nested != nil {
+		fields = append(fields, fmt.Sprintf("Nested: &%[1]s.NestedDiscriminator{\nProperty: %[2]q,\nDefinition: %[3]s,\n}",
+			customValidatorPkgName, nested.PropertyName.TFSchemaName, discriminatorDefinitionCode(nested)))
 	}
 
 	return fmt.Sprintf("%q: {\n%s,\n},", key, strings.Join(fields, ",\n"))
