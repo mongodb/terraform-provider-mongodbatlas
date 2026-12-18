@@ -76,14 +76,15 @@ func (v discriminatorValidator) ValidateString(ctx context.Context, req schemava
 		return
 	}
 
-	validateVariant(ctx, v.def, variant, req.Path, discriminatorName, discriminatorValue, siblingAttrs, resp)
+	validateVariant(ctx, v.def, variant, req.Path, fmt.Sprintf("%s is %q", discriminatorName, discriminatorValue), siblingAttrs, resp)
 }
 
 // validateVariant checks the sibling attributes against the active variant of def and then, if the variant
 // declares a nested discriminator whose value is known, recursively against the nested variant.
+// condition describes the active discriminator values, e.g. `type is "OTEL" and auth_type is "OAUTH2"`.
 // Diagnostics are attached to the path of the discriminator attribute whose value is being checked.
 func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant VariantDefinition, attrPath path.Path,
-	discriminatorName, discriminatorValue string, siblingAttrs map[string]tftypes.Value, resp *schemavalidator.StringResponse) {
+	condition string, siblingAttrs map[string]tftypes.Value, resp *schemavalidator.StringResponse) {
 	allTypeSpecific := allTypeSpecificAttrs(def)
 	activeAllowed := toSet(variant.Allowed)
 
@@ -93,7 +94,7 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 			resp.Diagnostics.AddAttributeError(
 				attrPath,
 				"Missing Required Attribute",
-				fmt.Sprintf("Attribute %q must be set when %s is %q", name, discriminatorName, discriminatorValue),
+				fmt.Sprintf("Attribute %q must be set when %s", name, condition),
 			)
 		}
 	}
@@ -107,7 +108,7 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 			resp.Diagnostics.AddAttributeError(
 				attrPath,
 				"Invalid Attribute Combination",
-				fmt.Sprintf("Attribute %q is not allowed when %s is %q", name, discriminatorName, discriminatorValue),
+				fmt.Sprintf("Attribute %q is not allowed when %s", name, condition),
 			)
 		}
 	}
@@ -129,7 +130,8 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 			map[string]any{"path": attrPath.String(), "property": variant.Nested.Property, "value": nestedValue})
 		return
 	}
-	validateVariant(ctx, variant.Nested.Definition, nestedVariant, attrPath.ParentPath().AtName(variant.Nested.Property), variant.Nested.Property, nestedValue, siblingAttrs, resp)
+	validateVariant(ctx, variant.Nested.Definition, nestedVariant, attrPath.ParentPath().AtName(variant.Nested.Property),
+		fmt.Sprintf("%s and %s is %q", condition, variant.Nested.Property, nestedValue), siblingAttrs, resp)
 }
 
 func allTypeSpecificAttrs(def DiscriminatorDefinition) map[string]bool {

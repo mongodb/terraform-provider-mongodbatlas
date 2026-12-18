@@ -55,9 +55,9 @@ func TestValidateDiscriminator_Nested(t *testing.T) {
 	}{
 		"header variant with headers is valid":              {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), str("h"), null)},
 		"oauth2 variant with token url is valid":            {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("OAUTH2"), null, str("u"))},
-		"nested required missing":                           {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), null, null), expectErrors: 1, expectDetail: []string{`"headers" must be set when auth_type is "HEADER"`}, expectPaths: []string{"auth_type"}},
-		"attribute of other nested variant is not allowed":  {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), str("h"), str("u")), expectErrors: 1, expectDetail: []string{`"token_url" is not allowed when auth_type is "HEADER"`}, expectPaths: []string{"auth_type"}},
-		"parent and nested errors are both reported":        {typeValue: "OTEL", raw: obj(str("OTEL"), null, null, str("OAUTH2"), null, null), expectErrors: 2, expectDetail: []string{`"endpoint" must be set when type is "OTEL"`, `"token_url" must be set when auth_type is "OAUTH2"`}},
+		"nested required missing":                           {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), null, null), expectErrors: 1, expectDetail: []string{`"headers" must be set when type is "OTEL" and auth_type is "HEADER"`}, expectPaths: []string{"auth_type"}},
+		"attribute of other nested variant is not allowed":  {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("HEADER"), str("h"), str("u")), expectErrors: 1, expectDetail: []string{`"token_url" is not allowed when type is "OTEL" and auth_type is "HEADER"`}, expectPaths: []string{"auth_type"}},
+		"parent and nested errors are both reported":        {typeValue: "OTEL", raw: obj(str("OTEL"), null, null, str("OAUTH2"), null, null), expectErrors: 2, expectDetail: []string{`"endpoint" must be set when type is "OTEL"`, `"token_url" must be set when type is "OTEL" and auth_type is "OAUTH2"`}},
 		"null nested discriminator skips nested checks":     {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), null, str("h"), str("u"))},
 		"unknown nested discriminator skips nested checks":  {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), unknown, str("h"), str("u"))},
 		"unmapped nested discriminator value skips checks":  {typeValue: "OTEL", raw: obj(str("OTEL"), null, str("e"), str("OTHER"), str("h"), str("u"))},
