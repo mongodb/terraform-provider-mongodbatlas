@@ -40,8 +40,8 @@ This project currently does the below deployments:
 - replace `federation_settings_id`, `idp_id`, and `org_id` and run:
 
 ``` bash
-terraform import mongodbatlas_federated_settings_identity_provider.saml_identity_provider {federated_settings_id}-{idp_id}
-terraform import mongodbatlas_federated_settings_org_config.org_connections_import {federated_settings_id}-{org_id}
+terraform import mongodbatlas_federated_settings_identity_provider.saml_identity_provider {federated_settings_id}/{idp_id}
+terraform import mongodbatlas_federated_settings_org_config.org_connections_import {federated_settings_id}/{org_id}
 ```
 
 **5\. Execute the Terraform apply.**

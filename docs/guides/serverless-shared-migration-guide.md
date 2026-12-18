@@ -83,12 +83,12 @@ Given your Serverless Instance has $0 MRR, it will automatically convert in Marc
 
 The following steps resolve the configuration drift in Terraform without affecting the underlying cluster infrastructure:
 
-1. Find the import IDs of the Free clusters: `{PROJECT_ID}-{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6-freeClusterName`
+1. Find the import IDs of the Free clusters: `{PROJECT_ID}/{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6/freeClusterName`
 2. Add an import block per cluster to one of your `.tf` files:
     ```terraform
     import {
     to = mongodbatlas_advanced_cluster.this
-    id = "664619d870c247237f4b86a6-freeClusterName" # from step 1
+    id = "664619d870c247237f4b86a6/freeClusterName" # from step 1
     }
     ```
 3. Run `terraform plan -generate-config-out=free_cluster.tf`. This should generate a `free_cluster.tf` file with your Free cluster in it.
@@ -153,12 +153,12 @@ Given your Serverless Instance fits the constraints of a Flex cluster, it will a
 
 The following steps explain how to move your exising Serverless instance resource to a Flex cluster using `mongodbatlas_advanced_cluster` resource and does not affect the underlying cluster infrastructure:
 
-1. Find the import IDs of the Flex clusters: `{PROJECT_ID}-{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6-flexClusterName`
+1. Find the import IDs of the Flex clusters: `{PROJECT_ID}/{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6/flexClusterName`
 2. Add an import block per cluster to one of your `.tf` files:
     ```terraform
     import {
     to = mongodbatlas_advanced_cluster.flex
-    id = "664619d870c247237f4b86a6-flexClusterName" # from step 1
+    id = "664619d870c247237f4b86a6/flexClusterName" # from step 1
     }
     ```
 3. Run `terraform plan -generate-config-out=flex_cluster.tf`. This should generate a `flex_cluster.tf` file with your Flex cluster in it.
@@ -224,12 +224,12 @@ Given your Serverless Instance doesn't fit the constraints of a Flex cluster, it
 
 The following steps resolve the configuration drift in Terraform and does not affect the underlying cluster infrastructure:
 
-1. Find the import IDs of the Dedicated clusters: `{PROJECT_ID}-{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6-advancedClusterName`
+1. Find the import IDs of the Dedicated clusters: `{PROJECT_ID}/{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6/advancedClusterName`
 2. Add an import block per cluster to one of your `.tf` files:
     ```terraform
     import {
     to = mongodbatlas_advanced_cluster.this
-    id = "664619d870c247237f4b86a6-advancedClusterName" # from step 1
+    id = "664619d870c247237f4b86a6/advancedClusterName" # from step 1
     }
     ```
 3. Run `terraform plan -generate-config-out=dedicated_cluster.tf`. This should generate a `dedicated_cluster.tf` file with your Dedicated cluster in it.
