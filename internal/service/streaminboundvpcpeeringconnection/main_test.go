@@ -1,4 +1,4 @@
-package inboundvpcpeeringconnection_test
+package streaminboundvpcpeeringconnection_test
 
 import (
 	"os"

@@ -1,4 +1,4 @@
-package inboundvpcpeeringconnection_test
+package streaminboundvpcpeeringconnection_test
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 	"go.mongodb.org/atlas-sdk/v20250312029/mockadmin"
 
-	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/inboundvpcpeeringconnection"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streaminboundvpcpeeringconnection"
 )
 
 // testPollInterval keeps the pollers fast in unit tests: the first refresh is
@@ -62,7 +62,7 @@ func TestWaitConnectionDiscovered(t *testing.T) {
 		paginated(expiredConnection, pendingConnection),
 	)
 
-	conn, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, dummyConnectionID, conn.GetName())
@@ -84,7 +84,7 @@ func TestWaitConnectionDiscoveredIgnoresStaleConnections(t *testing.T) {
 		paginated(expiredConnection, pendingConnection),
 	)
 
-	conn, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, dummyConnectionID, conn.GetName())
@@ -102,7 +102,7 @@ func TestWaitConnectionDiscoveredActiveFallback(t *testing.T) {
 	// the same VPC does not win.
 	expectList(m, paginated(expiredPrevious, activeConn))
 
-	conn, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, dummyConnectionID, conn.GetName())
@@ -112,7 +112,7 @@ func TestWaitConnectionDiscoveredTimeout(t *testing.T) {
 	m := mockadmin.NewStreamsAPI(t)
 	expectListAlways(m, paginated())
 
-	_, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, 300*time.Millisecond, testPollInterval)
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, 300*time.Millisecond, testPollInterval)
 	require.Error(t, err)
 }
 
@@ -125,10 +125,10 @@ func TestWaitConnectionActive(t *testing.T) {
 
 	expectList(m, paginated(pendingConnection), paginated(activeConnection))
 
-	conn, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
-	assert.Equal(t, inboundvpcpeeringconnection.CloudStatusActive, conn.GetCloudStatus())
+	assert.Equal(t, streaminboundvpcpeeringconnection.CloudStatusActive, conn.GetCloudStatus())
 }
 
 func TestWaitConnectionActiveTerminalState(t *testing.T) {
@@ -142,7 +142,7 @@ func TestWaitConnectionActiveTerminalState(t *testing.T) {
 	}
 	expectList(m, paginated(expiredConnection))
 
-	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), dummyConnectionID)
 	assert.Contains(t, err.Error(), "expired")
@@ -156,15 +156,15 @@ func TestWaitConnectionActiveLocalStatusFailed(t *testing.T) {
 	// immediately with the API's status message instead of polling until the timeout.
 	failedConnection := admin.VPCPeeringConnection{
 		Name:          strPtr(dummyConnectionID),
-		CloudStatus:   strPtr(inboundvpcpeeringconnection.CloudStatusPendingAcceptance),
-		LocalStatus:   strPtr(inboundvpcpeeringconnection.LocalStatusUpdateFailed),
+		CloudStatus:   strPtr(streaminboundvpcpeeringconnection.CloudStatusPendingAcceptance),
+		LocalStatus:   strPtr(streaminboundvpcpeeringconnection.LocalStatusUpdateFailed),
 		StatusMessage: strPtr("acceptance failed: route table update error"),
 	}
 	expectList(m, paginated(failedConnection))
 
-	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), inboundvpcpeeringconnection.LocalStatusUpdateFailed)
+	assert.Contains(t, err.Error(), streaminboundvpcpeeringconnection.LocalStatusUpdateFailed)
 	assert.Contains(t, err.Error(), "acceptance failed: route table update error")
 }
 
@@ -172,7 +172,7 @@ func TestWaitConnectionActiveDisappeared(t *testing.T) {
 	m := mockadmin.NewStreamsAPI(t)
 	expectList(m, paginated())
 
-	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found while waiting for it to become active")
 }
@@ -191,7 +191,7 @@ func TestDeleteInboundVpcPeeringConnection(t *testing.T) {
 	// deleted cloud status), the second one no longer does.
 	expectList(m, paginated(deletingState), paginated())
 
-	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	err := streaminboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	assert.NoError(t, err)
 }
 
@@ -208,7 +208,7 @@ func TestDeleteInboundVpcPeeringConnectionAlreadyGone(t *testing.T) {
 	m.EXPECT().DeleteVpcPeeringConnectionExecute(mock.Anything).Once().Return(&http.Response{StatusCode: http.StatusNotFound}, &notFoundErr)
 	expectList(m, paginated())
 
-	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	err := streaminboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	assert.NoError(t, err)
 }
 
@@ -223,6 +223,6 @@ func TestDeleteInboundVpcPeeringConnectionError(t *testing.T) {
 		Return(admin.DeleteVpcPeeringConnectionApiRequest{ApiService: m}).Once()
 	m.EXPECT().DeleteVpcPeeringConnectionExecute(mock.Anything).Once().Return(&http.Response{StatusCode: http.StatusInternalServerError}, &genericErr)
 
-	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	err := streaminboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
 }

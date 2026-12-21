@@ -1,4 +1,4 @@
-package inboundvpcpeeringconnection
+package streaminboundvpcpeeringconnection
 
 import (
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"

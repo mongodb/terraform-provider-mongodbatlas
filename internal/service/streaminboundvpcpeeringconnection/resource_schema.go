@@ -1,13 +1,16 @@
-package inboundvpcpeeringconnection
+package streaminboundvpcpeeringconnection
 
 import (
 	"context"
+	"regexp"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/constant"
 )
@@ -18,6 +21,10 @@ const (
 	defaultCreateTimeoutDoc = "1h"
 	defaultDeleteTimeoutDoc = "30m"
 )
+
+// awsVpcIDRegex matches AWS VPC IDs (`vpc-` plus 8 or 17 hexadecimal characters, covering IDs
+// issued before and after AWS extended the length).
+var awsVpcIDRegex = regexp.MustCompile(`^vpc-[0-9a-f]{8,17}$`)
 
 func ResourceSchema(ctx context.Context) schema.Schema {
 	return schema.Schema{
@@ -38,6 +45,11 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"requester_account_id": schema.StringAttribute{
 				Required: true,
+				Validators: []validator.String{
+					// A wrong account ID makes the list API return no connections, which create
+					// would otherwise poll on until the discovery timeout.
+					stringvalidator.RegexMatches(awsAccountIDRegex, "must be a 12-digit AWS account ID"),
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -45,6 +57,9 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"requester_vpc_id": schema.StringAttribute{
 				Required: true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(awsVpcIDRegex, "must be an AWS VPC ID in the format `vpc-...`"),
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},

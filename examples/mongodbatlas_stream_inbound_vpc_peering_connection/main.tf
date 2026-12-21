@@ -17,7 +17,7 @@ data "mongodbatlas_stream_account_details" "atlas" {
 }
 
 # The customer side initiates the peering request; Atlas accepts it through the
-# mongodbatlas_inbound_vpc_peering_connection resource below.
+# mongodbatlas_stream_inbound_vpc_peering_connection resource below.
 resource "aws_vpc_peering_connection" "to_atlas" {
   vpc_id        = aws_vpc.app.id
   peer_owner_id = data.mongodbatlas_stream_account_details.atlas.aws_account_id
@@ -29,7 +29,7 @@ resource "aws_vpc_peering_connection" "to_atlas" {
   }
 }
 
-resource "mongodbatlas_inbound_vpc_peering_connection" "this" {
+resource "mongodbatlas_stream_inbound_vpc_peering_connection" "this" {
   project_id           = var.project_id
   requester_account_id = data.aws_caller_identity.current.account_id
   requester_vpc_id     = aws_vpc.app.id
@@ -39,15 +39,15 @@ resource "mongodbatlas_inbound_vpc_peering_connection" "this" {
 
 output "connection_id" {
   description = "AWS peering connection ID (`pcx-...`) of the accepted connection."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.id
+  value       = mongodbatlas_stream_inbound_vpc_peering_connection.this.id
 }
 
 output "cloud_status" {
   description = "Status of the connection in AWS once accepted."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.cloud_status
+  value       = mongodbatlas_stream_inbound_vpc_peering_connection.this.cloud_status
 }
 
 output "accepter_cidr" {
   description = "CIDR block of the Atlas VPC; add it to the app VPC route tables so traffic reaches Atlas."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.accepter_cidr
+  value       = mongodbatlas_stream_inbound_vpc_peering_connection.this.accepter_cidr
 }

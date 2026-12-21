@@ -1,4 +1,4 @@
-package inboundvpcpeeringconnection
+package streaminboundvpcpeeringconnection
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
-const resourceName = "inbound_vpc_peering_connection"
+const resourceName = "stream_inbound_vpc_peering_connection"
 
 var _ resource.ResourceWithConfigure = &rs{}
 var _ resource.ResourceWithImportState = &rs{}

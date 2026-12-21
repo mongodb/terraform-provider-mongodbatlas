@@ -2,9 +2,9 @@
 subcategory: "Streams"
 ---
 
-# Resource: mongodbatlas_inbound_vpc_peering_connection
+# Resource: mongodbatlas_stream_inbound_vpc_peering_connection
 
-`mongodbatlas_inbound_vpc_peering_connection` provides a resource to accept and track an inbound VPC peering connection for Atlas Stream Processing. The customer-side AWS VPC sends the peering request toward the project's Atlas VPC (for example with an `aws_vpc_peering_connection` resource with `auto_accept = false`); this resource waits for Atlas to discover the incoming request through its periodic scan, accepts it, and waits for the connection to become active. Inbound VPC peering for stream processing is supported on AWS only.
+`mongodbatlas_stream_inbound_vpc_peering_connection` provides a resource to accept and track an inbound VPC peering connection for Atlas Stream Processing. The customer-side AWS VPC sends the peering request toward the project's Atlas VPC (for example with an `aws_vpc_peering_connection` resource with `auto_accept = false`); this resource waits for Atlas to discover the incoming request through its periodic scan, accepts it, and waits for the connection to become active. Inbound VPC peering for stream processing is supported on AWS only.
 
 ## Example Usage
 
@@ -28,7 +28,7 @@ data "mongodbatlas_stream_account_details" "atlas" {
 }
 
 # The customer side initiates the peering request; Atlas accepts it through the
-# mongodbatlas_inbound_vpc_peering_connection resource below.
+# mongodbatlas_stream_inbound_vpc_peering_connection resource below.
 resource "aws_vpc_peering_connection" "to_atlas" {
   vpc_id        = aws_vpc.app.id
   peer_owner_id = data.mongodbatlas_stream_account_details.atlas.aws_account_id
@@ -40,7 +40,7 @@ resource "aws_vpc_peering_connection" "to_atlas" {
   }
 }
 
-resource "mongodbatlas_inbound_vpc_peering_connection" "this" {
+resource "mongodbatlas_stream_inbound_vpc_peering_connection" "this" {
   project_id           = var.project_id
   requester_account_id = data.aws_caller_identity.current.account_id
   requester_vpc_id     = aws_vpc.app.id
@@ -50,21 +50,21 @@ resource "mongodbatlas_inbound_vpc_peering_connection" "this" {
 
 output "connection_id" {
   description = "AWS peering connection ID (`pcx-...`) of the accepted connection."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.id
+  value       = mongodbatlas_stream_inbound_vpc_peering_connection.this.id
 }
 
 output "cloud_status" {
   description = "Status of the connection in AWS once accepted."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.cloud_status
+  value       = mongodbatlas_stream_inbound_vpc_peering_connection.this.cloud_status
 }
 
 output "accepter_cidr" {
   description = "CIDR block of the Atlas VPC; add it to the app VPC route tables so traffic reaches Atlas."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.accepter_cidr
+  value       = mongodbatlas_stream_inbound_vpc_peering_connection.this.accepter_cidr
 }
 ```
 
-~> **NOTE:** Creation time depends on the periodic Atlas scan that discovers the AWS peering request, so `terraform apply` can take several minutes. The AWS peering request must exist before the resource runs, which happens naturally through `depends_on` or a reference, and a stream processing workspace (`mongodbatlas_stream_workspace`) must already exist in the target region so Atlas can expose its VPC and run the scan. Only one pending request per requester VPC is expected; the incoming request is matched by `requester_account_id` and `requester_vpc_id`, so a requester VPC is expected to peer with a single Atlas stream processing region (connections across the regions of a multi-region workspace are not disambiguated). If the request expires before it is accepted (see `expiration_time`), recreate the `aws_vpc_peering_connection` and apply again. After the connection is active, configure route tables in the application VPC to direct traffic to the Atlas VPC CIDR block (`accepter_cidr`).
+~> **NOTE:** Creation time depends on the periodic Atlas scan that discovers the AWS peering request, so `terraform apply` can take several minutes. The AWS peering request must exist before the resource runs, which happens naturally through `depends_on` or a reference. The project must have an Atlas VPC in the target region — provisioned by creating a cluster or network container there, without which `mongodbatlas_stream_account_details` fails — and a stream processing workspace (`mongodbatlas_stream_workspace`) in the region so Atlas runs the scan that discovers the request. Only one pending request per requester VPC is expected; the incoming request is matched by `requester_account_id` and `requester_vpc_id`, so a requester VPC is expected to peer with a single Atlas stream processing region (connections across the regions of a multi-region workspace are not disambiguated). If the request expires before it is accepted (see `expiration_time`), recreate the `aws_vpc_peering_connection` and apply again. After the connection is active, configure route tables in the application VPC to direct traffic to the Atlas VPC CIDR block (`accepter_cidr`).
 
 <!-- schema generated by tfplugindocs -->
 ## Schema
@@ -106,7 +106,7 @@ For more information see: [MongoDB Atlas API - Accept One Incoming VPC Peering C
 The inbound VPC peering connection resource can be imported using the project ID, the requester AWS account ID, and the AWS peering connection ID (`pcx-...`), in the format `{project_id}/{requester_account_id}/{connection_id}`.
 
 ```
-$ terraform import mongodbatlas_inbound_vpc_peering_connection.this 664619d870c247237f4b86a6/123456789012/pcx-09277e1e81d0751c1
+$ terraform import mongodbatlas_stream_inbound_vpc_peering_connection.this 664619d870c247237f4b86a6/123456789012/pcx-09277e1e81d0751c1
 ```
 
 The legacy `{project_id}-{requester_account_id}-{connection_id}` format is still accepted but deprecated.

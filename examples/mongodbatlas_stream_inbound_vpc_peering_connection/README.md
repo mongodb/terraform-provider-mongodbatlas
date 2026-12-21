@@ -1,10 +1,11 @@
 # MongoDB Atlas Provider — Inbound VPC Peering Connection for Atlas Stream Processing
 
-This example accepts an inbound VPC peering connection for Atlas Stream Processing: an AWS VPC sends a peering request toward the project's Atlas VPC, and `mongodbatlas_inbound_vpc_peering_connection` discovers the request, accepts it, and waits for it to become active.
+This example accepts an inbound VPC peering connection for Atlas Stream Processing: an AWS VPC sends a peering request toward the project's Atlas VPC, and `mongodbatlas_stream_inbound_vpc_peering_connection` discovers the request, accepts it, and waits for it to become active.
 
 ## Prerequisites
 
-- An Atlas project with a stream processing workspace (`mongodbatlas_stream_workspace`) in the target region. The workspace provisions the cloud container and VPC that the peering request targets: without it, `mongodbatlas_stream_account_details` fails and Atlas never discovers the peering request.
+- An Atlas project with an Atlas VPC in the target region: provisioned by creating a cluster or network container there. Without it, `mongodbatlas_stream_account_details` fails because there is no Atlas VPC to peer with.
+- A stream processing workspace (`mongodbatlas_stream_workspace`) in the target region: Atlas only runs the periodic scan that discovers the peering request in regions where a workspace exists.
 - Atlas credentials via environment variables (Service Account preferred): `MONGODB_ATLAS_CLIENT_ID` and `MONGODB_ATLAS_CLIENT_SECRET`, or the programmatic API key variables.
 - AWS credentials via the standard AWS provider environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, ...).
 - The AWS VPC CIDR block must be an RFC 1918 range (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and must not overlap the Atlas VPC CIDR block.
@@ -29,4 +30,4 @@ After the connection is active, use the `accepter_cidr` output to add a route to
 ## Further reading
 
 - [Manage VPC Peering Connections](https://www.mongodb.com/docs/atlas/atlas-stream-processing/manage-vpc-peering-connections) product documentation.
-- [mongodbatlas_inbound_vpc_peering_connection](https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/inbound_vpc_peering_connection) resource documentation.
+- [mongodbatlas_stream_inbound_vpc_peering_connection](https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/stream_inbound_vpc_peering_connection) resource documentation.

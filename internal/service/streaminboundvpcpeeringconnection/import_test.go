@@ -1,9 +1,9 @@
-package inboundvpcpeeringconnection_test
+package streaminboundvpcpeeringconnection_test
 
 import (
 	"testing"
 
-	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/inboundvpcpeeringconnection"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streaminboundvpcpeeringconnection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,7 +63,7 @@ func TestSplitInboundVpcPeeringConnectionImportID(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			gotProjectID, gotRequesterAccountID, gotConnectionID, legacy, err := inboundvpcpeeringconnection.SplitInboundVpcPeeringConnectionImportID(tc.importID)
+			gotProjectID, gotRequesterAccountID, gotConnectionID, legacy, err := streaminboundvpcpeeringconnection.SplitInboundVpcPeeringConnectionImportID(tc.importID)
 			if tc.expectError {
 				require.Error(t, err)
 				assert.False(t, legacy)

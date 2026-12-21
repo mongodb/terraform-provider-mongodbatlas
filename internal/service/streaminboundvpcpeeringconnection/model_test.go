@@ -1,4 +1,4 @@
-package inboundvpcpeeringconnection_test
+package streaminboundvpcpeeringconnection_test
 
 import (
 	"testing"
@@ -7,7 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/inboundvpcpeeringconnection"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streaminboundvpcpeeringconnection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
@@ -28,7 +28,7 @@ func TestNewTFModelDS(t *testing.T) {
 	expirationTime := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
 	testCases := map[string]struct {
 		sdkResp         *admin.VPCPeeringConnection
-		expectedTFModel *inboundvpcpeeringconnection.TFModelDS
+		expectedTFModel *streaminboundvpcpeeringconnection.TFModelDS
 	}{
 		"complete SDK response": {
 			sdkResp: &admin.VPCPeeringConnection{
@@ -44,7 +44,7 @@ func TestNewTFModelDS(t *testing.T) {
 				StatusMessage:      strPtr(""),
 				ExpirationTime:     timePtr(expirationTime),
 			},
-			expectedTFModel: &inboundvpcpeeringconnection.TFModelDS{
+			expectedTFModel: &streaminboundvpcpeeringconnection.TFModelDS{
 				ID:                 types.StringValue(dummyConnectionID),
 				ProjectID:          types.StringValue(dummyProjectID),
 				RequesterAccountID: types.StringValue(dummyRequesterAccountID),
@@ -61,7 +61,7 @@ func TestNewTFModelDS(t *testing.T) {
 		},
 		"minimal SDK response with nil fields": {
 			sdkResp: &admin.VPCPeeringConnection{},
-			expectedTFModel: &inboundvpcpeeringconnection.TFModelDS{
+			expectedTFModel: &streaminboundvpcpeeringconnection.TFModelDS{
 				ID:                 types.StringNull(),
 				ProjectID:          types.StringValue(dummyProjectID),
 				RequesterAccountID: types.StringNull(),
@@ -80,7 +80,7 @@ func TestNewTFModelDS(t *testing.T) {
 
 	for testName, tc := range testCases {
 		t.Run(testName, func(t *testing.T) {
-			resultModel := inboundvpcpeeringconnection.NewTFModelDS(dummyProjectID, tc.sdkResp)
+			resultModel := streaminboundvpcpeeringconnection.NewTFModelDS(dummyProjectID, tc.sdkResp)
 			assert.Equal(t, tc.expectedTFModel, resultModel, "created terraform model did not match expected output")
 		})
 	}
@@ -91,7 +91,7 @@ func TestNewTFModelPluralDS(t *testing.T) {
 		{Name: strPtr("pcx-first"), CloudStatus: strPtr("active")},
 		{Name: strPtr("pcx-second"), CloudStatus: strPtr("pending-acceptance")},
 	}
-	resultModel := inboundvpcpeeringconnection.NewTFModelPluralDS(dummyProjectID, dummyRequesterAccountID, sdkResults)
+	resultModel := streaminboundvpcpeeringconnection.NewTFModelPluralDS(dummyProjectID, dummyRequesterAccountID, sdkResults)
 
 	require.NotNil(t, resultModel)
 	assert.Equal(t, types.StringValue(dummyProjectID), resultModel.ProjectID)
@@ -102,7 +102,7 @@ func TestNewTFModelPluralDS(t *testing.T) {
 	assert.Equal(t, types.StringValue("pcx-second"), resultModel.Results[1].ID)
 	assert.Equal(t, types.StringValue(dummyProjectID), resultModel.Results[1].ProjectID)
 
-	emptyModel := inboundvpcpeeringconnection.NewTFModelPluralDS(dummyProjectID, dummyRequesterAccountID, nil)
+	emptyModel := streaminboundvpcpeeringconnection.NewTFModelPluralDS(dummyProjectID, dummyRequesterAccountID, nil)
 	require.NotNil(t, emptyModel)
 	assert.Empty(t, emptyModel.Results)
 }
@@ -128,18 +128,18 @@ func TestNewTFModelCustomTimeoutsOverrideDefault(t *testing.T) {
 
 	sdkResp := &admin.VPCPeeringConnection{
 		Name:        strPtr(dummyConnectionID),
-		CloudStatus: strPtr(inboundvpcpeeringconnection.CloudStatusActive),
+		CloudStatus: strPtr(streaminboundvpcpeeringconnection.CloudStatusActive),
 	}
 
-	resultModel := inboundvpcpeeringconnection.NewTFModel(dummyProjectID, sdkResp, &userConfiguredTimeouts)
+	resultModel := streaminboundvpcpeeringconnection.NewTFModel(dummyProjectID, sdkResp, &userConfiguredTimeouts)
 	require.NotNil(t, resultModel)
 	assert.Equal(t, userConfiguredTimeouts, resultModel.Timeouts)
 
-	createTimeout, diags := resultModel.Timeouts.Create(t.Context(), inboundvpcpeeringconnection.DefaultCreateTimeout)
+	createTimeout, diags := resultModel.Timeouts.Create(t.Context(), streaminboundvpcpeeringconnection.DefaultCreateTimeout)
 	require.False(t, diags.HasError())
 	assert.Equal(t, customCreateTimeout, createTimeout, "user-configured create timeout (2h) should override default (1h)")
 
-	deleteTimeout, diags := resultModel.Timeouts.Delete(t.Context(), inboundvpcpeeringconnection.DefaultDeleteTimeout)
+	deleteTimeout, diags := resultModel.Timeouts.Delete(t.Context(), streaminboundvpcpeeringconnection.DefaultDeleteTimeout)
 	require.False(t, diags.HasError())
 	assert.Equal(t, customDeleteTimeout, deleteTimeout, "user-configured delete timeout (15m) should override default (30m)")
 }
@@ -147,8 +147,8 @@ func TestNewTFModelCustomTimeoutsOverrideDefault(t *testing.T) {
 // TestTimeoutDefaults verifies the create and delete timeout defaults used when the
 // configuration does not customize them.
 func TestTimeoutDefaults(t *testing.T) {
-	assert.Equal(t, 1*time.Hour, inboundvpcpeeringconnection.DefaultCreateTimeout)
-	assert.Equal(t, 30*time.Minute, inboundvpcpeeringconnection.DefaultDeleteTimeout)
+	assert.Equal(t, 1*time.Hour, streaminboundvpcpeeringconnection.DefaultCreateTimeout)
+	assert.Equal(t, 30*time.Minute, streaminboundvpcpeeringconnection.DefaultDeleteTimeout)
 
 	defaultTimeouts := timeouts.Value{
 		Object: types.ObjectValueMust(
@@ -162,11 +162,11 @@ func TestTimeoutDefaults(t *testing.T) {
 			},
 		),
 	}
-	createTimeout, diags := defaultTimeouts.Create(t.Context(), inboundvpcpeeringconnection.DefaultCreateTimeout)
+	createTimeout, diags := defaultTimeouts.Create(t.Context(), streaminboundvpcpeeringconnection.DefaultCreateTimeout)
 	require.False(t, diags.HasError())
-	assert.Equal(t, inboundvpcpeeringconnection.DefaultCreateTimeout, createTimeout)
+	assert.Equal(t, streaminboundvpcpeeringconnection.DefaultCreateTimeout, createTimeout)
 
-	deleteTimeout, diags := defaultTimeouts.Delete(t.Context(), inboundvpcpeeringconnection.DefaultDeleteTimeout)
+	deleteTimeout, diags := defaultTimeouts.Delete(t.Context(), streaminboundvpcpeeringconnection.DefaultDeleteTimeout)
 	require.False(t, diags.HasError())
-	assert.Equal(t, inboundvpcpeeringconnection.DefaultDeleteTimeout, deleteTimeout)
+	assert.Equal(t, streaminboundvpcpeeringconnection.DefaultDeleteTimeout, deleteTimeout)
 }

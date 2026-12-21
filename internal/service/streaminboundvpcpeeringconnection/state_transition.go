@@ -1,4 +1,4 @@
-package inboundvpcpeeringconnection
+package streaminboundvpcpeeringconnection
 
 import (
 	"context"
