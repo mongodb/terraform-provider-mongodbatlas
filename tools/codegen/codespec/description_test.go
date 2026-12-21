@@ -103,3 +103,151 @@ func TestEnhanceDescriptions_NestedDiscriminator(t *testing.T) {
 	assert.Equal(t, "The auth type.", *nestedAttrs[0].Description, "nested discriminator property is skipped")
 	assert.Equal(t, "Required for auth_type: OAUTH. OAuth client ID.", *nestedAttrs[1].Description)
 }
+
+// nestedConditionFixture builds the LogSink-shaped discriminator: type=S3|OTEL where the OTEL
+// variant carries a nested auth_type=HEADER|OAUTH2 discriminator.
+func nestedConditionFixture() *codespec.Discriminator {
+	return &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"S3": {
+				Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucket")},
+				Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucket")},
+			},
+			"OTEL": {
+				Allowed: []codespec.DiscriminatorAttrName{
+					codespec.NewDiscriminatorAttrName("authType"),
+					codespec.NewDiscriminatorAttrName("endpoint"),
+					codespec.NewDiscriminatorAttrName("headers"),
+					codespec.NewDiscriminatorAttrName("oauthConfig"),
+				},
+				Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("endpoint")},
+				Discriminator: &codespec.Discriminator{
+					PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+					Mapping: map[string]codespec.DiscriminatorType{
+						"HEADER": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+						},
+						"OAUTH2": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("oauthConfig")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("oauthConfig")},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func TestEnhanceDescriptions_NestedCondition_Resource(t *testing.T) {
+	attrs := codespec.Attributes{
+		{TFSchemaName: "type"},
+		{TFSchemaName: "auth_type"},
+		{TFSchemaName: "bucket", Description: conversion.StringPtr("Name of the bucket.")},
+		{TFSchemaName: "endpoint"},
+		{TFSchemaName: "headers"},
+		{TFSchemaName: "oauth_config", Description: conversion.StringPtr("OAuth configuration.")},
+	}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, nestedConditionFixture(), false)
+
+	// Non-nested attributes keep today's behavior, nil descriptions stay nil.
+	assert.Nil(t, attrs[0].Description, "discriminator property untouched")
+	assert.Nil(t, attrs[1].Description, "nested discriminator property gets no note")
+	assert.Nil(t, attrs[3].Description, "nil description without nested prose stays nil")
+	assert.Equal(t, "Required for type: S3. Name of the bucket.", *attrs[2].Description)
+	// Nested-condition attributes get the root prefix (for doc grouping) followed by the
+	// validator-worded condition, even when the original description is nil.
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER".`, *attrs[4].Description)
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "OAUTH2". OAuth configuration.`, *attrs[5].Description)
+}
+
+func TestEnhanceDescriptions_NestedCondition_DataSource(t *testing.T) {
+	disc := nestedConditionFixture()
+	attrs := codespec.Attributes{
+		{TFSchemaName: "type"},
+		{TFSchemaName: "bucket", Description: conversion.StringPtr("Name of the bucket.")},
+		{TFSchemaName: "headers"},
+		{TFSchemaName: "oauth_config", Description: conversion.StringPtr("OAuth configuration.")},
+	}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, true)
+
+	// Data sources are read-only: every nested case uses "Applies when".
+	assert.Equal(t, "Applies to type: S3. Name of the bucket.", *attrs[1].Description)
+	assert.Equal(t, `Applies to type: OTEL. Applies when type is "OTEL" and auth_type is "HEADER".`, *attrs[2].Description)
+	assert.Equal(t, `Applies to type: OTEL. Applies when type is "OTEL" and auth_type is "OAUTH2". OAuth configuration.`, *attrs[3].Description)
+}
+
+func TestEnhanceDescriptions_NestedCondition_AllowedOnlyAndMultipleVariants(t *testing.T) {
+	// auth_type=HEADER requires headers; auth_type=API_KEY only allows headers, and two parent
+	// variants (OTEL, OTEL_GRPC) both carry the nested discriminator.
+	disc := &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"OTEL_GRPC": {
+				Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: &codespec.Discriminator{
+					PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+					Mapping: map[string]codespec.DiscriminatorType{
+						"API_KEY": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")}},
+					},
+				},
+			},
+			"OTEL": {
+				Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: &codespec.Discriminator{
+					PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+					Mapping: map[string]codespec.DiscriminatorType{
+						"HEADER": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+						},
+					},
+				},
+			},
+		},
+	}
+	attrs := codespec.Attributes{{TFSchemaName: "headers"}}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+	// One sentence per condition path, sorted; allowed-only paths use "Optional when".
+	assert.Equal(t, `Optional for type: OTEL, OTEL_GRPC. Must be set when type is "OTEL" and auth_type is "HEADER". Optional when type is "OTEL_GRPC" and auth_type is "API_KEY".`, *attrs[0].Description)
+}
+
+func TestEnhanceDescriptions_NestedCondition_DeeperLevel(t *testing.T) {
+	// headers is governed by the deeper mode discriminator nested under auth_type=HEADER, so the
+	// intermediate auth_type level stays silent and the deepest level carries the full condition.
+	disc := &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"OTEL": {
+				Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: &codespec.Discriminator{
+					PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+					Mapping: map[string]codespec.DiscriminatorType{
+						"HEADER": {
+							Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+							Discriminator: &codespec.Discriminator{
+								PropertyName: codespec.NewDiscriminatorAttrName("mode"),
+								Mapping: map[string]codespec.DiscriminatorType{
+									"FAST": {
+										Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+										Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	attrs := codespec.Attributes{{TFSchemaName: "headers"}}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER" and mode is "FAST".`, *attrs[0].Description)
+}
