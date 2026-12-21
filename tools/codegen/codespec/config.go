@@ -183,6 +183,7 @@ var resourceTransformations = []AttributeTransformation{
 	immutableComputedOverrideTransformation,
 	tagsAndLabelsAsMapTypeTransformation,
 	createOnlyTransformation,
+	requiresReplaceOverrideTransformation,
 	requestOnlyRequiredOnCreateTransformation,
 }
 
@@ -190,7 +191,7 @@ var dataSourceTransformations = []AttributeTransformation{
 	aliasTransformation,
 	commonRSAndDSOverridesTransformation,
 	tagsAndLabelsAsMapTypeTransformation,
-	// Note: resource-specific transformations (createOnly, requestOnlyRequiredOnCreate, immutableComputed) are excluded for data sources
+	// Note: resource-specific transformations (createOnly, requiresReplace, requestOnlyRequiredOnCreate, immutableComputed) are excluded for data sources
 }
 
 func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attributes *Attributes, parentPaths *attrPaths, transformationList []AttributeTransformation) error {
@@ -322,6 +323,20 @@ func immutableComputedOverrideTransformation(attr *Attribute, paths *attrPaths, 
 
 func createOnlyTransformation(attr *Attribute, _ *attrPaths, _ config.SchemaOptions) error {
 	setCreateOnlyValue(attr)
+	return nil
+}
+
+func requiresReplaceOverrideTransformation(attr *Attribute, paths *attrPaths, schemaOptions config.SchemaOptions) error {
+	override, ok := schemaOptions.Overrides[paths.schemaPath]
+	if !ok || override.RequiresReplace == nil || !*override.RequiresReplace {
+		return nil
+	}
+	// a computed-only value cannot be configured, so RequiresReplace would only replace the resource on server-side changes
+	if attr.ComputedOptionalRequired == Computed {
+		return fmt.Errorf("requires_replace is not allowed on computed attribute %q", paths.schemaPath)
+	}
+	attr.RequiresReplace = true
+	attr.CreateOnly = false
 	return nil
 }
 

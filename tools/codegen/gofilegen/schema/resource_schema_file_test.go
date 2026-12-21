@@ -445,6 +445,49 @@ func TestSchemaGenerationFromCodeSpec(t *testing.T) {
 			},
 			goldenFileName: "plan-modifiers-immutable-computed",
 		},
+		"Plan modifiers using requires replace": {
+			inputModel: codespec.Resource{
+				Name:        "test_name",
+				PackageName: "testname",
+				Schema: &codespec.Schema{
+					Attributes: []codespec.Attribute{
+						{
+							TFSchemaName:             "region",
+							TFModelName:              "Region",
+							String:                   &codespec.StringAttribute{},
+							Description:              new("region description"),
+							ComputedOptionalRequired: codespec.Required,
+							RequiresReplace:          true,
+						},
+						{
+							TFSchemaName:             "vpc_region_name",
+							TFModelName:              "VpcRegionName",
+							String:                   &codespec.StringAttribute{},
+							Description:              new("vpc region name description"),
+							ComputedOptionalRequired: codespec.ComputedOptional,
+							RequiresReplace:          true,
+						},
+						{
+							TFSchemaName:             "enabled",
+							TFModelName:              "Enabled",
+							Bool:                     &codespec.BoolAttribute{},
+							Description:              new("enabled description"),
+							ComputedOptionalRequired: codespec.Optional,
+							RequiresReplace:          true,
+						},
+						{
+							TFSchemaName:             "id",
+							TFModelName:              "Id",
+							String:                   &codespec.StringAttribute{},
+							Description:              new("id description"),
+							ComputedOptionalRequired: codespec.Computed,
+							ImmutableComputed:        true,
+						},
+					},
+				},
+			},
+			goldenFileName: "plan-modifiers-requires-replace",
+		},
 		"Plan modifiers using create only": {
 			inputModel: codespec.Resource{
 				Name:        "test_name",
