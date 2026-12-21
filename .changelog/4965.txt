@@ -1,0 +1,7 @@
+```release-note:new-resource
+resource/mongodbatlas_inbound_vpc_peering_connection: Adds a resource to accept and track inbound VPC peering connections for Atlas Stream Processing
+```
+
+```release-note:new-data-source
+data-source/mongodbatlas_inbound_vpc_peering_connections: Adds a data source to list inbound VPC peering connections for Atlas Stream Processing
+```

@@ -1,0 +1,181 @@
+package inboundvpcpeeringconnection
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
+)
+
+const resourceName = "inbound_vpc_peering_connection"
+
+var _ resource.ResourceWithConfigure = &rs{}
+var _ resource.ResourceWithImportState = &rs{}
+
+func Resource() resource.Resource {
+	return &rs{
+		RSCommon: config.RSCommon{
+			ResourceName: resourceName,
+		},
+	}
+}
+
+type rs struct {
+	config.RSCommon
+}
+
+func (r *rs) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = ResourceSchema(ctx)
+	conversion.UpdateSchemaDescription(&resp.Schema)
+}
+
+// Create waits for the AWS peering request to be discovered by the periodic Atlas scan,
+// accepts it and waits for the connection to become active. There is no create endpoint:
+// creation is external (the customer-side `aws_vpc_peering_connection` request) and the
+// resource only discovers, accepts and tracks the incoming request.
+func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan TFModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	api := r.Client.AtlasV2.StreamsAPI
+	projectID := plan.ProjectID.ValueString()
+	requesterAccountID := plan.RequesterAccountID.ValueString()
+	requesterVpcID := plan.RequesterVpcID.ValueString()
+
+	createTimeout, diags := plan.Timeouts.Create(ctx, DefaultCreateTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	conn, err := WaitConnectionDiscovered(ctx, api, projectID, requesterAccountID, requesterVpcID, createTimeout)
+	if err != nil {
+		resp.Diagnostics.AddError("error waiting for the inbound VPC peering connection request to be discovered", err.Error())
+		return
+	}
+
+	connectionID := conversion.SafeValue(conn.Name)
+	_, err = api.AcceptVpcPeeringConnection(ctx, projectID, connectionID, &admin.VPCPeeringActionChallenge{
+		RequesterVpcId:     &requesterVpcID,
+		RequesterAccountId: &requesterAccountID,
+	}).Execute()
+	if err != nil {
+		resp.Diagnostics.AddError("error accepting the inbound VPC peering connection", err.Error())
+		return
+	}
+
+	// A 202 response does not guarantee Atlas accepted the connection: the accept action
+	// silently no-ops when the challenge values do not match the discovered request.
+	// Confirmation comes only from polling until the cloud status is active.
+	conn, err = WaitConnectionActive(ctx, api, projectID, requesterAccountID, connectionID, createTimeout)
+	if err != nil {
+		resp.Diagnostics.AddError("error waiting for the inbound VPC peering connection to become active", err.Error())
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &plan.Timeouts))...)
+}
+
+func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state TFModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	api := r.Client.AtlasV2.StreamsAPI
+	projectID := state.ProjectID.ValueString()
+	requesterAccountID := state.RequesterAccountID.ValueString()
+	connectionID := state.ID.ValueString()
+
+	conn, err := FindConnection(ctx, api, projectID, requesterAccountID, connectionID)
+	if err != nil {
+		resp.Diagnostics.AddError("error fetching the inbound VPC peering connection", err.Error())
+		return
+	}
+	if conn == nil {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &state.Timeouts))...)
+}
+
+// Update is a no-op: every configurable attribute is create-only and marked
+// RequiresReplace, so Terraform never plans an update for this resource.
+func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan TFModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+}
+
+func (r *rs) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state TFModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	api := r.Client.AtlasV2.StreamsAPI
+	projectID := state.ProjectID.ValueString()
+	requesterAccountID := state.RequesterAccountID.ValueString()
+	connectionID := state.ID.ValueString()
+
+	deleteTimeout, diags := state.Timeouts.Delete(ctx, DefaultDeleteTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := DeleteInboundVpcPeeringConnection(ctx, api, projectID, requesterAccountID, connectionID, deleteTimeout); err != nil {
+		resp.Diagnostics.AddError("error deleting the inbound VPC peering connection", err.Error())
+		return
+	}
+}
+
+func (r *rs) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	projectID, requesterAccountID, connectionID, legacy, err := SplitInboundVpcPeeringConnectionImportID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("error splitting inbound VPC peering connection import ID", err.Error())
+		return
+	}
+	if legacy {
+		resp.Diagnostics.AddWarning(conversion.LegacyImportFormatWarningSummary,
+			conversion.LegacyImportFormatWarningDetail("{project_id}-{requester_account_id}-{connection_id}", "{project_id}/{requester_account_id}/{connection_id}"))
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("requester_account_id"), requesterAccountID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), connectionID)...)
+}
+
+// SplitInboundVpcPeeringConnectionImportID parses the import ID. The requester account ID
+// is part of the ID because the list endpoint only returns connections filtered by that
+// account, so reads cannot locate the connection without it. In the legacy dash format
+// the account ID must be 12 digits to disambiguate it from the hyphenated `pcx-...`
+// connection ID.
+func SplitInboundVpcPeeringConnectionImportID(id string) (projectID, requesterAccountID, connectionID string, legacy bool, err error) {
+	if ok, parts := conversion.ImportSplit(id, 3); ok {
+		return parts[0], parts[1], parts[2], false, nil
+	}
+
+	legacy = true
+	parts := strings.SplitN(id, "-", 3)
+	if len(parts) != 3 || conversion.ValidateProjectID(parts[0]) != nil || !awsAccountIDRegex.MatchString(parts[1]) {
+		legacy = false
+		err = errors.New("use the format {project_id}/{requester_account_id}/{connection_id} or the legacy format {project_id}-{requester_account_id}-{connection_id}")
+		return
+	}
+	return parts[0], parts[1], parts[2], legacy, nil
+}
+
+var awsAccountIDRegex = regexp.MustCompile(`^\d{12}$`)
