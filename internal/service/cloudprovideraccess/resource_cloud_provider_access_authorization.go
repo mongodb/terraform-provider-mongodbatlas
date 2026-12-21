@@ -369,10 +369,8 @@ func featureUsagesSchema() *schema.Resource {
 
 func featureToSchema(feature admin.CloudProviderAccessFeatureUsage) map[string]any {
 	featureID := feature.GetFeatureId()
-	// The API returns only the keys that apply to the variant identified by
-	// feature_type (e.g. bucket_name for PUSH_BASED_LOG_EXPORT, export_bucket_id
-	// for EXPORT_SNAPSHOT). All keys are always written so the computed map shape
-	// stays stable; keys that do not apply are empty. See CLOUDP-484047.
+	// All keys are always written (even when they do not apply to feature_type)
+	// so the computed map shape stays stable.
 	featureIDMap := map[string]any{
 		"project_id":          featureID.GetGroupId(),
 		"bucket_name":         featureID.GetBucketName(),
