@@ -20,12 +20,12 @@ See [Modify a Cluster](https://www.mongodb.com/docs/atlas/scale-cluster/) for ho
 
 Complete the following procedure to resolves the configuration drift in Terraform. This does not affect the underlying cluster infrastructure.
 
-1. Find the import IDs of the new Dedicated cluster your Flex cluster has migrated to: `{PROJECT_ID}-{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6-clusterName`
+1. Find the import IDs of the new Dedicated cluster your Flex cluster has migrated to: `{PROJECT_ID}/{CLUSTER_NAME}`, such as `664619d870c247237f4b86a6/clusterName`
 2. Add an import block to one of your `.tf` files:
   ```terraform
   import {
     to = mongodbatlas_advanced_cluster.this
-    id = "664619d870c247237f4b86a6-clusterName" # from step 1
+    id = "664619d870c247237f4b86a6/clusterName" # from step 1
   }
   ```
   3. Run `terraform plan -generate-config-out=adv_cluster.tf`. This should generate a `adv_cluster.tf` file.

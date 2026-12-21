@@ -161,7 +161,7 @@ replace `{federated_settings_id}` and `{org_id}` and run:
 
 ```shell
 terraform init
-terraform import mongodbatlas_federated_settings_org_config.this {federated_settings_id}-{org_id}
+terraform import mongodbatlas_federated_settings_org_config.this {federated_settings_id}/{org_id}
 ```
 
 **5\. Review the Terraform plan.**

@@ -66,9 +66,9 @@ terraform destroy
 
 ## (Optional) Enabling encryption at rest for an existing cluster
 
-1. Import the cluster using the Project ID and cluster name (e.g. `5beae24579358e0ae95492af-MyCluster`):
+1. Import the cluster using the Project ID and cluster name (e.g. `5beae24579358e0ae95492af/MyCluster`):
 
-        $ terraform import mongodbatlas_advanced_cluster.cluster ProjectId-ClusterName
+        $ terraform import mongodbatlas_advanced_cluster.cluster ProjectId/ClusterName
 
 2. Add any non-default values to the cluster resource *mongodbatlas_advanced_cluster.cluster* in *main.tf*. And add the following attribute: `encryption_at_rest_provider = "AWS"`
 3. Run terraform apply to enable encryption at rest for the cluster: `terraform apply`
