@@ -96,10 +96,16 @@ func TestAccFederatedDatabaseInstance_s3bucket(t *testing.T) {
 			{
 				ExternalProviders:        acc.ExternalProvidersOnlyAWS(),
 				ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
-				Config:                   configWithS3Bucket(policyName, roleName, projectName, orgID, name, testS3Bucket),
+				Config:                   configWithS3BucketAndDS(policyName, roleName, projectName, orgID, name, testS3Bucket),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet(resourceName, "project_id"),
 					resource.TestCheckResourceAttr(resourceName, "name", name),
+					resource.TestCheckResourceAttrSet(dataSourceName, "project_id"),
+					resource.TestCheckResourceAttr(dataSourceName, "name", name),
+					resource.TestCheckResourceAttr(dataSourceName, "private_endpoint_hostnames.#", "0"),
+					resource.TestCheckResourceAttrSet(pluralDataSourceName, "project_id"),
+					resource.TestCheckResourceAttrSet(pluralDataSourceName, "results.#"),
+					resource.TestCheckResourceAttr(pluralDataSourceName, "results.0.private_endpoint_hostnames.#", "0"),
 				),
 			},
 			{
@@ -295,6 +301,26 @@ func TestAccFederatedDatabaseInstance_withPrivateEndpoint(t *testing.T) {
 			},
 		},
 	})
+}
+
+func configWithS3BucketAndDS(policyName, roleName, projectName, orgID, name, testS3Bucket string) string {
+	dsConfig := fmt.Sprintf(`
+		data "mongodbatlas_federated_database_instance" "test" {
+		  project_id = mongodbatlas_federated_database_instance.test.project_id
+		  name       = mongodbatlas_federated_database_instance.test.name
+
+		  cloud_provider_config {
+		    aws {
+		      test_s3_bucket = %[1]q
+		    }
+		  }
+		}
+
+		data "mongodbatlas_federated_database_instances" "test" {
+		  project_id = mongodbatlas_federated_database_instance.test.project_id
+		}
+	`, testS3Bucket)
+	return configWithS3Bucket(policyName, roleName, projectName, orgID, name, testS3Bucket) + dsConfig
 }
 
 func configWithCluster(clusterInfo *acc.ClusterInfo, name string) string {
@@ -647,7 +673,8 @@ func checkAttrs(projectID, name, cloudProvider string, extraAttrs map[string]str
 	}
 
 	maps.Copy(attrsMap, extraAttrs)
-	check := acc.CheckRSAndDS(resourceName, new(dataSourceName), nil, nil, attrsMap, extra...)
+	dataSourceName := "data.mongodbatlas_federated_database_instance.test"
+	check := acc.CheckRSAndDS(resourceName, &dataSourceName, nil, nil, attrsMap, extra...)
 	return check
 }
 
