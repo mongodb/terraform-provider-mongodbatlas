@@ -2,11 +2,13 @@ package cloudbackupprivateendpoint_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 )
 
@@ -41,6 +44,13 @@ const (
 			depends_on     = [mongodbatlas_cloud_backup_private_endpoint.test]
 		}
 	`
+)
+
+const (
+	exportBucketType                 = "mongodbatlas_cloud_backup_snapshot_export_bucket"
+	exportBucketName                 = exportBucketType + ".test"
+	exportBucketDataSourceName       = "data." + exportBucketType + ".test"
+	exportBucketPluralDataSourceName = "data.mongodbatlas_cloud_backup_snapshot_export_buckets.test"
 )
 
 func TestAccCloudBackupPrivateEndpoint_basicAWS(t *testing.T) {
@@ -140,6 +150,215 @@ func TestAccCloudBackupPrivateEndpoint_deleteOnCreateTimeout(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestAccCloudBackupPrivateEndpoint_exportBucketAWS(t *testing.T) {
+	var (
+		// The project is declared in the config, not taken from the shared execution projects: the other AWS tests create endpoints there in the default regions, which would satisfy the first step's validation or collide with this endpoint.
+		orgID       = os.Getenv("MONGODB_ATLAS_ORG_ID")
+		projectName = acc.RandomProjectName()
+		clusterInfo = acc.GetClusterInfo(t, &acc.ClusterRequest{ProjectID: "mongodbatlas_project.test.id", CloudBackup: true})
+		// A bucket that requires private networking needs an ACTIVE endpoint and an active cluster in its region, so all three share one region.
+		region     = acc.DefaultRegion()
+		bucketName = acc.RandomBucketName()
+		roleName   = acc.RandomIAMRole()
+		policyName = acc.RandomName()
+		config     = func(withEndpoint bool, requirePrivateNetworking string) string {
+			return configExportBucketAWS(&clusterInfo, orgID, projectName, region, bucketName, roleName, policyName, withEndpoint, requirePrivateNetworking)
+		}
+		expectBucketUpdate = resource.ConfigPlanChecks{
+			PreApply: []plancheck.PlanCheck{
+				plancheck.ExpectResourceAction(exportBucketName, plancheck.ResourceActionUpdate),
+				plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionNoop),
+			},
+		}
+	)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ExternalProviders:        acc.ExternalProvidersOnlyAWS(),
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy: func(s *terraform.State) error {
+			return errors.Join(checkDestroy(s), checkDestroyExportBucket(s))
+		},
+		Steps: []resource.TestStep{
+			{
+				Config:      config(false, "true"),
+				ExpectError: regexp.MustCompile("NO_ACTIVE_OBJECT_STORAGE_PRIVATE_ENDPOINT"),
+			},
+			{
+				Config: config(true, "true"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
+					resource.TestCheckResourceAttr(resourceName, "region_name", region),
+					checkExportBucket(true),
+				),
+			},
+			{
+				ResourceName:      exportBucketName,
+				ImportStateIdFunc: importStateIDFuncExportBucket(exportBucketName),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config:           config(true, "false"),
+				ConfigPlanChecks: expectBucketUpdate,
+				Check:            checkExportBucket(false),
+			},
+			{
+				Config:           config(true, "true"),
+				ConfigPlanChecks: expectBucketUpdate,
+				Check:            checkExportBucket(true),
+			},
+			{
+				// Removing the attribute sends false.
+				Config:           config(true, ""),
+				ConfigPlanChecks: expectBucketUpdate,
+				Check:            checkExportBucket(false),
+			},
+		},
+	})
+}
+
+// configExportBucketAWS uses clusterInfo.ProjectID, a reference to the project declared here, unquoted.
+func configExportBucketAWS(clusterInfo *acc.ClusterInfo, orgID, projectName, region, bucketName, roleName, policyName string, withEndpoint bool, requirePrivateNetworking string) string {
+	var endpoint, attr string
+	dependsOn := clusterInfo.ResourceName
+	if withEndpoint {
+		endpoint = fmt.Sprintf(`
+			resource "mongodbatlas_cloud_backup_private_endpoint" "test" {
+				project_id     = %[1]s
+				cloud_provider = "AWS"
+				region_name    = %[2]q
+			}
+		`, clusterInfo.ProjectID, region)
+		dependsOn += ", " + resourceName
+	}
+	if requirePrivateNetworking != "" {
+		attr = "require_private_networking = " + requirePrivateNetworking
+	}
+	project := fmt.Sprintf(`
+		resource "mongodbatlas_project" "test" {
+			org_id = %[1]q
+			name   = %[2]q
+		}
+	`, orgID, projectName)
+	return project + clusterInfo.TerraformStr + acc.ConfigAWSProviderWithTags() + endpoint + fmt.Sprintf(`
+		resource "aws_s3_bucket" "backup" {
+			bucket        = %[2]q
+			region        = %[3]q
+			force_destroy = true
+		}
+
+		resource "aws_iam_role" "test_role" {
+			name = %[4]q
+			assume_role_policy = jsonencode({
+				Version = "2012-10-17"
+				Statement = [{
+					Effect    = "Allow"
+					Principal = { AWS = mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_aws_account_arn }
+					Action    = "sts:AssumeRole"
+					Condition = { StringEquals = { "sts:ExternalId" = mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_assumed_role_external_id } }
+				}]
+			})
+		}
+
+		resource "aws_iam_role_policy" "test_policy" {
+			name = %[5]q
+			role = aws_iam_role.test_role.id
+			policy = jsonencode({
+				Version = "2012-10-17"
+				Statement = [
+					{ Effect = "Allow", Action = "s3:GetBucketLocation", Resource = aws_s3_bucket.backup.arn },
+					{ Effect = "Allow", Action = "s3:PutObject", Resource = "${aws_s3_bucket.backup.arn}/*" },
+				]
+			})
+		}
+
+		resource "mongodbatlas_cloud_provider_access_setup" "setup_only" {
+			project_id    = %[1]s
+			provider_name = "AWS"
+		}
+
+		resource "mongodbatlas_cloud_provider_access_authorization" "auth_role" {
+			project_id = %[1]s
+			role_id    = mongodbatlas_cloud_provider_access_setup.setup_only.role_id
+			aws {
+				iam_assumed_role_arn = aws_iam_role.test_role.arn
+			}
+			depends_on = [aws_iam_role_policy.test_policy]
+		}
+
+		resource "mongodbatlas_cloud_backup_snapshot_export_bucket" "test" {
+			project_id     = %[1]s
+			iam_role_id    = mongodbatlas_cloud_provider_access_authorization.auth_role.role_id
+			bucket_name    = aws_s3_bucket.backup.bucket
+			cloud_provider = "AWS"
+			%[6]s
+			depends_on     = [%[7]s]
+		}
+
+		data "mongodbatlas_cloud_backup_snapshot_export_bucket" "test" {
+			project_id       = mongodbatlas_cloud_backup_snapshot_export_bucket.test.project_id
+			export_bucket_id = mongodbatlas_cloud_backup_snapshot_export_bucket.test.export_bucket_id
+		}
+
+		data "mongodbatlas_cloud_backup_snapshot_export_buckets" "test" {
+			project_id = mongodbatlas_cloud_backup_snapshot_export_bucket.test.project_id
+		}
+	`, clusterInfo.ProjectID, bucketName, conversion.MongoDBRegionToAWSRegion(region), roleName, policyName, attr, dependsOn)
+}
+
+// checkExportBucket checks the value in the bucket, both data sources and the API. The project has only this bucket, so results.0 is safe.
+func checkExportBucket(requirePrivateNetworking bool) resource.TestCheckFunc {
+	expected := strconv.FormatBool(requirePrivateNetworking)
+	return resource.ComposeAggregateTestCheckFunc(
+		resource.TestCheckResourceAttr(exportBucketName, "require_private_networking", expected),
+		resource.TestCheckResourceAttr(exportBucketDataSourceName, "require_private_networking", expected),
+		resource.TestCheckResourceAttr(exportBucketPluralDataSourceName, "results.#", "1"),
+		resource.TestCheckResourceAttr(exportBucketPluralDataSourceName, "results.0.require_private_networking", expected),
+		func(s *terraform.State) error {
+			rs, ok := s.RootModule().Resources[exportBucketName]
+			if !ok {
+				return fmt.Errorf("not found: %s", exportBucketName)
+			}
+			bucket, _, err := acc.ConnV2().CloudBackupsAPI.GetExportBucket(context.Background(), rs.Primary.Attributes["project_id"], rs.Primary.Attributes["export_bucket_id"]).Execute()
+			if err != nil {
+				return fmt.Errorf("export bucket does not exist: %w", err)
+			}
+			if got := bucket.GetRequirePrivateNetworking(); got != requirePrivateNetworking {
+				return fmt.Errorf("export bucket requirePrivateNetworking is %t in the API, expected %t", got, requirePrivateNetworking)
+			}
+			return nil
+		},
+	)
+}
+
+func checkDestroyExportBucket(s *terraform.State) error {
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != exportBucketType {
+			continue
+		}
+		exportBucketID := rs.Primary.Attributes["export_bucket_id"]
+		_, resp, err := acc.ConnV2().CloudBackupsAPI.GetExportBucket(context.Background(), rs.Primary.Attributes["project_id"], exportBucketID).Execute()
+		if err == nil {
+			return fmt.Errorf("export bucket %s still exists", exportBucketID)
+		}
+		if resp == nil || resp.StatusCode != http.StatusNotFound {
+			return fmt.Errorf("unexpected error checking export bucket %s: %w", exportBucketID, err)
+		}
+	}
+	return nil
+}
+
+func importStateIDFuncExportBucket(name string) resource.ImportStateIdFunc {
+	return func(s *terraform.State) (string, error) {
+		rs, ok := s.RootModule().Resources[name]
+		if !ok {
+			return "", fmt.Errorf("not found: %s", name)
+		}
+		return rs.Primary.Attributes["project_id"] + "/" + rs.Primary.Attributes["export_bucket_id"], nil
+	}
 }
 
 // Until Azure is released, it is enabled per project, so run the Azure tests locally with MONGODB_ATLAS_PROJECT_ID set to a project that has it enabled.
