@@ -15,10 +15,10 @@ func TestFeatureToSchema(t *testing.T) {
 	}{
 		"export snapshot": {
 			featureUsage: &admin.CloudProviderAccessFeatureUsage{
-				FeatureType: admin.PtrString("EXPORT_SNAPSHOT"),
+				FeatureType: new("EXPORT_SNAPSHOT"),
 				FeatureId: &admin.BaseCloudProviderAccessFeatureUsageFeatureId{
-					GroupId:        admin.PtrString("6b1a87cf9f6040940b85e94b"),
-					ExportBucketId: admin.PtrString("6b1a880639ffa084be2d3a2a"),
+					GroupId:        new("6b1a87cf9f6040940b85e94b"),
+					ExportBucketId: new("6b1a880639ffa084be2d3a2a"),
 				},
 			},
 			expected: map[string]any{
@@ -36,11 +36,11 @@ func TestFeatureToSchema(t *testing.T) {
 		},
 		"log integration": {
 			featureUsage: &admin.CloudProviderAccessFeatureUsage{
-				FeatureType: admin.PtrString("ATLAS_LOG_INTEGRATION"),
+				FeatureType: new("ATLAS_LOG_INTEGRATION"),
 				FeatureId: &admin.BaseCloudProviderAccessFeatureUsageFeatureId{
-					GroupId:  admin.PtrString("6b1a87cf9f6040940b85e94b"),
-					ConfigId: admin.PtrString("6b1a880768b2aa66c5956b0b"),
-					SinkName: admin.PtrString("atlas-logs-0b85e94b"),
+					GroupId:  new("6b1a87cf9f6040940b85e94b"),
+					ConfigId: new("6b1a880768b2aa66c5956b0b"),
+					SinkName: new("atlas-logs-0b85e94b"),
 				},
 			},
 			expected: map[string]any{
@@ -58,10 +58,10 @@ func TestFeatureToSchema(t *testing.T) {
 		},
 		"data lake": {
 			featureUsage: &admin.CloudProviderAccessFeatureUsage{
-				FeatureType: admin.PtrString("ATLAS_DATA_LAKE"),
+				FeatureType: new("ATLAS_DATA_LAKE"),
 				FeatureId: &admin.BaseCloudProviderAccessFeatureUsageFeatureId{
-					GroupId: admin.PtrString("6b1a87cf9f6040940b85e94b"),
-					Name:    admin.PtrString("cpa-feature-usages-lake"),
+					GroupId: new("6b1a87cf9f6040940b85e94b"),
+					Name:    new("cpa-feature-usages-lake"),
 				},
 			},
 			expected: map[string]any{
@@ -79,10 +79,10 @@ func TestFeatureToSchema(t *testing.T) {
 		},
 		"push based log export": {
 			featureUsage: &admin.CloudProviderAccessFeatureUsage{
-				FeatureType: admin.PtrString("PUSH_BASED_LOG_EXPORT"),
+				FeatureType: new("PUSH_BASED_LOG_EXPORT"),
 				FeatureId: &admin.BaseCloudProviderAccessFeatureUsageFeatureId{
-					GroupId:    admin.PtrString("6b1a87cf9f6040940b85e94b"),
-					BucketName: admin.PtrString("my-bucket"),
+					GroupId:    new("6b1a87cf9f6040940b85e94b"),
+					BucketName: new("my-bucket"),
 				},
 			},
 			expected: map[string]any{
@@ -100,10 +100,10 @@ func TestFeatureToSchema(t *testing.T) {
 		},
 		"object storage private endpoint": {
 			featureUsage: &admin.CloudProviderAccessFeatureUsage{
-				FeatureType: admin.PtrString("OBJECT_STORAGE_PRIVATE_ENDPOINT"),
+				FeatureType: new("OBJECT_STORAGE_PRIVATE_ENDPOINT"),
 				FeatureId: &admin.BaseCloudProviderAccessFeatureUsageFeatureId{
-					GroupId:           admin.PtrString("6b1a87cf9f6040940b85e94b"),
-					PrivateEndpointId: admin.PtrString("6b1a880768b2aa66c5956b1c"),
+					GroupId:           new("6b1a87cf9f6040940b85e94b"),
+					PrivateEndpointId: new("6b1a880768b2aa66c5956b1c"),
 				},
 			},
 			expected: map[string]any{
@@ -121,7 +121,7 @@ func TestFeatureToSchema(t *testing.T) {
 		},
 		"no feature id": {
 			featureUsage: &admin.CloudProviderAccessFeatureUsage{
-				FeatureType: admin.PtrString("ENCRYPTION_AT_REST"),
+				FeatureType: new("ENCRYPTION_AT_REST"),
 			},
 			expected: map[string]any{
 				"feature_type": "ENCRYPTION_AT_REST",
