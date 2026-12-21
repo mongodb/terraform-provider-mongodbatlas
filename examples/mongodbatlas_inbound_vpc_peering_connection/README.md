@@ -4,7 +4,7 @@ This example accepts an inbound VPC peering connection for Atlas Stream Processi
 
 ## Prerequisites
 
-- An Atlas project with a stream processing VPC in the target region.
+- An Atlas project with a stream processing workspace (`mongodbatlas_stream_workspace`) in the target region. The workspace provisions the cloud container and VPC that the peering request targets: without it, `mongodbatlas_stream_account_details` fails and Atlas never discovers the peering request.
 - Atlas credentials via environment variables (Service Account preferred): `MONGODB_ATLAS_CLIENT_ID` and `MONGODB_ATLAS_CLIENT_SECRET`, or the programmatic API key variables.
 - AWS credentials via the standard AWS provider environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, ...).
 - The AWS VPC CIDR block must be an RFC 1918 range (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and must not overlap the Atlas VPC CIDR block.

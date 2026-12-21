@@ -94,8 +94,8 @@ func TestNewTFModelPluralDS(t *testing.T) {
 	resultModel := inboundvpcpeeringconnection.NewTFModelPluralDS(dummyProjectID, dummyRequesterAccountID, sdkResults)
 
 	require.NotNil(t, resultModel)
-	assert.Equal(t, types.StringValue(dummyProjectID), resultModel.ProjectId)
-	assert.Equal(t, types.StringValue(dummyRequesterAccountID), resultModel.RequesterAccountId)
+	assert.Equal(t, types.StringValue(dummyProjectID), resultModel.ProjectID)
+	assert.Equal(t, types.StringValue(dummyRequesterAccountID), resultModel.RequesterAccountID)
 	require.Len(t, resultModel.Results, 2)
 	assert.Equal(t, types.StringValue("pcx-first"), resultModel.Results[0].ID)
 	assert.Equal(t, types.StringValue("active"), resultModel.Results[0].CloudStatus)

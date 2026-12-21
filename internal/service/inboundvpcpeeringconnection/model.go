@@ -42,8 +42,8 @@ func NewTFModelPluralDS(projectID, requesterAccountID string, sdkResults []admin
 		results[i] = *NewTFModelDS(projectID, &sdkResults[i])
 	}
 	return &TFModelDSP{
-		ProjectId:          types.StringValue(projectID),
-		RequesterAccountId: types.StringValue(requesterAccountID),
+		ProjectID:          types.StringValue(projectID),
+		RequesterAccountID: types.StringValue(requesterAccountID),
 		Results:            results,
 	}
 }

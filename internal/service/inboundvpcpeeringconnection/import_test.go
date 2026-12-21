@@ -47,6 +47,18 @@ func TestSplitInboundVpcPeeringConnectionImportID(t *testing.T) {
 			importID:    "not-a-project-id-" + requesterAccountID + "-" + connectionID,
 			expectError: true,
 		},
+		"invalid project ID in slash format": {
+			importID:    "not-a-project-id/" + requesterAccountID + "/" + connectionID,
+			expectError: true,
+		},
+		"invalid account ID in slash format": {
+			importID:    projectID + "/12345/" + connectionID,
+			expectError: true,
+		},
+		"account ID that looks like a pcx prefix in dash format is invalid": {
+			importID:    projectID + "-" + connectionID + "-" + requesterAccountID,
+			expectError: true,
+		},
 	}
 
 	for name, tc := range tests {

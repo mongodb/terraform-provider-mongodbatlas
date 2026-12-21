@@ -38,8 +38,8 @@ func (d *pluralDS) Read(ctx context.Context, req datasource.ReadRequest, resp *d
 		return
 	}
 
-	projectID := tfModel.ProjectId.ValueString()
-	requesterAccountID := tfModel.RequesterAccountId.ValueString()
+	projectID := tfModel.ProjectID.ValueString()
+	requesterAccountID := tfModel.RequesterAccountID.ValueString()
 	api := d.Client.AtlasV2.StreamsAPI
 
 	connections, err := listConnections(ctx, api, projectID, requesterAccountID)

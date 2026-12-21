@@ -23,11 +23,28 @@ const (
 	CloudStatusDeleted           = "deleted"
 )
 
+// Local status values reported by the API when the Atlas-side processing of the
+// connection failed, e.g. when the acceptance plan exhausted its retries.
+const (
+	LocalStatusScanFailed   = "SCAN_FAILED"
+	LocalStatusUpdateFailed = "UPDATE_FAILED"
+)
+
 // Virtual states used by the pollers.
 const (
 	StateNotFound = "NOT_FOUND" // connection is absent from the list of incoming connections
 	StateFound    = "FOUND"     // connection is present in the list of incoming connections
 	StatePending  = "PENDING"   // connection exists but has not reached a terminal cloud status yet
+)
+
+// Poll intervals used by the resource's pollers. Discovery and deletion only progress
+// with the periodic Atlas scan (about every 5 minutes), so faster polling would add API
+// load without speeding anything up. Activation is confirmed quickly once Atlas
+// schedules the accept move, so it polls more often to fail fast on errors.
+const (
+	discoveryPollInterval = 30 * time.Second
+	activePollInterval    = 10 * time.Second
+	deletePollInterval    = 30 * time.Second
 )
 
 // listConnections returns all incoming VPC peering connections that the given requester
@@ -61,30 +78,35 @@ func findConnectionByName(connections []admin.VPCPeeringConnection, name string)
 	return nil
 }
 
-// findConnectionByVpc returns the connection whose requester VPC matches. When several
-// requests from the same VPC exist, a pending-acceptance one is preferred so a newly
-// requested connection wins over an older one.
+// findConnectionByVpc returns the connection whose requester VPC matches and that the
+// resource can act on: a pending-acceptance request (the normal case), or an already
+// active one (e.g. a previous run accepted the request but did not record the state, and
+// AWS blocks a second request between the same VPC pair). Older connections with
+// terminal cloud statuses are ignored, so a stale record cannot be mistaken for the new
+// request while the Atlas scan has not discovered it yet.
 func findConnectionByVpc(connections []admin.VPCPeeringConnection, requesterVpcID string) *admin.VPCPeeringConnection {
-	var firstMatch *admin.VPCPeeringConnection
+	var activeMatch *admin.VPCPeeringConnection
 	for i := range connections {
 		if conversion.SafeValue(connections[i].RequesterVpcId) != requesterVpcID {
 			continue
 		}
-		if conversion.SafeValue(connections[i].CloudStatus) == CloudStatusPendingAcceptance {
+		switch conversion.SafeValue(connections[i].CloudStatus) {
+		case CloudStatusPendingAcceptance:
 			return &connections[i]
-		}
-		if firstMatch == nil {
-			firstMatch = &connections[i]
+		case CloudStatusActive:
+			if activeMatch == nil {
+				activeMatch = &connections[i]
+			}
 		}
 	}
-	return firstMatch
+	return activeMatch
 }
 
 // WaitConnectionDiscovered polls the list of incoming connections until the peering
 // request from the given requester VPC appears. Atlas merges discovered AWS requests
 // into the list with a periodic server-side scan, so the request only shows up
 // asynchronously after AWS created it.
-func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, requesterVpcID string, timeout time.Duration) (*admin.VPCPeeringConnection, error) {
+func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, requesterVpcID string, timeout, pollInterval time.Duration) (*admin.VPCPeeringConnection, error) {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{StateNotFound},
 		Target:  []string{StateFound},
@@ -102,7 +124,8 @@ func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, project
 			// be expressed as a pending state.
 			return struct{}{}, StateNotFound, nil
 		},
-		Timeout: timeout,
+		Timeout:      timeout,
+		PollInterval: pollInterval,
 	}
 	result, err := stateConf.WaitForStateContext(ctx)
 	if err != nil {
@@ -116,9 +139,10 @@ func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, project
 }
 
 // WaitConnectionActive polls the connection until its cloud status is active. Terminal
-// cloud statuses also end the wait and are reported as errors including the API's status
-// message and expiration time so failures are debuggable.
-func WaitConnectionActive(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, connectionID string, timeout time.Duration) (*admin.VPCPeeringConnection, error) {
+// cloud statuses and failed Atlas-side local statuses also end the wait and are reported
+// as errors including the API's status message and expiration time so failures are
+// debuggable.
+func WaitConnectionActive(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, connectionID string, timeout, pollInterval time.Duration) (*admin.VPCPeeringConnection, error) {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{StatePending},
 		Target: []string{
@@ -127,6 +151,8 @@ func WaitConnectionActive(ctx context.Context, api admin.StreamsAPI, projectID, 
 			CloudStatusExpired,
 			CloudStatusRejected,
 			CloudStatusDeleted,
+			LocalStatusScanFailed,
+			LocalStatusUpdateFailed,
 		},
 		Refresh: func() (any, string, error) {
 			conn, err := FindConnection(ctx, api, projectID, requesterAccountID, connectionID)
@@ -142,7 +168,8 @@ func WaitConnectionActive(ctx context.Context, api admin.StreamsAPI, projectID, 
 			}
 			return conn, StatePending, nil
 		},
-		Timeout: timeout,
+		Timeout:      timeout,
+		PollInterval: pollInterval,
 	}
 	result, err := stateConf.WaitForStateContext(ctx)
 	if err != nil {
@@ -156,14 +183,19 @@ func WaitConnectionActive(ctx context.Context, api admin.StreamsAPI, projectID, 
 }
 
 // connectionState maps the connection's cloud status to the state used by the pollers
-// and reports whether the status is terminal. Every value other than active and the
-// terminal failure values (pending-acceptance, the AWS in-progress values, and any
-// status the API has not reported yet regardless of the local status such as
-// REQUEST_ACCEPT or ACCEPT_REQUESTED) counts as in-progress.
+// and reports whether the status is terminal. A terminal cloud status is any value other
+// than active and the AWS in-progress values (pending-acceptance, provisioning, and any
+// status the API has not reported yet). An Atlas-side failed local status is also
+// terminal: e.g. when the acceptance plan exhausts its retries, localStatus becomes
+// UPDATE_FAILED with a status message while cloudStatus stays pending-acceptance.
 func connectionState(conn *admin.VPCPeeringConnection) (string, bool) {
 	switch cloudStatus := conversion.SafeValue(conn.CloudStatus); cloudStatus {
 	case CloudStatusActive, CloudStatusFailed, CloudStatusExpired, CloudStatusRejected, CloudStatusDeleted:
 		return cloudStatus, true
+	}
+	switch localStatus := conversion.SafeValue(conn.LocalStatus); localStatus {
+	case LocalStatusScanFailed, LocalStatusUpdateFailed:
+		return localStatus, true
 	}
 	return StatePending, false
 }
@@ -186,7 +218,7 @@ func terminalStateError(projectID string, conn *admin.VPCPeeringConnection) erro
 // from the list of incoming connections. Atlas removes the record asynchronously once
 // its scan observes the peering gone in AWS, so a successful DELETE response alone does
 // not mean the connection is gone. A 404 on the delete call is treated as success.
-func DeleteInboundVpcPeeringConnection(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, connectionID string, timeout time.Duration) error {
+func DeleteInboundVpcPeeringConnection(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, connectionID string, timeout, pollInterval time.Duration) error {
 	resp, err := api.DeleteVpcPeeringConnection(ctx, projectID, connectionID).Execute()
 	if err != nil && !validate.StatusNotFound(resp) {
 		return err
@@ -205,7 +237,8 @@ func DeleteInboundVpcPeeringConnection(ctx context.Context, api admin.StreamsAPI
 			}
 			return nil, "", nil
 		},
-		Timeout: timeout,
+		Timeout:      timeout,
+		PollInterval: pollInterval,
 	}
 	_, err = stateConf.WaitForStateContext(ctx)
 	return err

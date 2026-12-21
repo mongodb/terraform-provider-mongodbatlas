@@ -116,7 +116,7 @@ type TFModel struct {
 
 // TFModelDSP is the root model of the plural data source.
 type TFModelDSP struct {
-	ProjectId          types.String `tfsdk:"project_id"`
-	RequesterAccountId types.String `tfsdk:"requester_account_id"`
+	ProjectID          types.String `tfsdk:"project_id"`
+	RequesterAccountID types.String `tfsdk:"requester_account_id"`
 	Results            []TFModelDS  `tfsdk:"results"`
 }

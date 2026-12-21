@@ -9,58 +9,16 @@ subcategory: "Streams"
 ## Example Usage
 
 ```terraform
-# Accept an inbound VPC peering connection for Atlas Stream Processing: an AWS VPC sends the peering request toward the project's Atlas VPC and this resource accepts and tracks it.
+# List the inbound VPC peering connections for Atlas Stream Processing that an AWS account sent toward the project's Atlas VPC.
 
-data "aws_caller_identity" "current" {}
-
-resource "aws_vpc" "app" {
-  cidr_block = var.aws_vpc_cidr_block
-
-  tags = {
-    Name = "inbound-vpc-peering-example"
-  }
-}
-
-data "mongodbatlas_stream_account_details" "atlas" {
-  project_id     = var.project_id
-  cloud_provider = "aws"
-  region_name    = var.atlas_region
-}
-
-# The customer side initiates the peering request; Atlas accepts it through the
-# mongodbatlas_inbound_vpc_peering_connection resource below.
-resource "aws_vpc_peering_connection" "to_atlas" {
-  vpc_id        = aws_vpc.app.id
-  peer_owner_id = data.mongodbatlas_stream_account_details.atlas.aws_account_id
-  peer_vpc_id   = data.mongodbatlas_stream_account_details.atlas.vpc_id
-  auto_accept   = false
-
-  tags = {
-    Name = "app-to-atlas"
-  }
-}
-
-resource "mongodbatlas_inbound_vpc_peering_connection" "this" {
+data "mongodbatlas_inbound_vpc_peering_connections" "this" {
   project_id           = var.project_id
-  requester_account_id = data.aws_caller_identity.current.account_id
-  requester_vpc_id     = aws_vpc.app.id
-
-  depends_on = [aws_vpc_peering_connection.to_atlas]
+  requester_account_id = var.requester_account_id
 }
 
-output "connection_id" {
-  description = "AWS peering connection ID (`pcx-...`) of the accepted connection."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.id
-}
-
-output "cloud_status" {
-  description = "Status of the connection in AWS once accepted."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.cloud_status
-}
-
-output "accepter_cidr" {
-  description = "CIDR block of the Atlas VPC; add it to the app VPC route tables so traffic reaches Atlas."
-  value       = mongodbatlas_inbound_vpc_peering_connection.this.accepter_cidr
+output "results" {
+  description = "All inbound VPC peering connections for the requester account, including their IDs (`pcx-...`) and cloud statuses."
+  value       = data.mongodbatlas_inbound_vpc_peering_connections.this.results
 }
 ```
 

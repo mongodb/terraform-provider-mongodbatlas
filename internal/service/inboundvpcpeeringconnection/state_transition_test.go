@@ -15,6 +15,10 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/inboundvpcpeeringconnection"
 )
 
+// testPollInterval keeps the pollers fast in unit tests: the first refresh is
+// immediate and subsequent ones wait this interval.
+const testPollInterval = 10 * time.Millisecond
+
 func paginated(connections ...admin.VPCPeeringConnection) *admin.PaginatedApiStreamsVPCPeeringConnection {
 	resp := admin.NewPaginatedApiStreamsVPCPeeringConnection(connections)
 	resp.SetTotalCount(len(connections))
@@ -58,7 +62,47 @@ func TestWaitConnectionDiscovered(t *testing.T) {
 		paginated(expiredConnection, pendingConnection),
 	)
 
-	conn, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute)
+	conn, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.Equal(t, dummyConnectionID, conn.GetName())
+}
+
+func TestWaitConnectionDiscoveredIgnoresStaleConnections(t *testing.T) {
+	var (
+		m                  = mockadmin.NewStreamsAPI(t)
+		expiredConnection  = admin.VPCPeeringConnection{Name: strPtr("pcx-expired"), RequesterVpcId: strPtr(dummyRequesterVpcID), CloudStatus: strPtr("expired")}
+		rejectedConnection = admin.VPCPeeringConnection{Name: strPtr("pcx-rejected"), RequesterVpcId: strPtr(dummyRequesterVpcID), CloudStatus: strPtr("rejected")}
+		pendingConnection  = admin.VPCPeeringConnection{Name: strPtr(dummyConnectionID), RequesterVpcId: strPtr(dummyRequesterVpcID), CloudStatus: strPtr("pending-acceptance")}
+	)
+
+	// Stale terminal connections from the same VPC must not be treated as the new
+	// request: discovery only completes once the pending-acceptance request shows up,
+	// even when no other connection matches.
+	expectList(m,
+		paginated(expiredConnection, rejectedConnection),
+		paginated(expiredConnection, pendingConnection),
+	)
+
+	conn, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.Equal(t, dummyConnectionID, conn.GetName())
+}
+
+func TestWaitConnectionDiscoveredActiveFallback(t *testing.T) {
+	var (
+		m               = mockadmin.NewStreamsAPI(t)
+		activeConn      = admin.VPCPeeringConnection{Name: strPtr(dummyConnectionID), RequesterVpcId: strPtr(dummyRequesterVpcID), CloudStatus: strPtr("active")}
+		expiredPrevious = admin.VPCPeeringConnection{Name: strPtr("pcx-expired"), RequesterVpcId: strPtr(dummyRequesterVpcID), CloudStatus: strPtr("expired")}
+	)
+
+	// A previous run accepted the connection but did not record the state: the active
+	// connection counts as discovered so Create is idempotent, and an expired one from
+	// the same VPC does not win.
+	expectList(m, paginated(expiredPrevious, activeConn))
+
+	conn, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, dummyConnectionID, conn.GetName())
@@ -68,7 +112,7 @@ func TestWaitConnectionDiscoveredTimeout(t *testing.T) {
 	m := mockadmin.NewStreamsAPI(t)
 	expectListAlways(m, paginated())
 
-	_, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, 300*time.Millisecond)
+	_, err := inboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, 300*time.Millisecond, testPollInterval)
 	require.Error(t, err)
 }
 
@@ -81,7 +125,7 @@ func TestWaitConnectionActive(t *testing.T) {
 
 	expectList(m, paginated(pendingConnection), paginated(activeConnection))
 
-	conn, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute)
+	conn, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, inboundvpcpeeringconnection.CloudStatusActive, conn.GetCloudStatus())
@@ -98,7 +142,7 @@ func TestWaitConnectionActiveTerminalState(t *testing.T) {
 	}
 	expectList(m, paginated(expiredConnection))
 
-	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute)
+	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), dummyConnectionID)
 	assert.Contains(t, err.Error(), "expired")
@@ -106,11 +150,29 @@ func TestWaitConnectionActiveTerminalState(t *testing.T) {
 	assert.Contains(t, err.Error(), "2027-01-02T03:04:05Z")
 }
 
+func TestWaitConnectionActiveLocalStatusFailed(t *testing.T) {
+	m := mockadmin.NewStreamsAPI(t)
+	// The Atlas-side acceptance failed after exhausting its retries: the wait must end
+	// immediately with the API's status message instead of polling until the timeout.
+	failedConnection := admin.VPCPeeringConnection{
+		Name:          strPtr(dummyConnectionID),
+		CloudStatus:   strPtr(inboundvpcpeeringconnection.CloudStatusPendingAcceptance),
+		LocalStatus:   strPtr(inboundvpcpeeringconnection.LocalStatusUpdateFailed),
+		StatusMessage: strPtr("acceptance failed: route table update error"),
+	}
+	expectList(m, paginated(failedConnection))
+
+	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), inboundvpcpeeringconnection.LocalStatusUpdateFailed)
+	assert.Contains(t, err.Error(), "acceptance failed: route table update error")
+}
+
 func TestWaitConnectionActiveDisappeared(t *testing.T) {
 	m := mockadmin.NewStreamsAPI(t)
 	expectList(m, paginated())
 
-	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute)
+	_, err := inboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found while waiting for it to become active")
 }
@@ -129,7 +191,7 @@ func TestDeleteInboundVpcPeeringConnection(t *testing.T) {
 	// deleted cloud status), the second one no longer does.
 	expectList(m, paginated(deletingState), paginated())
 
-	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute)
+	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	assert.NoError(t, err)
 }
 
@@ -146,7 +208,7 @@ func TestDeleteInboundVpcPeeringConnectionAlreadyGone(t *testing.T) {
 	m.EXPECT().DeleteVpcPeeringConnectionExecute(mock.Anything).Once().Return(&http.Response{StatusCode: http.StatusNotFound}, &notFoundErr)
 	expectList(m, paginated())
 
-	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute)
+	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	assert.NoError(t, err)
 }
 
@@ -161,6 +223,6 @@ func TestDeleteInboundVpcPeeringConnectionError(t *testing.T) {
 		Return(admin.DeleteVpcPeeringConnectionApiRequest{ApiService: m}).Once()
 	m.EXPECT().DeleteVpcPeeringConnectionExecute(mock.Anything).Once().Return(&http.Response{StatusCode: http.StatusInternalServerError}, &genericErr)
 
-	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute)
+	err := inboundvpcpeeringconnection.DeleteInboundVpcPeeringConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
 }
