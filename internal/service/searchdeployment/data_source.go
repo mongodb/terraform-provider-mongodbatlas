@@ -69,7 +69,7 @@ func (d *searchDeploymentDS) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	connV2 := d.Client.AtlasV2
+	connV2 := d.Client.AtlasV220261209
 	projectID := searchDeploymentConfig.ProjectID.ValueString()
 	clusterName := searchDeploymentConfig.ClusterName.ValueString()
 	apiResp, _, err := connV2.AtlasSearchAPI.GetClusterSearchDeployment(ctx, projectID, clusterName).Execute()

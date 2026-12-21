@@ -14,6 +14,7 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/provider"
 	admin20241113 "go.mongodb.org/atlas-sdk/v20241113005/admin"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
+	admin20261209 "go.mongodb.org/atlas-sdk/v20261209001/admin"
 )
 
 const (
@@ -42,6 +43,10 @@ func ConnPreview() *adminpreview.APIClient {
 
 func ConnV220241113() *admin20241113.APIClient {
 	return MongoDBClient.AtlasV220241113
+}
+
+func ConnV220261209() *admin20261209.APIClient {
+	return MongoDBClient.AtlasV220261209
 }
 
 func ConnV2UsingGov() *admin.APIClient {

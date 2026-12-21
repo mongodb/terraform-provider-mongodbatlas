@@ -8,7 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"go.mongodb.org/atlas-sdk/v20250312029/admin"
+	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/cleanup"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
@@ -57,7 +57,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	connV2 := r.Client.AtlasV2
+	connV2 := r.Client.AtlasV220261209
 	projectID := plan.ProjectID.ValueString()
 	clusterName := plan.ClusterName.ValueString()
 	createReq := NewSearchDeploymentReq(ctx, &plan, nil)
@@ -99,7 +99,7 @@ func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.
 		return
 	}
 
-	connV2 := r.Client.AtlasV2
+	connV2 := r.Client.AtlasV220261209
 	projectID := state.ProjectID.ValueString()
 	clusterName := state.ClusterName.ValueString()
 	deploymentResp, getResp, err := connV2.AtlasSearchAPI.GetClusterSearchDeployment(ctx, projectID, clusterName).Execute()
@@ -137,7 +137,7 @@ func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resou
 		return
 	}
 
-	connV2 := r.Client.AtlasV2
+	connV2 := r.Client.AtlasV220261209
 	projectID := plan.ProjectID.ValueString()
 	clusterName := plan.ClusterName.ValueString()
 	updateReq := NewSearchDeploymentReq(ctx, &plan, &state)
@@ -179,7 +179,7 @@ func (r *rs) Delete(ctx context.Context, req resource.DeleteRequest, resp *resou
 		return
 	}
 
-	connV2 := r.Client.AtlasV2
+	connV2 := r.Client.AtlasV220261209
 	projectID := state.ProjectID.ValueString()
 	clusterName := state.ClusterName.ValueString()
 	httpResp, err := connV2.AtlasSearchAPI.DeleteClusterSearchDeployment(ctx, projectID, clusterName).Execute()
@@ -235,6 +235,6 @@ func splitSearchNodeImportID(id string) (projectID, clusterName string, legacy b
 	return
 }
 
-func IsNotFoundDeploymentResponse(deploymentResp *admin.ApiSearchDeploymentResponse) bool {
+func IsNotFoundDeploymentResponse(deploymentResp *admin.ApiSearchDeployment20261209Response) bool {
 	return deploymentResp == nil || deploymentResp.Id == nil
 }

@@ -588,6 +588,8 @@ go.mongodb.org/atlas-sdk/v20241113005 v20241113005.0.0 h1:aaU2E4rtzYXuEDxv9MoSON
 go.mongodb.org/atlas-sdk/v20241113005 v20241113005.0.0/go.mod h1:eV9REWR36iVMrpZUAMZ5qPbXEatoVfmzwT+Ue8yqU+U=
 go.mongodb.org/atlas-sdk/v20250312029 v20250312029.0.0 h1:uxExxVOa5wlZ6kYJVQ0AyK1juc7e/yZocB00Z/SzNdk=
 go.mongodb.org/atlas-sdk/v20250312029 v20250312029.0.0/go.mod h1:/y86KVTeCkOmWgXqxiMiCYWOjOfWsin2z1bJVyb6pNE=
+go.mongodb.org/atlas-sdk/v20261209001 v20261209001.0.0 h1:AtxJ4/7qollyvBK3Sm7XR9YUq3DhvbDFZwPHlwU7MLc=
+go.mongodb.org/atlas-sdk/v20261209001 v20261209001.0.0/go.mod h1:EwJyJ0xF9+uFD9VqBqZL20oEsi5TYL4gjY2/Q+C755o=
 go.mongodb.org/realm v0.1.0 h1:zJiXyLaZrznQ+Pz947ziSrDKUep39DO4SfA0Fzx8M4M=
 go.mongodb.org/realm v0.1.0/go.mod h1:4Vj6iy+Puo1TDERcoh4XZ+pjtwbOzPpzqy3Cwe8ZmDM=
 go.opencensus.io v0.21.0/go.mod h1:mSImk1erAIZhrmZN+AvHh14ztQfjbGwt4TtuofqLduU=
