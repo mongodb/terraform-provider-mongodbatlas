@@ -40,4 +40,14 @@ func TestNestedDiscriminatorEndToEnd(t *testing.T) {
 	assert.Contains(t, squashed, `"HEADER":{Allowed:[]string{"headers"},Required:[]string{"headers"},}`)
 	assert.Contains(t, squashed, `"OAUTH2":{Allowed:[]string{"oauth_config"},Required:[]string{"oauth_config"},}`)
 	assert.Contains(t, squashed, `"S3":{Allowed:[]string{"bucket"},Required:[]string{"bucket"},}`)
+
+	// Nested-condition attributes carry the root prefix (for doc grouping) followed by the
+	// validator-worded condition, even though the fixture spec has no descriptions at all.
+	// Quotes are escaped in the generated Go string literals.
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Must be set when type is \"OTEL\" and auth_type is \"HEADER\".`), ""))
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Must be set when type is \"OTEL\" and auth_type is \"OAUTH2\".`), ""))
+	// Attributes without nested conditions keep no description (nil stays nil).
+	assert.Contains(t, squashed, `"bucket":schema.StringAttribute{Optional:true,},`)
+	assert.Contains(t, squashed, `"endpoint":schema.StringAttribute{Optional:true,},`)
+	assert.Equal(t, 3, strings.Count(string(code), "MarkdownDescription:"), "only group_id and the two nested-condition attributes carry descriptions")
 }
