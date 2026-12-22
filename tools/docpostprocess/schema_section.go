@@ -19,6 +19,16 @@ var (
 	prefixRegex           = regexp.MustCompile(`^(` + codespec.DescriptionPrefixRequired + `|` + codespec.DescriptionPrefixOptional + `|` + codespec.DescriptionPrefixApplies + `) (\w+): ([^.]+)\.\s*`)
 	topSectionRegex       = regexp.MustCompile(`^### (Required|Optional|Read-Only)$`)
 	nestedSubSectionRegex = regexp.MustCompile(`^(Required|Optional|Read-Only):$`)
+	// conditionSentenceRegex matches exactly the nested-discriminator condition sentences generated
+	// by codespec: a Registry label prefix followed by at least two `<tf_name> is "<quoted>"`
+	// clauses joined by " and " (values may contain escaped quotes or periods). Arbitrary prose
+	// that merely starts with similar words does not match, so it is preserved as-is.
+	conditionSentenceRegex = regexp.MustCompile(`^(Must be set when|Optional when|Applies when) ((?:\w+ is "(?:[^"\\]|\\.)*")(?: and \w+ is "(?:[^"\\]|\\.)*")+)\.\s*`)
+	conditionLabelByPrefix = map[string]string{
+		"Must be set when": "Required when",
+		"Optional when":    "Optional when",
+		"Applies when":     "Applies when",
+	}
 )
 
 type parsedPrefix struct {
@@ -28,8 +38,17 @@ type parsedPrefix struct {
 	isApplicable  bool
 }
 
+// parsedCondition is a nested-discriminator condition sentence extracted from a description, kept
+// verbatim (one source of truth: the generated schema prose) and reworded for the Registry.
+type parsedCondition struct {
+	label string // Registry label, e.g. `Required when type is "OTEL" and auth_type is "HEADER"`
+	// firstClause is the condition's parent-selector clause, e.g. `type is "OTEL"`, used to
+	// partition shared attributes by the matching parent type group.
+	firstClause string
+}
+
 // parsedAttribute holds the decomposition of a markdown attribute entry.
-// name, typeInfo, prefixes, and description are parsed from the first source line;
+// name, typeInfo, prefixes, conditions, and description are parsed from the first source line;
 // sourceLines preserves all original lines (including continuation lines) for verbatim output.
 type parsedAttribute struct {
 	name        string
@@ -37,6 +56,7 @@ type parsedAttribute struct {
 	description string
 	sourceLines []string
 	prefixes    []parsedPrefix
+	conditions  []parsedCondition
 }
 
 func (a *parsedAttribute) isPolymorphic() bool {
@@ -45,6 +65,7 @@ func (a *parsedAttribute) isPolymorphic() bool {
 
 type typeEntry struct {
 	attr         parsedAttribute
+	conditions   []parsedCondition
 	isRequired   bool
 	isApplicable bool
 }
@@ -177,12 +198,34 @@ func collectAttributeBlock(lines []string, afterHeading, schemaEnd int) (attrSta
 
 func parseAttributeLine(match []string) parsedAttribute {
 	prefixes, description := extractPrefixes(match[3])
+	conditions, description := extractConditionSentences(description)
 	return parsedAttribute{
 		name:        match[1],
 		typeInfo:    match[2],
 		sourceLines: []string{match[0]},
 		prefixes:    prefixes,
+		conditions:  conditions,
 		description: description,
+	}
+}
+
+// extractConditionSentences strips leading nested-discriminator condition sentences (only after the
+// root prefixes have been removed) and returns them as Registry labels. The condition text is kept
+// verbatim, including both selectors. Anything that does not match the exact generated pattern —
+// e.g. the omitted-selector default prose or link suffixes — stays in the remaining description.
+func extractConditionSentences(description string) (conditions []parsedCondition, remaining string) {
+	remaining = description
+	for {
+		m := conditionSentenceRegex.FindStringSubmatch(remaining)
+		if m == nil {
+			return conditions, remaining
+		}
+		clauses := m[2]
+		conditions = append(conditions, parsedCondition{
+			label:       conditionLabelByPrefix[m[1]] + " " + clauses,
+			firstClause: strings.SplitN(clauses, " and ", 2)[0],
+		})
+		remaining = strings.TrimPrefix(remaining, m[0])
 	}
 }
 
@@ -276,11 +319,19 @@ func groupByType(attrs []parsedAttribute) (common []parsedAttribute, typeGroups 
 		}
 		for _, prefix := range attr.prefixes {
 			for _, typeName := range prefix.types {
-				typeGroups[typeName] = append(typeGroups[typeName], typeEntry{
+				entry := typeEntry{
 					attr:         attr,
 					isRequired:   prefix.isRequired,
 					isApplicable: prefix.isApplicable,
-				})
+				}
+				// A condition sentence applies only to the parent type group its first clause
+				// names; shared attributes keep their plain rendering in the other groups.
+				for _, c := range attr.conditions {
+					if c.firstClause == fmt.Sprintf("%s is %q", prefix.discriminator, typeName) {
+						entry.conditions = append(entry.conditions, c)
+					}
+				}
+				typeGroups[typeName] = append(typeGroups[typeName], entry)
 			}
 		}
 	}
@@ -297,9 +348,13 @@ func sortedTypeKeys(m map[string][]typeEntry) []string {
 }
 
 func renderTypeEntries(entries []typeEntry) []string {
-	var required, optional, applicable []typeEntry
+	var required, optional, conditional, applicable []typeEntry
 	for i := range entries {
 		switch {
+		case len(entries[i].conditions) > 0 && !entries[i].isApplicable:
+			// Condition-bearing entries get their own subsection so a conditional requirement is
+			// never presented under a plain Required/Optional heading.
+			conditional = append(conditional, entries[i])
 		case entries[i].isRequired:
 			required = append(required, entries[i])
 		case entries[i].isApplicable:
@@ -322,6 +377,12 @@ func renderTypeEntries(entries []typeEntry) []string {
 			result = append(result, renderAttrLine(&optional[i])...)
 		}
 	}
+	if len(conditional) > 0 {
+		result = append(result, "", "Conditional:")
+		for i := range conditional {
+			result = append(result, renderAttrLine(&conditional[i])...)
+		}
+	}
 	if len(applicable) > 0 { // Applicable attributes are listed directly (for data source docs)
 		result = append(result, "")
 		for i := range applicable {
@@ -332,6 +393,21 @@ func renderTypeEntries(entries []typeEntry) []string {
 }
 
 func renderAttrLine(entry *typeEntry) []string {
+	description := strings.TrimSpace(entry.attr.description)
+	if len(entry.conditions) > 0 {
+		// Registry formatting only: the schema prose keeps `Must be set when`; here each condition
+		// becomes a bold `Required when`/`Optional when`/`Applies when` label with the full
+		// condition (both selectors) kept verbatim. Multiple paths for the same parent are joined.
+		labels := make([]string, 0, len(entry.conditions))
+		for i := range entry.conditions {
+			labels = append(labels, "**"+entry.conditions[i].label+"**")
+		}
+		if description != "" {
+			description = " " + description
+		}
+		lines := []string{fmt.Sprintf("- %#q (%s, %s)%s", entry.attr.name, entry.attr.typeInfo, strings.Join(labels, "; "), description)}
+		return append(lines, entry.attr.sourceLines[1:]...)
+	}
 	lines := []string{fmt.Sprintf("- %#q (%s) %s", entry.attr.name, entry.attr.typeInfo, entry.attr.description)}
 	lines = append(lines, entry.attr.sourceLines[1:]...)
 	return lines
