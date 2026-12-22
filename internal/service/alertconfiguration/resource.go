@@ -314,13 +314,11 @@ func (r *alertConfigurationRS) Schema(ctx context.Context, req resource.SchemaRe
 							Optional: true,
 							Computed: true,
 						},
+						// No OneOf validator on purpose: the API adds notification types (e.g. OPERATIONS_CONTACT)
+						// without notice and a hardcoded list blocks them at plan time.
 						"type_name": schema.StringAttribute{
-							Required: true,
-							Validators: []validator.String{
-								stringvalidator.OneOf("EMAIL", "SMS", pagerDuty, "SLACK",
-									"DATADOG", opsGenie, victorOps,
-									"WEBHOOK", "USER", "TEAM", "GROUP", "ORG", "MICROSOFT_TEAMS"),
-							},
+							Required:            true,
+							MarkdownDescription: "Type of alert notification. Accepted values: `DATADOG`, `EMAIL`, `GROUP`, `MICROSOFT_TEAMS`, `OPERATIONS_CONTACT`, `OPS_GENIE`, `ORG`, `PAGER_DUTY`, `SLACK`, `SMS`, `TEAM`, `USER`, `VICTOR_OPS`, `WEBHOOK`. The API can add new values.",
 						},
 						"username": schema.StringAttribute{
 							Optional: true,
