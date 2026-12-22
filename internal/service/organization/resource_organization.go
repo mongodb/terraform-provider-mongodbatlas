@@ -451,9 +451,10 @@ func newOrganizationSettings(d *schema.ResourceData) *admin.OrganizationSettings
 	case d.HasChange("operations_contacts"):
 		settings.SetOperationsContactsNil()
 	}
-	// Sent only when set in config, so a value saved outside Terraform is kept.
-	if alertsEnabled := sdkv2config.Bool(d, "operations_contact_alerts_enabled"); alertsEnabled.Set() {
-		settings.SetOperationsContactAlertsEnabled(alertsEnabled.ValueBool())
+	// Sent only when set in config, so a value saved outside Terraform is kept. The value is
+	// the planned one from Get, so lifecycle.ignore_changes is honored.
+	if sdkv2config.Bool(d, "operations_contact_alerts_enabled").Set() {
+		settings.SetOperationsContactAlertsEnabled(d.Get("operations_contact_alerts_enabled").(bool))
 	}
 	raw := d.GetRawConfig().GetAttr("custom_session_timeouts")
 	switch {

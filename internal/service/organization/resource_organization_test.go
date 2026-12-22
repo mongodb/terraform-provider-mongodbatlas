@@ -794,9 +794,10 @@ func TestValidateAPIKeyIsOrgOwner(t *testing.T) {
 
 func TestNewOrganizationSettings_OperationsContacts(t *testing.T) {
 	tests := map[string]struct {
-		state  map[string]cty.Value
-		config map[string]cty.Value
-		want   map[string]any // Expected operations contact keys in the PATCH body, nil is an explicit null.
+		state   map[string]cty.Value
+		config  map[string]cty.Value
+		want    map[string]any // Expected operations contact keys in the PATCH body, nil is an explicit null.
+		ignored []string       // Attributes whose diff entries are dropped, simulating lifecycle.ignore_changes.
 	}{
 		"never set": {
 			want: map[string]any{},
@@ -832,10 +833,16 @@ func TestNewOrganizationSettings_OperationsContacts(t *testing.T) {
 			state: map[string]cty.Value{"operations_contact_alerts_enabled": cty.True},
 			want:  map[string]any{},
 		},
+		"alerts ignored keeps the server value": {
+			state:   map[string]cty.Value{"operations_contact_alerts_enabled": cty.True},
+			config:  map[string]cty.Value{"operations_contact_alerts_enabled": cty.False},
+			ignored: []string{"operations_contact_alerts_enabled"},
+			want:    map[string]any{"operationsContactAlertsEnabled": true},
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			body, err := json.Marshal(organization.NewOrganizationSettingsForTest(resourceData(t, tc.state, tc.config)))
+			body, err := json.Marshal(organization.NewOrganizationSettingsForTest(resourceData(t, tc.state, tc.config, tc.ignored...)))
 			require.NoError(t, err)
 			var got map[string]any
 			require.NoError(t, json.Unmarshal(body, &got))
@@ -862,8 +869,10 @@ func ctySet(values ...string) cty.Value {
 	return cty.SetVal(elems)
 }
 
-// resourceData builds the ResourceData an apply receives when moving from state to config, raw config included.
-func resourceData(t *testing.T, stateValues, configValues map[string]cty.Value) *schema.ResourceData {
+// resourceData builds the ResourceData an apply receives when moving from state to config, raw config
+// included. Ignored keys simulate lifecycle.ignore_changes: their diff entries are dropped, so Get and
+// HasChange fall back to the state value while raw config still shows the HCL value.
+func resourceData(t *testing.T, stateValues, configValues map[string]cty.Value, ignored ...string) *schema.ResourceData {
 	t.Helper()
 	res := organization.Resource()
 	ty := res.CoreConfigSchema().ImpliedType()
@@ -884,6 +893,9 @@ func resourceData(t *testing.T, stateValues, configValues map[string]cty.Value) 
 	require.NoError(t, err)
 	if diff == nil {
 		diff = terraformsdk.NewInstanceDiff()
+	}
+	for _, k := range ignored {
+		delete(diff.Attributes, k)
 	}
 	diff.RawConfig = rawConfig
 	d, err := schema.InternalMap(res.Schema).Data(instanceState, diff)
