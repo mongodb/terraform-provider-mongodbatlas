@@ -10,13 +10,13 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/retrystrategy"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
-	"go.mongodb.org/atlas-sdk/v20250312029/admin"
+	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 )
 
 const SearchDeploymentDoesNotExistsError = "ATLAS_SEARCH_DEPLOYMENT_DOES_NOT_EXIST"
 
 func WaitSearchNodeStateTransition(ctx context.Context, projectID, clusterName string, client admin.AtlasSearchAPI,
-	timeConfig retrystrategy.TimeConfig) (*admin.ApiSearchDeploymentResponse, error) {
+	timeConfig retrystrategy.TimeConfig) (*admin.ApiSearchDeployment20261209Response, error) {
 	stateConf := &retry.StateChangeConf{
 		Pending:    []string{retrystrategy.RetryStrategyUpdatingState, retrystrategy.RetryStrategyPausedState},
 		Target:     []string{retrystrategy.RetryStrategyIdleState},
@@ -30,7 +30,7 @@ func WaitSearchNodeStateTransition(ctx context.Context, projectID, clusterName s
 	if err != nil {
 		return nil, err
 	}
-	if deploymentResp, ok := result.(*admin.ApiSearchDeploymentResponse); ok && deploymentResp != nil {
+	if deploymentResp, ok := result.(*admin.ApiSearchDeployment20261209Response); ok && deploymentResp != nil {
 		return deploymentResp, nil
 	}
 	return nil, errors.New("did not obtain valid result when waiting for search deployment state transition")
