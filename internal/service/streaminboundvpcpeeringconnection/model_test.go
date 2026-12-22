@@ -20,10 +20,6 @@ const (
 	dummyConnectionID       = "pcx-0abc123def4567890"
 )
 
-func strPtr(s string) *string { return &s }
-
-func timePtr(t time.Time) *time.Time { return &t }
-
 func TestNewTFModelDS(t *testing.T) {
 	expirationTime := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
 	testCases := map[string]struct {
@@ -32,17 +28,17 @@ func TestNewTFModelDS(t *testing.T) {
 	}{
 		"complete SDK response": {
 			sdkResp: &admin.VPCPeeringConnection{
-				Name:               strPtr(dummyConnectionID),
-				RequesterAccountId: strPtr(dummyRequesterAccountID),
-				RequesterVpcId:     strPtr(dummyRequesterVpcID),
-				RequesterCidr:      strPtr("10.0.0.0/16"),
-				AccepterAccountId:  strPtr("598128905495"),
-				AccepterVpcId:      strPtr("vpc-1a2b3c4d5e6f7g8h9"),
-				AccepterCidr:       strPtr("192.168.208.0/21"),
-				CloudStatus:        strPtr("active"),
-				LocalStatus:        strPtr("ACTIVE"),
-				StatusMessage:      strPtr(""),
-				ExpirationTime:     timePtr(expirationTime),
+				Name:               new(dummyConnectionID),
+				RequesterAccountId: new(dummyRequesterAccountID),
+				RequesterVpcId:     new(dummyRequesterVpcID),
+				RequesterCidr:      new("10.0.0.0/16"),
+				AccepterAccountId:  new("598128905495"),
+				AccepterVpcId:      new("vpc-1a2b3c4d5e6f7g8h9"),
+				AccepterCidr:       new("192.168.208.0/21"),
+				CloudStatus:        new("active"),
+				LocalStatus:        new("ACTIVE"),
+				StatusMessage:      new(""),
+				ExpirationTime:     new(expirationTime),
 			},
 			expectedTFModel: &streaminboundvpcpeeringconnection.TFModelDS{
 				ID:                 types.StringValue(dummyConnectionID),
@@ -88,8 +84,8 @@ func TestNewTFModelDS(t *testing.T) {
 
 func TestNewTFModelPluralDS(t *testing.T) {
 	sdkResults := []admin.VPCPeeringConnection{
-		{Name: strPtr("pcx-first"), CloudStatus: strPtr("active")},
-		{Name: strPtr("pcx-second"), CloudStatus: strPtr("pending-acceptance")},
+		{Name: new("pcx-first"), CloudStatus: new("active")},
+		{Name: new("pcx-second"), CloudStatus: new("pending-acceptance")},
 	}
 	resultModel := streaminboundvpcpeeringconnection.NewTFModelPluralDS(dummyProjectID, dummyRequesterAccountID, sdkResults)
 
@@ -127,8 +123,8 @@ func TestNewTFModelCustomTimeoutsOverrideDefault(t *testing.T) {
 	}
 
 	sdkResp := &admin.VPCPeeringConnection{
-		Name:        strPtr(dummyConnectionID),
-		CloudStatus: strPtr(streaminboundvpcpeeringconnection.CloudStatusActive),
+		Name:        new(dummyConnectionID),
+		CloudStatus: new(streaminboundvpcpeeringconnection.CloudStatusActive),
 	}
 
 	resultModel := streaminboundvpcpeeringconnection.NewTFModel(dummyProjectID, sdkResp, &userConfiguredTimeouts)
