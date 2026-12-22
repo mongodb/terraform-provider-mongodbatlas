@@ -37,6 +37,26 @@ func extractDiscriminator(schema *APISpecSchema) *Discriminator {
 	return buildDiscriminator(schema, schema.GetXGenDiscriminator())
 }
 
+// extractRootDiscriminator is extractDiscriminator for a resource's root request/response schema
+// (and its data sources). skipRootNestedDiscriminators, from
+// config.SchemaOptions.SkipRootNestedDiscriminators, strips variant-scoped nested discriminators
+// from the freshly decoded extension, so the root discriminator is built exactly as if the spec
+// had no nested entries (parent variant required/allowed lists included). Nested-object
+// discriminators built elsewhere are unaffected.
+func extractRootDiscriminator(schema *APISpecSchema, skipRootNestedDiscriminators bool) *Discriminator {
+	if schema == nil {
+		return nil
+	}
+	xGenDisc := schema.GetXGenDiscriminator()
+	if skipRootNestedDiscriminators && xGenDisc != nil {
+		for name, variant := range xGenDisc.Mapping {
+			variant.Discriminator = nil
+			xGenDisc.Mapping[name] = variant
+		}
+	}
+	return buildDiscriminator(schema, xGenDisc)
+}
+
 // buildDiscriminator converts a raw extension into a model Discriminator, recursing into
 // variant-scoped nested discriminators (see extractNestedDiscriminator).
 func buildDiscriminator(schema *APISpecSchema, xGenDisc *DiscriminatorExtension) *Discriminator {

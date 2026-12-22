@@ -126,6 +126,7 @@ func validateRequiredOperations(resourceConfigs map[string]config.Resource) erro
 }
 
 func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig *config.Resource, name string) (*Resource, error) {
+	skipRootNestedDiscriminators := resourceConfig.SchemaOptions.SkipRootNestedDiscriminators
 	createOp := oasResource.CreateOp
 	updateOp := oasResource.UpdateOp
 	readOp := oasResource.ReadOp
@@ -145,24 +146,24 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	var err error
 
 	if resourceConfig.Create != nil && !resourceConfig.Create.SchemaIgnore && createOp != nil {
-		createRequestAttributes, requestDisc, err = opRequestToAttributes(createOp, configuredVersion)
+		createRequestAttributes, requestDisc, err = opRequestToAttributes(createOp, configuredVersion, skipRootNestedDiscriminators)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create request attributes for %s: %w", name, err)
 		}
-		createResponseAttributes, _, err = opResponseToAttributes(createOp, configuredVersion)
+		createResponseAttributes, _, err = opResponseToAttributes(createOp, configuredVersion, skipRootNestedDiscriminators)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create response attributes for %s: %w", name, err)
 		}
 	}
 
 	if resourceConfig.Update != nil && !resourceConfig.Update.SchemaIgnore {
-		updateRequestAttributes, _, err = opRequestToAttributes(updateOp, configuredVersion)
+		updateRequestAttributes, _, err = opRequestToAttributes(updateOp, configuredVersion, skipRootNestedDiscriminators)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process update request attributes for %s: %w", name, err)
 		}
 	}
 	if resourceConfig.Read != nil && !resourceConfig.Read.SchemaIgnore && readOp != nil {
-		readResponseAttributes, responseDisc, err = opResponseToAttributes(readOp, configuredVersion)
+		readResponseAttributes, responseDisc, err = opResponseToAttributes(readOp, configuredVersion, skipRootNestedDiscriminators)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process read response attributes for %s: %w", name, err)
 		}
@@ -335,7 +336,7 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 	return queryAttributes, nil
 }
 
-func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opRequestToAttributes(op *high.Operation, configuredVersion *string, skipRootNestedDiscriminators bool) (Attributes, *Discriminator, error) {
 	if op == nil {
 		return nil, nil, nil
 	}
@@ -349,10 +350,10 @@ func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attri
 		return nil, nil, fmt.Errorf("request attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	return requestAttributes, extractDiscriminator(requestSchema), nil
+	return requestAttributes, extractRootDiscriminator(requestSchema, skipRootNestedDiscriminators), nil
 }
 
-func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opResponseToAttributes(op *high.Operation, configuredVersion *string, skipRootNestedDiscriminators bool) (Attributes, *Discriminator, error) {
 	responseSchema, err := buildSchemaFromResponse(op, configuredVersion)
 	if err != nil {
 		if errors.Is(err, errSchemaNotFound) {
@@ -371,7 +372,7 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attr
 		log.Printf("[WARN] Operation response body schema could not be mapped (OperationId: %s): %s", op.OperationId, err)
 		return nil, nil, nil
 	}
-	return responseAttributes, extractDiscriminator(responseSchema), nil
+	return responseAttributes, extractRootDiscriminator(responseSchema, skipRootNestedDiscriminators), nil
 }
 
 func getAPISpecResource(spec *high.Document, resourceConfig *config.Resource, name string) (APISpecResource, error) {
@@ -483,7 +484,7 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion)
+		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion, resourceConfig.SchemaOptions.SkipRootNestedDiscriminators)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source read response attributes: %w", err)
 		}
@@ -514,7 +515,7 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion)
+		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion, resourceConfig.SchemaOptions.SkipRootNestedDiscriminators)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source list response attributes: %w", err)
 		}
