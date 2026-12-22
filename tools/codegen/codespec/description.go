@@ -35,13 +35,20 @@ type attrTypeInfo struct {
 	optionalTypes []string
 }
 
+// nestedCondition pairs a fully-qualified condition with whether the attribute is required by it.
+// Wording is chosen at enhancement time, when the attribute's computability is known.
+type nestedCondition struct {
+	condition string
+	required  bool
+}
+
 func enhanceCurrentLevel(attrs Attributes, disc *Discriminator, isDataSource bool) {
 	if disc == nil {
 		return
 	}
 
 	reverseIndex := buildReverseIndex(disc)
-	nestedProse := buildNestedConditionProse(disc, isDataSource)
+	nestedConditions := buildNestedConditions(disc)
 
 	discriminatorPropName := disc.PropertyName.TFSchemaName
 	for i := range attrs {
@@ -49,8 +56,8 @@ func enhanceCurrentLevel(attrs Attributes, disc *Discriminator, isDataSource boo
 		if attr.TFSchemaName == discriminatorPropName {
 			continue
 		}
-		prose := nestedProse[attr.TFSchemaName]
-		if attr.Description == nil && len(prose) == 0 {
+		conditions := nestedConditions[attr.TFSchemaName]
+		if attr.Description == nil && len(conditions) == 0 {
 			continue
 		}
 
@@ -63,7 +70,7 @@ func enhanceCurrentLevel(attrs Attributes, disc *Discriminator, isDataSource boo
 				parts = append(parts, prefix)
 			}
 		}
-		parts = append(parts, prose...)
+		parts = append(parts, nestedConditionSentences(conditions, isDataSource || attr.ComputedOptionalRequired == Computed)...)
 		if attr.Description != nil {
 			parts = append(parts, *attr.Description)
 		}
@@ -72,34 +79,59 @@ func enhanceCurrentLevel(attrs Attributes, disc *Discriminator, isDataSource boo
 	}
 }
 
-// buildNestedConditionProse returns, per attribute TF schema name, the plain-prose sentences
-// describing when the attribute is required or allowed by variant-scoped nested discriminators
-// (a variant of a discriminator carrying its own discriminator), e.g.
-// `Must be set when type is "OTEL" and auth_type is "HEADER".` for resources and
-// `Applies when ...` for data sources. Attributes only allowed by a nested variant get
-// `Optional when ...` (or `Applies when ...` for data sources), except when they are governed
-// by an even deeper discriminator, which emits the sentences itself with the full ancestor
-// conditions. Sentences are sorted for deterministic output.
-func buildNestedConditionProse(disc *Discriminator, isDataSource bool) map[string][]string {
-	prose := make(map[string][]string)
+// nestedConditionSentences words each nested condition like the generated validator errors.
+// Read-only leaves (computed-only attributes and all data source attributes) are not configurable,
+// so every condition on them uses `Applies when ...`; writable ones distinguish
+// `Must be set when ...` (required by the nested variant) from `Optional when ...`
+// (allowed only). Entries arrive sorted by condition, so output is deterministic.
+func nestedConditionSentences(conditions []nestedCondition, readOnly bool) []string {
+	sentences := make([]string, 0, len(conditions))
+	seen := make(map[string]bool, len(conditions))
+	for _, c := range conditions {
+		var sentence string
+		switch {
+		case readOnly:
+			sentence = fmt.Sprintf("Applies when %s.", c.condition)
+		case c.required:
+			sentence = fmt.Sprintf("Must be set when %s.", c.condition)
+		default:
+			sentence = fmt.Sprintf("Optional when %s.", c.condition)
+		}
+		if !seen[sentence] {
+			seen[sentence] = true
+			sentences = append(sentences, sentence)
+		}
+	}
+	return sentences
+}
+
+// buildNestedConditions returns, per attribute TF schema name, the conditions under which
+// variant-scoped nested discriminators require or allow it (a variant of a discriminator carrying
+// its own discriminator), e.g. `type is "OTEL" and auth_type is "HEADER"`. Attributes governed by
+// an even deeper discriminator only get entries at that deepest level, with the full ancestor
+// conditions. Entries are sorted by condition for deterministic output.
+func buildNestedConditions(disc *Discriminator) map[string][]nestedCondition {
+	conditions := make(map[string][]nestedCondition)
 	for _, typeName := range slices.Sorted(maps.Keys(disc.Mapping)) {
 		variant := disc.Mapping[typeName]
 		if variant.Discriminator == nil {
 			continue
 		}
 		condition := fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
-		collectNestedConditionProse(prose, variant.Discriminator, condition, isDataSource)
+		collectNestedConditions(conditions, variant.Discriminator, condition)
 	}
-	for name := range prose {
-		slices.Sort(prose[name])
+	for name := range conditions {
+		slices.SortFunc(conditions[name], func(a, b nestedCondition) int {
+			return strings.Compare(a.condition, b.condition)
+		})
 	}
-	return prose
+	return conditions
 }
 
-// collectNestedConditionProse walks a nested discriminator tree, appending prose sentences for
-// each attribute governed by its variants. ancestorCond carries the accumulated parent
-// conditions, e.g. `type is "OTEL"`.
-func collectNestedConditionProse(prose map[string][]string, nested *Discriminator, ancestorCond string, isDataSource bool) {
+// collectNestedConditions walks a nested discriminator tree, appending condition entries for each
+// attribute governed by its variants. ancestorCond carries the accumulated parent conditions,
+// e.g. `type is "OTEL"`.
+func collectNestedConditions(conditions map[string][]nestedCondition, nested *Discriminator, ancestorCond string) {
 	for _, typeName := range slices.Sorted(maps.Keys(nested.Mapping)) {
 		variant := nested.Mapping[typeName]
 		condition := fmt.Sprintf("%s and %s is %q", ancestorCond, nested.PropertyName.TFSchemaName, typeName)
@@ -110,32 +142,18 @@ func collectNestedConditionProse(prose map[string][]string, nested *Discriminato
 			required := slices.ContainsFunc(variant.Required, func(r DiscriminatorAttrName) bool {
 				return r.TFSchemaName == attrName.TFSchemaName
 			})
-			switch {
-			case required:
-				prose[attrName.TFSchemaName] = append(prose[attrName.TFSchemaName], nestedConditionSentence(condition, isDataSource, true))
-			case !governedByDeeperVariant(variant.Discriminator, attrName.TFSchemaName):
-				// Attributes governed by a deeper discriminator get their sentences from
+			if required || !governedByDeeperVariant(variant.Discriminator, attrName.TFSchemaName) {
+				// Attributes governed by a deeper discriminator get their entries from
 				// that deeper level, which includes this condition as an ancestor.
-				prose[attrName.TFSchemaName] = append(prose[attrName.TFSchemaName], nestedConditionSentence(condition, isDataSource, false))
+				conditions[attrName.TFSchemaName] = append(conditions[attrName.TFSchemaName], nestedCondition{
+					condition: condition,
+					required:  required,
+				})
 			}
 		}
 		if variant.Discriminator != nil {
-			collectNestedConditionProse(prose, variant.Discriminator, condition, isDataSource)
+			collectNestedConditions(conditions, variant.Discriminator, condition)
 		}
-	}
-}
-
-// nestedConditionSentence words the nested condition like the generated validator errors,
-// e.g. `Must be set when type is "OTEL" and auth_type is "HEADER".` Data sources are read-only,
-// so they always use `Applies when ...`.
-func nestedConditionSentence(condition string, isDataSource, required bool) string {
-	switch {
-	case isDataSource:
-		return fmt.Sprintf("Applies when %s.", condition)
-	case required:
-		return fmt.Sprintf("Must be set when %s.", condition)
-	default:
-		return fmt.Sprintf("Optional when %s.", condition)
 	}
 }
 

@@ -251,3 +251,43 @@ func TestEnhanceDescriptions_NestedCondition_DeeperLevel(t *testing.T) {
 
 	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER" and mode is "FAST".`, *attrs[0].Description)
 }
+
+// TestEnhanceDescriptions_NestedCondition_ReadOnlyLeaf checks that computed-only nested leaves are
+// not configurable, so their conditions use "Applies when" instead of "Must be set when", while
+// optional+computed leaves stay writable ("Must be set when").
+func TestEnhanceDescriptions_NestedCondition_ReadOnlyLeaf(t *testing.T) {
+	disc := &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"DataCatalog": {
+				Allowed: []codespec.DiscriminatorAttrName{
+					codespec.NewDiscriminatorAttrName("catalogProvider"),
+					codespec.NewDiscriminatorAttrName("databricks"),
+					codespec.NewDiscriminatorAttrName("snowflake"),
+				},
+				Discriminator: &codespec.Discriminator{
+					PropertyName: codespec.NewDiscriminatorAttrName("catalogProvider"),
+					Mapping: map[string]codespec.DiscriminatorType{
+						"DATABRICKS_UNITY": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("databricks")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("databricks")},
+						},
+						"SNOWFLAKE_HORIZON": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("snowflake")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("snowflake")},
+						},
+					},
+				},
+			},
+		},
+	}
+	attrs := codespec.Attributes{
+		{TFSchemaName: "databricks", ComputedOptionalRequired: codespec.Computed},
+		{TFSchemaName: "snowflake", ComputedOptionalRequired: codespec.ComputedOptional},
+	}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+	assert.Equal(t, `Optional for type: DataCatalog. Applies when type is "DataCatalog" and catalog_provider is "DATABRICKS_UNITY".`, *attrs[0].Description)
+	assert.Equal(t, `Optional for type: DataCatalog. Must be set when type is "DataCatalog" and catalog_provider is "SNOWFLAKE_HORIZON".`, *attrs[1].Description)
+}
