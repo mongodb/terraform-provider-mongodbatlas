@@ -22,9 +22,14 @@ const (
 	defaultDeleteTimeoutDoc = "30m"
 )
 
-// awsVpcIDRegex matches AWS VPC IDs (`vpc-` plus 8 or 17 hexadecimal characters, covering IDs
-// issued before and after AWS extended the length).
-var awsVpcIDRegex = regexp.MustCompile(`^vpc-[0-9a-f]{8,17}$`)
+// awsVpcIDRegex matches AWS VPC IDs (`vpc-` plus either 8 or 17 hexadecimal characters,
+// the only lengths AWS issues; lengths in between would never match a real VPC and would
+// silently burn the discovery timeout).
+var awsVpcIDRegex = regexp.MustCompile(`^vpc-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
+
+// awsPeeringConnectionIDRegex matches AWS peering connection IDs (`pcx-` plus either 8 or
+// 17 hexadecimal characters, the only lengths AWS issues).
+var awsPeeringConnectionIDRegex = regexp.MustCompile(`^pcx-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
 
 func ResourceSchema(ctx context.Context) schema.Schema {
 	return schema.Schema{
@@ -64,6 +69,16 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 					stringplanmodifier.RequiresReplace(),
 				},
 				MarkdownDescription: "AWS VPC that sent the peering request. The incoming request is matched by this VPC and the value is part of the accept challenge sent to Atlas. Only one pending request per VPC is expected.",
+			},
+			"aws_peering_connection_id": schema.StringAttribute{
+				Optional: true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(awsPeeringConnectionIDRegex, "must be an AWS peering connection ID in the format `pcx-...`"),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				MarkdownDescription: "AWS peering connection ID (`pcx-...`) of the request to track, e.g. the `id` attribute of the companion `aws_vpc_peering_connection` resource. When set, discovery matches only this exact request, so it is deterministic even when the requester VPC has other peering requests toward several Atlas stream processing regions; changing it forces replacement. Leave it unset for requests created outside Terraform (e.g. Confluent) and use `accepter_vpc_id` to disambiguate those instead.",
 			},
 			"accepter_vpc_id": schema.StringAttribute{
 				Optional: true,
@@ -128,10 +143,14 @@ type TFModelDS struct {
 	ExpirationTime     types.String `tfsdk:"expiration_time"`
 }
 
-// TFModel is the resource model; it adds the timeouts block on top of the data source model.
+// TFModel is the resource model; it adds the timeouts block and the optional
+// aws_peering_connection_id on top of the data source model. The connection ID is not part
+// of TFModelDS because it is a user-managed matching input, not API data, and the plural
+// data source does not expose it.
 type TFModel struct {
 	TFModelDS
-	Timeouts timeouts.Value `tfsdk:"timeouts"`
+	Timeouts               timeouts.Value `tfsdk:"timeouts"`
+	AWSPeeringConnectionID types.String   `tfsdk:"aws_peering_connection_id"`
 }
 
 // TFModelDSP is the root model of the plural data source.

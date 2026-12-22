@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/dsschema"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
@@ -47,21 +48,34 @@ const (
 )
 
 // listConnections returns all incoming VPC peering connections that the given requester
-// AWS account sent toward the project's Atlas VPC, iterating all pages.
-func listConnections(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID string) ([]admin.VPCPeeringConnection, error) {
-	return dsschema.AllPages(ctx, func(ctx context.Context, pageNum int) (dsschema.PaginateResponse[admin.VPCPeeringConnection], *http.Response, error) {
-		return api.ListVpcPeeringConnectionsWithParams(ctx, &admin.ListVpcPeeringConnectionsApiParams{
+// AWS account sent toward the project's Atlas VPC, iterating all pages. The HTTP response
+// of the first page is returned so callers can distinguish list-level failures (e.g. a
+// 404 when the project no longer exists) from an empty list.
+func listConnections(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID string) ([]admin.VPCPeeringConnection, *http.Response, error) {
+	var firstResp *http.Response
+	connections, err := dsschema.AllPages(ctx, func(ctx context.Context, pageNum int) (dsschema.PaginateResponse[admin.VPCPeeringConnection], *http.Response, error) {
+		resp, httpResp, pageErr := api.ListVpcPeeringConnectionsWithParams(ctx, &admin.ListVpcPeeringConnectionsApiParams{
 			GroupId:            projectID,
 			RequesterAccountId: &requesterAccountID,
 		}).PageNum(pageNum).Execute()
+		if pageNum == 1 {
+			firstResp = httpResp
+		}
+		return resp, httpResp, pageErr
 	})
+	return connections, firstResp, err
 }
 
 // FindConnection returns the incoming connection with the given name (the AWS `pcx-...`
-// peering connection ID), or nil when it is absent from the list.
+// peering connection ID), or nil when it is absent from the list. A project that no longer
+// exists fails the list with a 404, which also counts as absent, so Read and Delete treat
+// it like any other missing connection instead of failing; other list errors are propagated.
 func FindConnection(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, connectionID string) (*admin.VPCPeeringConnection, error) {
-	connections, err := listConnections(ctx, api, projectID, requesterAccountID)
+	connections, listResp, err := listConnections(ctx, api, projectID, requesterAccountID)
 	if err != nil {
+		if validate.StatusNotFound(listResp) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return findConnectionByName(connections, connectionID), nil
@@ -106,21 +120,53 @@ func findConnectionByVpc(connections []admin.VPCPeeringConnection, requesterVpcI
 	return activeMatch
 }
 
+// errAmbiguousActiveConnection is returned when discovery, without an exact
+// aws_peering_connection_id to bind to, would fall back to adopting an already active
+// connection. Adopting it silently can track the wrong request (e.g. a stale record left
+// behind by an out-of-band deletion and recreation of the AWS peering request for the same
+// VPC pair), so the user decides: import the connection or retry once Atlas discovers the
+// new request.
+func errAmbiguousActiveConnection(connectionID string) error {
+	return fmt.Errorf("found the already active inbound VPC peering connection %s while waiting for the request to be discovered: if this is the connection you intend to track, import it (terraform import); otherwise wait for Atlas to discover the new request (its periodic scan runs about every 5 minutes) and apply again, or bind the request by setting aws_peering_connection_id", connectionID)
+}
+
 // WaitConnectionDiscovered polls the list of incoming connections until the peering
 // request from the given requester VPC appears. Atlas merges discovered AWS requests
 // into the list with a periodic server-side scan, so the request only shows up
-// asynchronously after AWS created it. When accepterVpcID is not empty, only requests
-// accepted by that Atlas VPC count as discovered.
-func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, requesterVpcID, accepterVpcID string, timeout, pollInterval time.Duration) (*admin.VPCPeeringConnection, error) {
+// asynchronously after AWS created it. When awsPeeringConnectionID is set, discovery is
+// bound to that exact request: a pending or already active record for the ID counts as
+// discovered (safe, because AWS never reuses peering connection IDs), and a terminal
+// status for the ID fails immediately since the request can never be accepted again.
+// When it is not set, requests are matched by VPC pair (narrowed by accepterVpcID when
+// set): a pending request is adopted, while an already active one returns
+// errAmbiguousActiveConnection instead of being adopted silently.
+func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, requesterVpcID, accepterVpcID, awsPeeringConnectionID string, timeout, pollInterval time.Duration) (*admin.VPCPeeringConnection, error) {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{StateNotFound},
 		Target:  []string{StateFound},
 		Refresh: func() (any, string, error) {
-			connections, err := listConnections(ctx, api, projectID, requesterAccountID)
+			connections, _, err := listConnections(ctx, api, projectID, requesterAccountID)
 			if err != nil {
 				return nil, "", err
 			}
+			if awsPeeringConnectionID != "" {
+				conn := findConnectionByName(connections, awsPeeringConnectionID)
+				if conn == nil {
+					return struct{}{}, StateNotFound, nil
+				}
+				// A terminal status other than active means the bound request is dead
+				// (e.g. it expired): waiting longer is pointless because a new request
+				// gets a new ID. An active status counts as discovered (recovery of a
+				// previously accepted request).
+				if state, terminal := connectionState(conn); terminal && conversion.SafeValue(conn.CloudStatus) != CloudStatusActive {
+					return conn, state, terminalStateError(projectID, conn)
+				}
+				return conn, StateFound, nil
+			}
 			if conn := findConnectionByVpc(connections, requesterVpcID, accepterVpcID); conn != nil {
+				if conversion.SafeValue(conn.CloudStatus) == CloudStatusActive {
+					return nil, "", errAmbiguousActiveConnection(conversion.SafeValue(conn.Name))
+				}
 				return conn, StateFound, nil
 			}
 			// The marker result must be non-nil: retry.StateChangeConf ignores the state
@@ -181,26 +227,37 @@ func WaitConnectionActive(ctx context.Context, api admin.StreamsAPI, projectID, 
 		return nil, err
 	}
 	conn, _ := result.(*admin.VPCPeeringConnection)
-	if conn == nil || conversion.SafeValue(conn.CloudStatus) != CloudStatusActive {
+	// A failed local status is reported as failure even when the cloud status is already
+	// active: the Atlas-side failure and its status message must not be suppressed.
+	if conn == nil || conversion.SafeValue(conn.CloudStatus) != CloudStatusActive || localStatusFailed(conn) {
 		return nil, terminalStateError(projectID, conn)
 	}
 	return conn, nil
 }
 
-// connectionState maps the connection's cloud status to the state used by the pollers
-// and reports whether the status is terminal. A terminal cloud status is any value other
+// localStatusFailed reports whether the connection has an Atlas-side failed local status
+// (e.g. when the acceptance plan exhausts its retries, localStatus becomes UPDATE_FAILED
+// with a status message). Success must never suppress it, regardless of the cloud status.
+func localStatusFailed(conn *admin.VPCPeeringConnection) bool {
+	switch conversion.SafeValue(conn.LocalStatus) {
+	case LocalStatusScanFailed, LocalStatusUpdateFailed:
+		return true
+	}
+	return false
+}
+
+// connectionState maps the connection's statuses to the state used by the pollers and
+// reports whether the status is terminal. A failed Atlas-side local status is terminal
+// regardless of the cloud status. Otherwise a terminal cloud status is any value other
 // than active and the AWS in-progress values (pending-acceptance, provisioning, and any
-// status the API has not reported yet). An Atlas-side failed local status is also
-// terminal: e.g. when the acceptance plan exhausts its retries, localStatus becomes
-// UPDATE_FAILED with a status message while cloudStatus stays pending-acceptance.
+// status the API has not reported yet).
 func connectionState(conn *admin.VPCPeeringConnection) (string, bool) {
+	if localStatusFailed(conn) {
+		return conversion.SafeValue(conn.LocalStatus), true
+	}
 	switch cloudStatus := conversion.SafeValue(conn.CloudStatus); cloudStatus {
 	case CloudStatusActive, CloudStatusFailed, CloudStatusExpired, CloudStatusRejected, CloudStatusDeleted:
 		return cloudStatus, true
-	}
-	switch localStatus := conversion.SafeValue(conn.LocalStatus); localStatus {
-	case LocalStatusScanFailed, LocalStatusUpdateFailed:
-		return localStatus, true
 	}
 	return StatePending, false
 }

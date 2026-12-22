@@ -12,6 +12,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
@@ -65,7 +66,7 @@ func TestAccStreamRSInboundVpcPeeringConnection_basic(t *testing.T) {
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName),
+				Config: configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName, false),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkExists(resourceName),
 					resource.TestCheckResourceAttrSet(resourceName, "id"),
@@ -88,7 +89,25 @@ func TestAccStreamRSInboundVpcPeeringConnection_basic(t *testing.T) {
 					}),
 				},
 			},
-			acc.TestStepCheckEmptyPlan(configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName)),
+			acc.TestStepCheckEmptyPlan(configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName, false)),
+			{
+				// Setting accepter_vpc_id to the Atlas VPC the request targets must converge
+				// without replacement: the computed value is already the same.
+				Config: configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName, true),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.TestCheckResourceAttrPair(resourceName, "accepter_vpc_id", "data.mongodbatlas_stream_account_details.test", "vpc_id"),
+			},
+			{
+				// Removing the attribute must not replace the resource either: the computed
+				// value is retained in state.
+				Config: configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName, false),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.TestCheckResourceAttrPair(resourceName, "accepter_vpc_id", "data.mongodbatlas_stream_account_details.test", "vpc_id"),
+			},
 			{
 				ResourceName:      resourceName,
 				ImportStateIdFunc: importStateIDFunc(resourceName),
@@ -142,6 +161,18 @@ func TestAccStreamRSInboundVpcPeeringConnection_invalidAttributes(t *testing.T) 
 			fields:       `requester_account_id = "123456789012"` + "\n" + `requester_vpc_id = "0abc123def4567890"`,
 			expectedAttr: "requester_vpc_id",
 		},
+		"vpc ID with invalid length": {
+			fields:       `requester_account_id = "123456789012"` + "\n" + `requester_vpc_id = "vpc-12345678a"`,
+			expectedAttr: "requester_vpc_id",
+		},
+		"peering ID without pcx prefix": {
+			fields:       `requester_account_id = "123456789012"` + "\n" + `requester_vpc_id = "vpc-0abc123def4567890"` + "\n" + `aws_peering_connection_id = "0abc123def4567890"`,
+			expectedAttr: "aws_peering_connection_id",
+		},
+		"peering ID with invalid length": {
+			fields:       `requester_account_id = "123456789012"` + "\n" + `requester_vpc_id = "vpc-0abc123def4567890"` + "\n" + `aws_peering_connection_id = "pcx-12345678a"`,
+			expectedAttr: "aws_peering_connection_id",
+		},
 	}
 
 	for name, tc := range tests {
@@ -166,8 +197,13 @@ func TestAccStreamRSInboundVpcPeeringConnection_invalidAttributes(t *testing.T) 
 // Atlas-side account details, the customer-side AWS peering request whose account is derived from
 // the AWS credentials, the resource that accepts it, and the plural data source. atlasRegion is
 // the US_EAST_1-style name for the cluster and account details; workspaceRegion is the city-based
-// streams name (e.g. VIRGINIA_USA) for the workspace's data_process_region.
-func configInboundVpcPeeringConnection(clusterInfo *acc.ClusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName string) string {
+// streams name (e.g. VIRGINIA_USA) for the workspace's data_process_region. setAccepterVpcID
+// toggles the optional accepter_vpc_id attribute.
+func configInboundVpcPeeringConnection(clusterInfo *acc.ClusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName string, setAccepterVpcID bool) string {
+	accepterVpcIDAttr := ""
+	if setAccepterVpcID {
+		accepterVpcIDAttr = "\n\t\taccepter_vpc_id = data.mongodbatlas_stream_account_details.test.vpc_id"
+	}
 	return acc.ConfigAWSProviderWithTags() + clusterInfo.TerraformStr + fmt.Sprintf(`
 	data "aws_caller_identity" "current" {}
 
@@ -201,7 +237,9 @@ func configInboundVpcPeeringConnection(clusterInfo *acc.ClusterInfo, projectID, 
 	resource "mongodbatlas_stream_inbound_vpc_peering_connection" "test" {
 		project_id           = %[1]q
 		requester_account_id = data.aws_caller_identity.current.account_id
-		requester_vpc_id     = %[6]q
+		requester_vpc_id     = %[6]q%[7]s
+		# Binding the request by ID makes discovery deterministic.
+		aws_peering_connection_id = aws_vpc_peering_connection.test.id
 
 		# Depending on the cluster also ensures the connection is deleted before the Atlas
 		# network container is destroyed.
@@ -214,7 +252,7 @@ func configInboundVpcPeeringConnection(clusterInfo *acc.ClusterInfo, projectID, 
 
 		depends_on = [mongodbatlas_stream_inbound_vpc_peering_connection.test]
 	}
-	`, projectID, workspaceName, workspaceRegion, atlasRegion, clusterInfo.ResourceName, requesterVpcID)
+	`, projectID, workspaceName, workspaceRegion, atlasRegion, clusterInfo.ResourceName, requesterVpcID, accepterVpcIDAttr)
 }
 
 // preCheckStreamVPCAWS validates the environment variables the test needs. AWS_VPC_ID must be a

@@ -62,7 +62,7 @@ func TestWaitConnectionDiscovered(t *testing.T) {
 		paginated(expiredConnection, pendingConnection),
 	)
 
-	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", time.Minute, testPollInterval)
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", "", time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, dummyConnectionID, conn.GetName())
@@ -84,29 +84,17 @@ func TestWaitConnectionDiscoveredIgnoresStaleConnections(t *testing.T) {
 		paginated(expiredConnection, pendingConnection),
 	)
 
-	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", time.Minute, testPollInterval)
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", "", time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, dummyConnectionID, conn.GetName())
 }
 
-func TestWaitConnectionDiscoveredActiveFallback(t *testing.T) {
-	var (
-		m               = mockadmin.NewStreamsAPI(t)
-		activeConn      = admin.VPCPeeringConnection{Name: new(dummyConnectionID), RequesterVpcId: new(dummyRequesterVpcID), CloudStatus: new("active")}
-		expiredPrevious = admin.VPCPeeringConnection{Name: new("pcx-expired"), RequesterVpcId: new(dummyRequesterVpcID), CloudStatus: new("expired")}
-	)
-
-	// A previous run accepted the connection but did not record the state: the active
-	// connection counts as discovered so Create is idempotent, and an expired one from
-	// the same VPC does not win.
-	expectList(m, paginated(expiredPrevious, activeConn))
-
-	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", time.Minute, testPollInterval)
-	require.NoError(t, err)
-	require.NotNil(t, conn)
-	assert.Equal(t, dummyConnectionID, conn.GetName())
-}
+// TestWaitConnectionDiscoveredActiveFallback was removed: without a bound
+// aws_peering_connection_id, an already active connection now fails closed (see
+// TestWaitConnectionDiscoveredUnboundActiveFailsClosed) instead of being adopted; the
+// recovery of a previously accepted request is covered by
+// TestWaitConnectionDiscoveredBoundIDActiveRecovery.
 
 func TestWaitConnectionDiscoveredAccepterFilter(t *testing.T) {
 	var (
@@ -123,7 +111,7 @@ func TestWaitConnectionDiscoveredAccepterFilter(t *testing.T) {
 	// destroy).
 	expectList(m, paginated(usEastConnection), paginated(usEastConnection, euWestPendingConn))
 
-	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, euWestAccepterVpcID, time.Minute, testPollInterval)
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, euWestAccepterVpcID, "", time.Minute, testPollInterval)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	assert.Equal(t, dummyConnectionID, conn.GetName())
@@ -141,7 +129,7 @@ func TestWaitConnectionDiscoveredAccepterFilterSkipsOtherAccepters(t *testing.T)
 	// request toward the configured accepter VPC ends the wait.
 	expectListAlways(m, paginated(usEastPendingConn))
 
-	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, euWestAccepterVpcID, 300*time.Millisecond, testPollInterval)
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, euWestAccepterVpcID, "", 300*time.Millisecond, testPollInterval)
 	require.Error(t, err)
 }
 
@@ -149,8 +137,84 @@ func TestWaitConnectionDiscoveredTimeout(t *testing.T) {
 	m := mockadmin.NewStreamsAPI(t)
 	expectListAlways(m, paginated())
 
-	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", 300*time.Millisecond, testPollInterval)
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", "", 300*time.Millisecond, testPollInterval)
 	require.Error(t, err)
+}
+
+func TestWaitConnectionDiscoveredBoundID(t *testing.T) {
+	var (
+		m                = mockadmin.NewStreamsAPI(t)
+		activeSamePair   = admin.VPCPeeringConnection{Name: new("pcx-stale"), RequesterVpcId: new(dummyRequesterVpcID), CloudStatus: new("active")}
+		boundPendingConn = admin.VPCPeeringConnection{Name: new(dummyConnectionID), RequesterVpcId: new(dummyRequesterVpcID), CloudStatus: new("pending-acceptance")}
+		otherPendingConn = admin.VPCPeeringConnection{Name: new("pcx-other"), RequesterVpcId: new(dummyRequesterVpcID), CloudStatus: new("pending-acceptance")}
+	)
+
+	// With the request bound by ID, an already active connection for the same VPC pair (a
+	// stale record from an out-of-band deletion and recreation of the request) must not be
+	// adopted, and other pending requests for the same VPC are ignored: only the record
+	// named after the bound ID ends the wait.
+	expectList(m,
+		paginated(activeSamePair, otherPendingConn),
+		paginated(activeSamePair, boundPendingConn),
+	)
+
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", dummyConnectionID, time.Minute, testPollInterval)
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.Equal(t, dummyConnectionID, conn.GetName())
+}
+
+func TestWaitConnectionDiscoveredBoundIDActiveRecovery(t *testing.T) {
+	var (
+		m               = mockadmin.NewStreamsAPI(t)
+		boundActiveConn = admin.VPCPeeringConnection{Name: new(dummyConnectionID), RequesterVpcId: new(dummyRequesterVpcID), CloudStatus: new("active")}
+	)
+
+	// A previous run accepted the bound request but did not record the state: the active
+	// record for the exact bound ID counts as discovered, so Create stays idempotent.
+	expectList(m, paginated(boundActiveConn))
+
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", dummyConnectionID, time.Minute, testPollInterval)
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.Equal(t, dummyConnectionID, conn.GetName())
+}
+
+func TestWaitConnectionDiscoveredBoundIDTerminal(t *testing.T) {
+	var (
+		m                = mockadmin.NewStreamsAPI(t)
+		boundExpiredConn = admin.VPCPeeringConnection{
+			Name:           new(dummyConnectionID),
+			RequesterVpcId: new(dummyRequesterVpcID),
+			CloudStatus:    new("expired"),
+			StatusMessage:  new("the request expired before it was accepted"),
+		}
+	)
+
+	// A terminal status for the bound ID ends the wait immediately: the request can never
+	// be accepted again, so polling until the timeout would be pointless.
+	expectList(m, paginated(boundExpiredConn))
+
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", dummyConnectionID, time.Minute, testPollInterval)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), dummyConnectionID)
+	assert.Contains(t, err.Error(), "expired")
+}
+
+func TestWaitConnectionDiscoveredUnboundActiveFailsClosed(t *testing.T) {
+	var (
+		m              = mockadmin.NewStreamsAPI(t)
+		activeSamePair = admin.VPCPeeringConnection{Name: new("pcx-stale"), RequesterVpcId: new(dummyRequesterVpcID), CloudStatus: new("active")}
+	)
+
+	// Without a bound ID, an already active connection for the same VPC pair may be a stale
+	// record: discovery must fail closed with actionable guidance instead of adopting it.
+	expectList(m, paginated(activeSamePair))
+
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", "", time.Minute, testPollInterval)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "pcx-stale")
+	assert.Contains(t, err.Error(), "aws_peering_connection_id")
 }
 
 func TestWaitConnectionActive(t *testing.T) {
@@ -212,6 +276,56 @@ func TestWaitConnectionActiveDisappeared(t *testing.T) {
 	_, err := streaminboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found while waiting for it to become active")
+}
+
+func TestWaitConnectionActiveWithLocalFailed(t *testing.T) {
+	m := mockadmin.NewStreamsAPI(t)
+	// A connection whose cloud status is already active but whose Atlas-side processing
+	// failed: success must not suppress the local failure and its status message.
+	mixedConnection := admin.VPCPeeringConnection{
+		Name:          new(dummyConnectionID),
+		CloudStatus:   new(streaminboundvpcpeeringconnection.CloudStatusActive),
+		LocalStatus:   new(streaminboundvpcpeeringconnection.LocalStatusUpdateFailed),
+		StatusMessage: new("acceptance failed: route table update error"),
+	}
+	expectList(m, paginated(mixedConnection))
+
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionActive(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID, time.Minute, testPollInterval)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), streaminboundvpcpeeringconnection.LocalStatusUpdateFailed)
+	assert.Contains(t, err.Error(), "acceptance failed: route table update error")
+}
+
+func TestFindConnectionProjectNotFound(t *testing.T) {
+	m := mockadmin.NewStreamsAPI(t)
+	// A deleted project fails the list with a 404: the connection counts as absent, so
+	// Read and Delete treat it like any other missing connection.
+	notFoundErr := admin.GenericOpenAPIError{}
+	notFoundErr.SetError(`{"errorCode": "RESOURCE_NOT_FOUND", "detail": "Cannot find resource"}`)
+
+	m.EXPECT().ListVpcPeeringConnectionsWithParams(mock.Anything, mock.Anything).
+		Return(admin.ListVpcPeeringConnectionsApiRequest{ApiService: m}).Once()
+	m.EXPECT().ListVpcPeeringConnectionsExecute(mock.Anything).Once().
+		Return(nil, &http.Response{StatusCode: http.StatusNotFound}, &notFoundErr)
+
+	conn, err := streaminboundvpcpeeringconnection.FindConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID)
+	require.NoError(t, err)
+	assert.Nil(t, conn)
+}
+
+func TestFindConnectionOtherErrorsPropagated(t *testing.T) {
+	m := mockadmin.NewStreamsAPI(t)
+	// List errors other than GROUP_NOT_FOUND must not be turned into an absent connection.
+	forbiddenErr := admin.GenericOpenAPIError{}
+	forbiddenErr.SetError(`{"errorCode": "USER_UNAUTHORIZED", "detail": "forbidden"}`)
+
+	m.EXPECT().ListVpcPeeringConnectionsWithParams(mock.Anything, mock.Anything).
+		Return(admin.ListVpcPeeringConnectionsApiRequest{ApiService: m}).Once()
+	m.EXPECT().ListVpcPeeringConnectionsExecute(mock.Anything).Once().
+		Return(nil, &http.Response{StatusCode: http.StatusForbidden}, &forbiddenErr)
+
+	_, err := streaminboundvpcpeeringconnection.FindConnection(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyConnectionID)
+	require.Error(t, err)
 }
 
 func TestWaitConnectionDeleted(t *testing.T) {

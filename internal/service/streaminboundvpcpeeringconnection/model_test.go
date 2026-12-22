@@ -127,7 +127,7 @@ func TestNewTFModelCustomTimeoutsOverrideDefault(t *testing.T) {
 		CloudStatus: new(streaminboundvpcpeeringconnection.CloudStatusActive),
 	}
 
-	resultModel := streaminboundvpcpeeringconnection.NewTFModel(dummyProjectID, sdkResp, &userConfiguredTimeouts)
+	resultModel := streaminboundvpcpeeringconnection.NewTFModel(dummyProjectID, sdkResp, &userConfiguredTimeouts, "")
 	require.NotNil(t, resultModel)
 	assert.Equal(t, userConfiguredTimeouts, resultModel.Timeouts)
 

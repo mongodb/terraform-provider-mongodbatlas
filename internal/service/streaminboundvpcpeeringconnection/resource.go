@@ -54,6 +54,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 	// An unknown value means the user did not set the attribute, so discovery is not filtered
 	// by accepter VPC.
 	accepterVpcID := plan.AccepterVpcID.ValueString()
+	awsPeeringConnectionID := plan.AWSPeeringConnectionID.ValueString()
 
 	createTimeout, diags := plan.Timeouts.Create(ctx, DefaultCreateTimeout)
 	resp.Diagnostics.Append(diags...)
@@ -64,7 +65,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 	// Discovery and activation share the create timeout budget: the activation wait gets
 	// the time discovery did not consume.
 	start := time.Now()
-	conn, err := WaitConnectionDiscovered(ctx, api, projectID, requesterAccountID, requesterVpcID, accepterVpcID, createTimeout, discoveryPollInterval)
+	conn, err := WaitConnectionDiscovered(ctx, api, projectID, requesterAccountID, requesterVpcID, accepterVpcID, awsPeeringConnectionID, createTimeout, discoveryPollInterval)
 	if err != nil {
 		resp.Diagnostics.AddError("error waiting for the inbound VPC peering connection request to be discovered", err.Error())
 		return
@@ -77,11 +78,10 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 	// the request stays pending-acceptance but accept silently no-ops, so retrying can never
 	// succeed. The only recovery is a new AWS peering request, which Atlas discovers as a new
 	// connection with local status NONE.
-	switch localStatus := conversion.SafeValue(conn.LocalStatus); localStatus {
-	case LocalStatusScanFailed, LocalStatusUpdateFailed:
+	if localStatusFailed(conn) {
 		resp.Diagnostics.AddError("cannot accept the inbound VPC peering connection",
 			fmt.Sprintf("the connection %s has local status %s with status message %q: Atlas will not process the acceptance. Recreate the aws_vpc_peering_connection to send a new request and apply again.",
-				connectionID, localStatus, conversion.SafeValue(conn.StatusMessage)))
+				connectionID, conversion.SafeValue(conn.LocalStatus), conversion.SafeValue(conn.StatusMessage)))
 		return
 	}
 
@@ -109,7 +109,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &plan.Timeouts))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &plan.Timeouts, awsPeeringConnectionID))...)
 }
 
 func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -133,7 +133,7 @@ func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &state.Timeouts))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &state.Timeouts, state.AWSPeeringConnectionID.ValueString()))...)
 }
 
 // Update is a no-op: every configurable attribute is create-only and marked
