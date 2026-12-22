@@ -22,8 +22,10 @@ var (
 	// conditionSentenceRegex matches exactly the nested-discriminator condition sentences generated
 	// by codespec: a Registry label prefix followed by at least two `<tf_name> is "<quoted>"`
 	// clauses joined by " and " (values may contain escaped quotes or periods). Arbitrary prose
-	// that merely starts with similar words does not match, so it is preserved as-is.
-	conditionSentenceRegex = regexp.MustCompile(`^(Must be set when|Optional when|Applies when) ((?:\w+ is "(?:[^"\\]|\\.)*")(?: and \w+ is "(?:[^"\\]|\\.)*")+)\.\s*`)
+	// that merely starts with similar words does not match, so it is preserved as-is. The first
+	// clause is captured separately (name in group 3, value in group 4) so it can be validated
+	// against the attribute's parent prefixes before the sentence is consumed.
+	conditionSentenceRegex = regexp.MustCompile(`^(Must be set when|Optional when|Applies when) ((\w+) is "((?:[^"\\]|\\.)*)"(?: and \w+ is "(?:[^"\\]|\\.)*")+)\.\s*`)
 	conditionLabelByPrefix = map[string]string{
 		"Must be set when": "Required when",
 		"Optional when":    "Optional when",
@@ -198,7 +200,7 @@ func collectAttributeBlock(lines []string, afterHeading, schemaEnd int) (attrSta
 
 func parseAttributeLine(match []string) parsedAttribute {
 	prefixes, description := extractPrefixes(match[3])
-	conditions, description := extractConditionSentences(description)
+	conditions, description := extractConditionSentences(description, prefixes)
 	return parsedAttribute{
 		name:        match[1],
 		typeInfo:    match[2],
@@ -210,23 +212,39 @@ func parseAttributeLine(match []string) parsedAttribute {
 }
 
 // extractConditionSentences strips leading nested-discriminator condition sentences (only after the
-// root prefixes have been removed) and returns them as Registry labels. The condition text is kept
-// verbatim, including both selectors. Anything that does not match the exact generated pattern —
-// e.g. the omitted-selector default prose or link suffixes — stays in the remaining description.
-func extractConditionSentences(description string) (conditions []parsedCondition, remaining string) {
+// root prefixes have been removed) and returns them as Registry labels. A sentence is consumed only
+// when its first clause names one of this attribute's actual prefix discriminators and types — so
+// prose that merely looks like a condition, or a condition for another discriminator/value, is kept
+// verbatim together with everything after it. The condition text is kept verbatim, including both
+// selectors; anything that does not match — e.g. the omitted-selector default prose or link
+// suffixes — also stays in the remaining description.
+func extractConditionSentences(description string, prefixes []parsedPrefix) (conditions []parsedCondition, remaining string) {
 	remaining = description
 	for {
 		m := conditionSentenceRegex.FindStringSubmatch(remaining)
 		if m == nil {
 			return conditions, remaining
 		}
-		clauses := m[2]
+		if !conditionMatchesPrefixes(m[3], m[4], prefixes) {
+			return conditions, remaining
+		}
 		conditions = append(conditions, parsedCondition{
-			label:       conditionLabelByPrefix[m[1]] + " " + clauses,
-			firstClause: strings.SplitN(clauses, " and ", 2)[0],
+			label:       conditionLabelByPrefix[m[1]] + " " + m[2],
+			firstClause: fmt.Sprintf("%s is %q", m[3], m[4]),
 		})
 		remaining = strings.TrimPrefix(remaining, m[0])
 	}
+}
+
+func conditionMatchesPrefixes(name, value string, prefixes []parsedPrefix) bool {
+	for _, p := range prefixes {
+		for _, t := range p.types {
+			if name == p.discriminator && value == t {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isSectionBoundary(line string) bool {
