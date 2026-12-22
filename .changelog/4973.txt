@@ -1,0 +1,3 @@
+```release-note:enhancement
+resource/mongodbatlas_alert_configuration: Supports `OPERATIONS_CONTACT` and future notification types by removing the `notification.type_name` validation
+```
