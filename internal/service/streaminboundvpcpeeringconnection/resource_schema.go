@@ -66,8 +66,13 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 				MarkdownDescription: "AWS VPC that sent the peering request. The incoming request is matched by this VPC and the value is part of the accept challenge sent to Atlas. Only one pending request per VPC is expected.",
 			},
 			"accepter_vpc_id": schema.StringAttribute{
-				Computed:            true,
-				MarkdownDescription: "Atlas AWS VPC that accepts the request.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
+				},
+				MarkdownDescription: "Atlas AWS VPC that accepts the request. Set it to disambiguate when the requester VPC could peer with several Atlas stream processing regions, e.g. the regions of a multi-region workspace; the value is the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region.",
 			},
 			"accepter_account_id": schema.StringAttribute{
 				Computed:            true,

@@ -9,7 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/dsschema"
-	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
@@ -83,11 +82,16 @@ func findConnectionByName(connections []admin.VPCPeeringConnection, name string)
 // active one (e.g. a previous run accepted the request but did not record the state, and
 // AWS blocks a second request between the same VPC pair). Older connections with
 // terminal cloud statuses are ignored, so a stale record cannot be mistaken for the new
-// request while the Atlas scan has not discovered it yet.
-func findConnectionByVpc(connections []admin.VPCPeeringConnection, requesterVpcID string) *admin.VPCPeeringConnection {
+// request while the Atlas scan has not discovered it yet. When accepterVpcID is not
+// empty, only connections accepted by that Atlas VPC match, so a requester VPC that peers
+// with several Atlas stream processing regions cannot pick the wrong connection.
+func findConnectionByVpc(connections []admin.VPCPeeringConnection, requesterVpcID, accepterVpcID string) *admin.VPCPeeringConnection {
 	var activeMatch *admin.VPCPeeringConnection
 	for i := range connections {
 		if conversion.SafeValue(connections[i].RequesterVpcId) != requesterVpcID {
+			continue
+		}
+		if accepterVpcID != "" && conversion.SafeValue(connections[i].AccepterVpcId) != accepterVpcID {
 			continue
 		}
 		switch conversion.SafeValue(connections[i].CloudStatus) {
@@ -105,8 +109,9 @@ func findConnectionByVpc(connections []admin.VPCPeeringConnection, requesterVpcI
 // WaitConnectionDiscovered polls the list of incoming connections until the peering
 // request from the given requester VPC appears. Atlas merges discovered AWS requests
 // into the list with a periodic server-side scan, so the request only shows up
-// asynchronously after AWS created it.
-func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, requesterVpcID string, timeout, pollInterval time.Duration) (*admin.VPCPeeringConnection, error) {
+// asynchronously after AWS created it. When accepterVpcID is not empty, only requests
+// accepted by that Atlas VPC count as discovered.
+func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, requesterVpcID, accepterVpcID string, timeout, pollInterval time.Duration) (*admin.VPCPeeringConnection, error) {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{StateNotFound},
 		Target:  []string{StateFound},
@@ -115,7 +120,7 @@ func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, project
 			if err != nil {
 				return nil, "", err
 			}
-			if conn := findConnectionByVpc(connections, requesterVpcID); conn != nil {
+			if conn := findConnectionByVpc(connections, requesterVpcID, accepterVpcID); conn != nil {
 				return conn, StateFound, nil
 			}
 			// The marker result must be non-nil: retry.StateChangeConf ignores the state
@@ -214,16 +219,10 @@ func terminalStateError(projectID string, conn *admin.VPCPeeringConnection) erro
 		conversion.SafeValue(conn.CloudStatus), conversion.SafeValue(conn.LocalStatus), conversion.SafeValue(conn.StatusMessage), expirationTime)
 }
 
-// DeleteInboundVpcPeeringConnection deletes the connection and polls until it disappears
-// from the list of incoming connections. Atlas removes the record asynchronously once
-// its scan observes the peering gone in AWS, so a successful DELETE response alone does
-// not mean the connection is gone. A 404 on the delete call is treated as success.
-func DeleteInboundVpcPeeringConnection(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, connectionID string, timeout, pollInterval time.Duration) error {
-	resp, err := api.DeleteVpcPeeringConnection(ctx, projectID, connectionID).Execute()
-	if err != nil && !validate.StatusNotFound(resp) {
-		return err
-	}
-
+// WaitConnectionDeleted polls until the connection disappears from the list of incoming
+// connections. Atlas removes the record asynchronously once its scan observes the peering gone
+// in AWS, so a successful DELETE response alone does not mean the connection is gone.
+func WaitConnectionDeleted(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, connectionID string, timeout, pollInterval time.Duration) error {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{StateFound},
 		Target:  []string{}, // absence of the connection is the target: a nil refresh result completes the wait
@@ -240,6 +239,6 @@ func DeleteInboundVpcPeeringConnection(ctx context.Context, api admin.StreamsAPI
 		Timeout:      timeout,
 		PollInterval: pollInterval,
 	}
-	_, err = stateConf.WaitForStateContext(ctx)
+	_, err := stateConf.WaitForStateContext(ctx)
 	return err
 }

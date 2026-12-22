@@ -33,6 +33,9 @@ resource "mongodbatlas_stream_inbound_vpc_peering_connection" "this" {
   project_id           = var.project_id
   requester_account_id = data.aws_caller_identity.current.account_id
   requester_vpc_id     = aws_vpc.app.id
+  # Set the accepter VPC so the request is matched against the right Atlas VPC when the
+  # requester VPC could peer with several Atlas stream processing regions.
+  accepter_vpc_id = data.mongodbatlas_stream_account_details.atlas.vpc_id
 
   depends_on = [aws_vpc_peering_connection.to_atlas]
 }

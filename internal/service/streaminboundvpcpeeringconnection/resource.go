@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/validate"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
@@ -52,6 +53,9 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 	projectID := plan.ProjectID.ValueString()
 	requesterAccountID := plan.RequesterAccountID.ValueString()
 	requesterVpcID := plan.RequesterVpcID.ValueString()
+	// An unknown value means the user did not set the attribute, so discovery is not filtered
+	// by accepter VPC.
+	accepterVpcID := plan.AccepterVpcID.ValueString()
 
 	createTimeout, diags := plan.Timeouts.Create(ctx, DefaultCreateTimeout)
 	resp.Diagnostics.Append(diags...)
@@ -62,13 +66,27 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 	// Discovery and activation share the create timeout budget: the activation wait gets
 	// the time discovery did not consume.
 	start := time.Now()
-	conn, err := WaitConnectionDiscovered(ctx, api, projectID, requesterAccountID, requesterVpcID, createTimeout, discoveryPollInterval)
+	conn, err := WaitConnectionDiscovered(ctx, api, projectID, requesterAccountID, requesterVpcID, accepterVpcID, createTimeout, discoveryPollInterval)
 	if err != nil {
 		resp.Diagnostics.AddError("error waiting for the inbound VPC peering connection request to be discovered", err.Error())
 		return
 	}
 
 	connectionID := conversion.SafeValue(conn.Name)
+
+	// Atlas only processes the accept action when the connection's local status is NONE: when
+	// a previous acceptance attempt failed (e.g. the acceptance plan exhausted its retries),
+	// the request stays pending-acceptance but accept silently no-ops, so retrying can never
+	// succeed. The only recovery is a new AWS peering request, which Atlas discovers as a new
+	// connection with local status NONE.
+	switch localStatus := conversion.SafeValue(conn.LocalStatus); localStatus {
+	case LocalStatusScanFailed, LocalStatusUpdateFailed:
+		resp.Diagnostics.AddError("cannot accept the inbound VPC peering connection",
+			fmt.Sprintf("the connection %s has local status %s with status message %q: Atlas will not process the acceptance. Recreate the aws_vpc_peering_connection to send a new request and apply again.",
+				connectionID, localStatus, conversion.SafeValue(conn.StatusMessage)))
+		return
+	}
+
 	_, err = api.AcceptVpcPeeringConnection(ctx, projectID, connectionID, &admin.VPCPeeringActionChallenge{
 		RequesterVpcId:     &requesterVpcID,
 		RequesterAccountId: &requesterAccountID,
@@ -156,7 +174,16 @@ func (r *rs) Delete(ctx context.Context, req resource.DeleteRequest, resp *resou
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := DeleteInboundVpcPeeringConnection(ctx, api, projectID, requesterAccountID, connectionID, deleteTimeout, deletePollInterval); err != nil {
+
+	deleteResp, err := api.DeleteVpcPeeringConnection(ctx, projectID, connectionID).Execute()
+	if err != nil && !validate.StatusNotFound(deleteResp) {
+		resp.Diagnostics.AddError("error deleting the inbound VPC peering connection", err.Error())
+		return
+	}
+
+	// Atlas removes the record asynchronously once its scan observes the peering gone in AWS,
+	// so the delete is only complete once the connection disappears from the list.
+	if err := WaitConnectionDeleted(ctx, api, projectID, requesterAccountID, connectionID, deleteTimeout, deletePollInterval); err != nil {
 		resp.Diagnostics.AddError("error deleting the inbound VPC peering connection", err.Error())
 		return
 	}

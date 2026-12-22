@@ -65,7 +65,7 @@ func TestAccStreamRSInboundVpcPeeringConnection_basic(t *testing.T) {
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: configInboundVpcPeeringConnection(clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName),
+				Config: configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkExists(resourceName),
 					resource.TestCheckResourceAttrSet(resourceName, "id"),
@@ -88,7 +88,7 @@ func TestAccStreamRSInboundVpcPeeringConnection_basic(t *testing.T) {
 					}),
 				},
 			},
-			acc.TestStepCheckEmptyPlan(configInboundVpcPeeringConnection(clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName)),
+			acc.TestStepCheckEmptyPlan(configInboundVpcPeeringConnection(&clusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName)),
 			{
 				ResourceName:      resourceName,
 				ImportStateIdFunc: importStateIDFunc(resourceName),
@@ -167,7 +167,7 @@ func TestAccStreamRSInboundVpcPeeringConnection_invalidAttributes(t *testing.T) 
 // the AWS credentials, the resource that accepts it, and the plural data source. atlasRegion is
 // the US_EAST_1-style name for the cluster and account details; workspaceRegion is the city-based
 // streams name (e.g. VIRGINIA_USA) for the workspace's data_process_region.
-func configInboundVpcPeeringConnection(clusterInfo acc.ClusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName string) string {
+func configInboundVpcPeeringConnection(clusterInfo *acc.ClusterInfo, projectID, requesterVpcID, atlasRegion, workspaceRegion, workspaceName string) string {
 	return acc.ConfigAWSProviderWithTags() + clusterInfo.TerraformStr + fmt.Sprintf(`
 	data "aws_caller_identity" "current" {}
 
