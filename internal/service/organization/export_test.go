@@ -1,0 +1,4 @@
+package organization
+
+// NewOrganizationSettingsForTest exposes newOrganizationSettings to package organization_test.
+var NewOrganizationSettingsForTest = newOrganizationSettings

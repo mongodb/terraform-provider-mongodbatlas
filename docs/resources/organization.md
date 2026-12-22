@@ -72,13 +72,27 @@ output "service_account_secret" {
 * `restrict_employee_access` - (Optional) Flag that indicates whether to block MongoDB Support from accessing Atlas infrastructure for any deployment in the specified organization without explicit permission. Once this setting is turned on, you can grant MongoDB Support a 24-hour bypass access to the Atlas deployment to resolve support issues. To learn more, see: https://www.mongodb.com/docs/atlas/security-restrict-support-access/.
 * `gen_ai_features_enabled` - (Optional) Flag that indicates whether this organization has access to generative AI features. This setting only applies to Atlas Commercial and defaults to `true`. With this setting on, Project Owners may be able to enable or disable individual AI features at the project level. To learn more, see https://www.mongodb.com/docs/generative-ai-faq/.
 * `security_contact` - (Optional) String that specifies a single email address for the specified organization to receive security-related notifications. Specifying a security contact does not grant them authorization or access to Atlas for security decisions or approvals.
-* `operations_contact` - (Optional) String that specifies a distribution list email address for the specified organization to receive proactive notifications about its infrastructure. The operations contact is used for notifications only and is not authorized to make decisions or approvals. Remove the attribute from your configuration, or set it to `null`, to clear an existing operations contact.
+* `operations_contact` - (Optional, **Deprecated**) Use `operations_contacts` instead. String that specifies a distribution list email address for the specified organization to receive proactive notifications about its infrastructure. The operations contact is used for notifications only and is not authorized to make decisions or approvals. Remove the attribute from your configuration, or set it to `null`, to clear an existing operations contact. This attribute and `operations_contacts` are independent: Atlas keeps both values and changing one does not affect the other. See [Migrate to operations_contacts](#migrate-to-operations_contacts).
+* `operations_contacts` - (Optional) Set of 1 to 100 email addresses for the specified organization to receive proactive notifications about its infrastructure. Each address can have at most 254 characters, and all addresses combined at most 1,024. Addresses that differ only in case are distinct. Remove the attribute from your configuration, or set it to `null`, to clear the existing addresses. An empty set is not valid. If the organization already has addresses configured outside of Terraform, add them to your configuration, otherwise the next apply clears them.
+* `operations_contact_alerts_enabled` - (Optional) Flag that indicates whether Atlas alerts are enabled for the organization operations contacts. Atlas disables them by default. Set to `false` to disable them. Removing the attribute from your configuration keeps the current value in Atlas.
 * `custom_session_timeouts` - (Optional) Block that specifies the custom session timeout settings for the organization. Remove the block from your configuration, or set it to `null`, to clear both timeouts. See [Custom Session Timeouts](#custom-session-timeouts).
 * `skip_default_alerts_settings` - (Optional) Flag that indicates whether to prevent Atlas from automatically creating organization-level alerts not explicitly managed through Terraform. Defaults to `true`.
 
 ~> **NOTE:** - If you create an organization with our Terraform provider version >=1.30.0, this field is set to `true` by default.<br> - If you have an existing organization created with our Terraform provider version <1.30.0, this field might be `false`, which is the [API default value](https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/operation/operation-createorganization). To prevent the creation of future default alerts, set this explicitly to `true`.
 
 * `service_account` - (Optional) Block to create a Service Account instead of a Programmatic API Key when creating the organization. The API does not allow creating both in the same request. Mutually exclusive with `description` and `role_names`. This block can't be updated after creation. See [Service Account](#service-account).
+
+### Migrate to operations_contacts
+
+To replace the deprecated `operations_contact` attribute, move its value to `operations_contacts` in the same apply:
+
+```terraform
+resource "mongodbatlas_organization" "this" {
+  # ...
+  # operations_contact = "ops@example.com"  # Remove this line.
+  operations_contacts = ["ops@example.com"]
+}
+```
 
 ### Custom Session Timeouts
 
