@@ -425,8 +425,8 @@ github.com/mitchellh/reflectwalk v1.0.2/go.mod h1:mSTlrgnPZtwu0c4WaC2kGObEpuNDbx
 github.com/mmcloughlin/avo v0.5.0/go.mod h1:ChHFdoV7ql95Wi7vuq2YT1bwCJqiWdZrQ1im3VujLYM=
 github.com/mongodb-forks/digest v1.2.1 h1:0luzO2o6pYTRKssS6nXQNW3IJhy9zEUWhgJjc7ii3ek=
 github.com/mongodb-forks/digest v1.2.1/go.mod h1:2DybgaymXifU4fyhwS/aBr83nBAvFUpbnb9THQ0VIvU=
-github.com/mongodb/atlas-sdk-go v1.0.1-0.20261214083924-3e577d353278 h1:mANFHNWclj4PhW3VFOiEANkQStMJrvTPNxcgIog4N/Y=
-github.com/mongodb/atlas-sdk-go v1.0.1-0.20261214083924-3e577d353278/go.mod h1:eOMptdoSWD2BJi+OnFI81yR5X+LyFXNOoHpP6PuZ3zQ=
+github.com/mongodb/atlas-sdk-go v1.0.1-0.20261221083455-3009c78726a9 h1:B4VuaKzy7BVjhndPA5fF5TPCpo7PDr07t+qI2e1wkfc=
+github.com/mongodb/atlas-sdk-go v1.0.1-0.20261221083455-3009c78726a9/go.mod h1:eOMptdoSWD2BJi+OnFI81yR5X+LyFXNOoHpP6PuZ3zQ=
 github.com/niemeyer/pretty v0.0.0-20200227124842-a10e7caefd8e/go.mod h1:zD1mROLANZcx1PVRCS0qkT7pwLkGfwJo4zjcN/Tysno=
 github.com/nxadm/tail v1.4.4/go.mod h1:kenIhsEOeOJmVchQTgglprH7qJGnHDVpk1VPCcaMI8A=
 github.com/nxadm/tail v1.4.8/go.mod h1:+ncqLTQzXmGhMZNUePPaPqPvBxHAIsmXswZKocGu+AU=
@@ -586,8 +586,8 @@ go.mongodb.org/atlas-sdk/v20240530005 v20240530005.0.0 h1:d/gbYJ+obR0EM/3DZf7+ZM
 go.mongodb.org/atlas-sdk/v20240530005 v20240530005.0.0/go.mod h1:O47ZrMMfcWb31wznNIq2PQkkdoFoK0ea2GlmRqGJC2s=
 go.mongodb.org/atlas-sdk/v20241113005 v20241113005.0.0 h1:aaU2E4rtzYXuEDxv9MoSON2gOEAA9M2gsDf2CqjcGj8=
 go.mongodb.org/atlas-sdk/v20241113005 v20241113005.0.0/go.mod h1:eV9REWR36iVMrpZUAMZ5qPbXEatoVfmzwT+Ue8yqU+U=
-go.mongodb.org/atlas-sdk/v20250312029 v20250312029.0.0 h1:uxExxVOa5wlZ6kYJVQ0AyK1juc7e/yZocB00Z/SzNdk=
-go.mongodb.org/atlas-sdk/v20250312029 v20250312029.0.0/go.mod h1:/y86KVTeCkOmWgXqxiMiCYWOjOfWsin2z1bJVyb6pNE=
+go.mongodb.org/atlas-sdk/v20261209001 v20261209001.0.0 h1:AtxJ4/7qollyvBK3Sm7XR9YUq3DhvbDFZwPHlwU7MLc=
+go.mongodb.org/atlas-sdk/v20261209001 v20261209001.0.0/go.mod h1:EwJyJ0xF9+uFD9VqBqZL20oEsi5TYL4gjY2/Q+C755o=
 go.mongodb.org/realm v0.1.0 h1:zJiXyLaZrznQ+Pz947ziSrDKUep39DO4SfA0Fzx8M4M=
 go.mongodb.org/realm v0.1.0/go.mod h1:4Vj6iy+Puo1TDERcoh4XZ+pjtwbOzPpzqy3Cwe8ZmDM=
 go.opencensus.io v0.21.0/go.mod h1:mSImk1erAIZhrmZN+AvHh14ztQfjbGwt4TtuofqLduU=

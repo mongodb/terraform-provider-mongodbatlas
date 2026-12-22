@@ -11,8 +11,8 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/searchdeployment"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
-	"go.mongodb.org/atlas-sdk/v20250312029/admin"
-	"go.mongodb.org/atlas-sdk/v20250312029/mockadmin"
+	"go.mongodb.org/atlas-sdk/v20261209001/admin"
+	"go.mongodb.org/atlas-sdk/v20261209001/mockadmin"
 )
 
 var (
@@ -178,11 +178,11 @@ var testTimeoutConfig = retrystrategy.TimeConfig{
 	Delay:      0,
 }
 
-func responseWithState(state *string) *admin.ApiSearchDeploymentResponse {
+func responseWithState(state *string) *admin.ApiSearchDeployment20261209Response {
 	if state == nil {
 		return nil
 	}
-	return &admin.ApiSearchDeploymentResponse{
+	return &admin.ApiSearchDeployment20261209Response{
 		GroupId: new(dummyProjectID),
 		Id:      new(dummyDeploymentID),
 		Specs: &[]admin.ApiSearchDeploymentSpec{
@@ -201,7 +201,7 @@ type response struct {
 	err        error
 }
 
-func (r *response) get() (*admin.ApiSearchDeploymentResponse, *http.Response, error) {
+func (r *response) get() (*admin.ApiSearchDeployment20261209Response, *http.Response, error) {
 	var httpResp *http.Response
 	if r.statusCode != nil {
 		httpResp = &http.Response{StatusCode: *r.statusCode}

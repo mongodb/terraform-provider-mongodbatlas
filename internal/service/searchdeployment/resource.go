@@ -8,7 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"go.mongodb.org/atlas-sdk/v20250312029/admin"
+	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/cleanup"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
@@ -235,6 +235,6 @@ func splitSearchNodeImportID(id string) (projectID, clusterName string, legacy b
 	return
 }
 
-func IsNotFoundDeploymentResponse(deploymentResp *admin.ApiSearchDeploymentResponse) bool {
+func IsNotFoundDeploymentResponse(deploymentResp *admin.ApiSearchDeployment20261209Response) bool {
 	return deploymentResp == nil || deploymentResp.Id == nil
 }
