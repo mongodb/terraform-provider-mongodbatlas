@@ -115,6 +115,8 @@ type TfNotificationModel struct {
 	EmailEnabled             types.Bool   `tfsdk:"email_enabled"`
 }
 
+const typeNameDesc = "Type of alert notification. Accepted values: `DATADOG`, `EMAIL`, `GROUP`, `MICROSOFT_TEAMS`, `OPERATIONS_CONTACT`, `OPS_GENIE`, `ORG`, `PAGER_DUTY`, `SLACK`, `SMS`, `TEAM`, `USER`, `VICTOR_OPS`, `WEBHOOK`. The API can add new values."
+
 func (r *alertConfigurationRS) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
@@ -318,7 +320,8 @@ func (r *alertConfigurationRS) Schema(ctx context.Context, req resource.SchemaRe
 						// without notice and a hardcoded list blocks them at plan time.
 						"type_name": schema.StringAttribute{
 							Required:            true,
-							MarkdownDescription: "Type of alert notification. Accepted values: `DATADOG`, `EMAIL`, `GROUP`, `MICROSOFT_TEAMS`, `OPERATIONS_CONTACT`, `OPS_GENIE`, `ORG`, `PAGER_DUTY`, `SLACK`, `SMS`, `TEAM`, `USER`, `VICTOR_OPS`, `WEBHOOK`. The API can add new values.",
+							Description:         typeNameDesc,
+							MarkdownDescription: typeNameDesc,
 						},
 						"username": schema.StringAttribute{
 							Optional: true,
