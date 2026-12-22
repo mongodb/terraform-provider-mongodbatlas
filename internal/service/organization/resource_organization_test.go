@@ -18,6 +18,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	terraformsdk "github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 
@@ -384,9 +386,14 @@ func TestAccConfigDSOrganization_basic(t *testing.T) {
 			{
 				Config: configWithPluralDS(orgID),
 				Check: checkAggrDS(resource.TestCheckResourceAttr(datasourceName, "gen_ai_features_enabled", "true"),
-					resource.TestCheckResourceAttr(pluralDSName, "results.0.gen_ai_features_enabled", "true"),
 					resource.TestCheckResourceAttrSet(datasourceName, "users.#"),
 					resource.TestCheckResourceAttrSet(datasourceName, "users.0.id")),
+				ConfigStateChecks: []statecheck.StateCheck{
+					// The plural data source is unfiltered; find the test org by id instead of assuming results.0.
+					acc.PluralResultCheck(pluralDSName, "id", knownvalue.StringExact(orgID), map[string]knownvalue.Check{
+						"gen_ai_features_enabled": knownvalue.Bool(true),
+					}),
+				},
 			},
 			{
 				PreConfig: func() {
@@ -396,14 +403,17 @@ func TestAccConfigDSOrganization_basic(t *testing.T) {
 				Config: configWithPluralDS(orgID),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(datasourceName, "operations_contact", operationsContact),
-					resource.TestCheckResourceAttr(pluralDSName, "results.0.operations_contact", operationsContact),
 					resource.TestCheckResourceAttr(datasourceName, "operations_contacts.#", "1"),
 					resource.TestCheckTypeSetElemAttr(datasourceName, "operations_contacts.*", operationsContacts),
 					resource.TestCheckResourceAttr(datasourceName, "operations_contact_alerts_enabled", "true"),
-					resource.TestCheckResourceAttr(pluralDSName, "results.0.operations_contacts.#", "1"),
-					resource.TestCheckTypeSetElemAttr(pluralDSName, "results.0.operations_contacts.*", operationsContacts),
-					resource.TestCheckResourceAttr(pluralDSName, "results.0.operations_contact_alerts_enabled", "true"),
 				),
+				ConfigStateChecks: []statecheck.StateCheck{
+					acc.PluralResultCheck(pluralDSName, "id", knownvalue.StringExact(orgID), map[string]knownvalue.Check{
+						"operations_contact":                knownvalue.StringExact(operationsContact),
+						"operations_contacts":               knownvalue.SetExact([]knownvalue.Check{knownvalue.StringExact(operationsContacts)}),
+						"operations_contact_alerts_enabled": knownvalue.Bool(true),
+					}),
+				},
 			},
 		},
 	})
