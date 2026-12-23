@@ -689,6 +689,48 @@ paths:
       summary: Delete the hidden-env test resource
       tags:
         - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnvUninferable":
+    get:
+      description: GET API description
+      operationId: getTestResourceHiddenEnvUninferable
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/TestResourceHiddenEnvUninferable"
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Get the hidden-env un-inferable test resource
+      tags:
+        - Test Resource
+    post:
+      description: POST API description
+      operationId: createTestResourceHiddenEnvUninferable
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/TestResourceHiddenEnvUninferable"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create the hidden-env un-inferable test resource
+      tags:
+        - Test Resource
   "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnvList":
     get:
       description: GET API description
@@ -2407,6 +2449,18 @@ components:
           type: string
         endDate:
           type: string
+    TestResourceHiddenEnvUninferable:
+      type: object
+      properties:
+        name:
+          type: string
+        hiddenOneOf:
+          # un-inferable shape for BuildSchema; with the safeguard on (default) hidden-ness must
+          # be evaluated on the raw proxy so this is skipped without aborting generation
+          oneOf:
+            - type: string
+          x-xgen-hidden-env:
+            envs: prod
     TestResourceHiddenEnv:
       type: object
       properties:
@@ -2426,12 +2480,6 @@ components:
         hiddenRefSibling:
           $ref: '#/components/schemas/EventBackfillLike'
           description: Ref with extension sibling, turned into a 2-branch allOf wrapper by libopenapi.
-          x-xgen-hidden-env:
-            envs: prod
-        hiddenOneOf:
-          # un-inferable shape for BuildSchema; hidden-ness must be evaluated on the raw proxy
-          oneOf:
-            - type: string
           x-xgen-hidden-env:
             envs: prod
         preprodOnlyHidden:

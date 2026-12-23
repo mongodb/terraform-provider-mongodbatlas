@@ -30,7 +30,7 @@ func NewDiscriminatorAttrName(apiName string) DiscriminatorAttrName {
 // property like `units`, rather than structural differences), or when the mapping has
 // fewer than two variants (0 or 1 entry), so there is effectively no meaningful
 // polymorphism to capture.
-func extractDiscriminator(schema *APISpecSchema) *Discriminator {
+func extractDiscriminator(opts *conversionOptions, schema *APISpecSchema) *Discriminator {
 	if schema == nil {
 		return nil
 	}
@@ -51,7 +51,7 @@ func extractDiscriminator(schema *APISpecSchema) *Discriminator {
 			if prop == xGenDisc.PropertyName {
 				continue
 			}
-			if isPropertyHiddenInProd(schema, prop) {
+			if isPropertyHiddenInProd(opts, schema, prop) {
 				continue
 			}
 			allowed = append(allowed, NewDiscriminatorAttrName(prop))
@@ -61,7 +61,7 @@ func extractDiscriminator(schema *APISpecSchema) *Discriminator {
 			if prop == xGenDisc.PropertyName {
 				continue
 			}
-			if isPropertyHiddenInProd(schema, prop) {
+			if isPropertyHiddenInProd(opts, schema, prop) {
 				continue
 			}
 			if isReadOnlyProperty(schema, prop) {
@@ -168,7 +168,12 @@ func isReadOnlyProperty(schema *APISpecSchema, apiPropertyName string) bool {
 // isPropertyHiddenInProd checks whether a property (by its camelCase API name) is hidden in prod
 // per the x-xgen-hidden-env extension, so discriminator mapping lists stay consistent with the
 // attributes actually generated. Properties that cannot be resolved are treated as visible.
-func isPropertyHiddenInProd(schema *APISpecSchema, apiPropertyName string) bool {
+// With include-hidden-in-prod enabled, nothing is pruned since hidden properties are generated.
+func isPropertyHiddenInProd(opts *conversionOptions, schema *APISpecSchema, apiPropertyName string) bool {
+	if opts.IncludeHiddenInProd {
+		return false
+	}
+
 	if schema == nil || schema.Schema == nil || schema.Schema.Properties == nil {
 		return false
 	}

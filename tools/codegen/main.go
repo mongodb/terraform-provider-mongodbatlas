@@ -26,7 +26,7 @@ const (
 )
 
 func main() {
-	resourceName, resourceTier, step, err := getArgs()
+	resourceName, resourceTier, step, includeHiddenInProd, err := getArgs()
 	if err != nil {
 		log.Fatalf("[ERROR] Invalid arguments: %v", err)
 	}
@@ -40,29 +40,30 @@ func main() {
 		log.Printf("Executing individual step: %s", *step)
 	}
 
-	if err := runSteps(step, resourceName, resourceTier); err != nil {
+	if err := runSteps(step, resourceName, resourceTier, includeHiddenInProd); err != nil {
 		log.Fatalf("[ERROR] Code generation failed: %v", err)
 	}
 }
 
-func getArgs() (resourceName *string, resourceTier *codespec.ResourceTier, step *string, err error) {
+func getArgs() (resourceName *string, resourceTier *codespec.ResourceTier, step *string, includeHiddenInProd bool, err error) {
 	var resourceNameFlag string
 	var resourceTierFlag string
 	var stepFlag string
 	flag.StringVar(&resourceNameFlag, "resource-name", "", "Generate models only for the specified resource name")
 	flag.StringVar(&resourceTierFlag, "resource-tier", "", "Generate models only for resources in the specified tier (prod|internal)")
 	flag.StringVar(&stepFlag, "step", "", "Run only one step: model-gen or code-gen (default runs both)")
+	flag.BoolVar(&includeHiddenInProd, "include-hidden-in-prod", false, "Generate schemas, properties, parameters and operations marked x-xgen-hidden-env for prod (for early development against dev or MMS specs; never use for released resources)")
 	flag.Parse()
 
 	step, err = parseStep(stepFlag)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
 	resourceTier, err = codespec.ParseResourceTier(resourceTierFlag)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
-	return conversion.StringPtr(resourceNameFlag), resourceTier, step, nil
+	return conversion.StringPtr(resourceNameFlag), resourceTier, step, includeHiddenInProd, nil
 }
 
 func parseStep(step string) (*string, error) {
@@ -77,9 +78,9 @@ func parseStep(step string) (*string, error) {
 	}
 }
 
-func runSteps(step, resourceName *string, resourceTier *codespec.ResourceTier) error {
+func runSteps(step, resourceName *string, resourceTier *codespec.ResourceTier, includeHiddenInProd bool) error {
 	if step == nil || *step == StepModelGen {
-		if err := writeResourceModels(resourceName, resourceTier); err != nil {
+		if err := writeResourceModels(resourceName, resourceTier, includeHiddenInProd); err != nil {
 			return err
 		}
 	}
@@ -89,8 +90,12 @@ func runSteps(step, resourceName *string, resourceTier *codespec.ResourceTier) e
 	return nil
 }
 
-func writeResourceModels(resourceName *string, resourceTier *codespec.ResourceTier) error {
-	model, err := codespec.ToCodeSpecModel(SpecFilePath, ConfigPath, resourceName, resourceTier)
+func writeResourceModels(resourceName *string, resourceTier *codespec.ResourceTier, includeHiddenInProd bool) error {
+	var opts []codespec.Option
+	if includeHiddenInProd {
+		opts = append(opts, codespec.WithIncludeHiddenInProd())
+	}
+	model, err := codespec.ToCodeSpecModel(SpecFilePath, ConfigPath, resourceName, resourceTier, opts...)
 	if err != nil {
 		return fmt.Errorf("failed to generate codespec.Model: %w", err)
 	}

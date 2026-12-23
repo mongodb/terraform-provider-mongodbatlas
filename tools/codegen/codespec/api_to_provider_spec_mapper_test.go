@@ -1247,10 +1247,6 @@ func TestConvertToProviderSpec_hiddenEnvExtension(t *testing.T) {
 	// libopenapi emits) is dropped
 	assert.Nil(t, findAttr(attrs, "hidden_ref_sibling"))
 
-	// property hidden in prod with a shape BuildSchema cannot infer (oneOf without type) is
-	// dropped instead of aborting generation
-	assert.Nil(t, findAttr(attrs, "hidden_one_of"))
-
 	// property whose env token only contains the target env (preprod) is dropped as well, so
 	// the provider never hides less than the upstream filter
 	assert.Nil(t, findAttr(attrs, "preprod_only_hidden"))
@@ -1333,6 +1329,92 @@ func TestConvertToProviderSpec_hiddenEnvOperationFails(t *testing.T) {
 	// an operation hidden in prod cannot be dropped (the resource needs it), so generation fails loudly
 	assert.Contains(t, err.Error(), "getTestResourceHiddenEnvHiddenOp")
 	assert.Contains(t, err.Error(), resourceName)
+}
+
+func TestConvertToProviderSpec_hiddenEnvUninferableShape(t *testing.T) {
+	resourceName := "test_resource_hidden_env_uninferable"
+
+	t.Run("safeguard on: hidden un-inferable property is skipped without aborting generation", func(t *testing.T) {
+		result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+		attrs := result.Resources[0].Schema.Attributes
+		assert.NotNil(t, findAttr(attrs, "name"))
+		assert.Nil(t, findAttr(attrs, "hidden_one_of"))
+	})
+
+	t.Run("include-hidden-in-prod: keeping the un-inferable shape fails loudly", func(t *testing.T) {
+		// with the escape hatch the property is kept, and codegen genuinely cannot infer its
+		// type, so generation surfaces the real error instead of silently dropping it
+		_, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil, codespec.WithIncludeHiddenInProd())
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "type cannot be inferred")
+	})
+}
+
+func TestConvertToProviderSpec_includeHiddenInProd(t *testing.T) {
+	includeHidden := codespec.WithIncludeHiddenInProd()
+
+	t.Run("hidden properties, discriminator entries and query params are kept", func(t *testing.T) {
+		resourceName := "test_resource_with_hidden_env"
+		result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil, includeHidden)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+		attrs := result.Resources[0].Schema.Attributes
+
+		assert.NotNil(t, findAttr(attrs, "hidden_top_level"))
+		assert.NotNil(t, findAttr(attrs, "hidden_all_of_wrapper"))
+		assert.NotNil(t, findAttr(attrs, "hidden_ref_sibling"))
+		assert.NotNil(t, findAttr(attrs, "preprod_only_hidden"))
+
+		nested := findAttr(attrs, "nested_container")
+		require.NotNil(t, nested)
+		require.NotNil(t, nested.SingleNested)
+		assert.NotNil(t, findAttr(nested.SingleNested.NestedObject.Attributes, "hidden_inner"))
+
+		require.NotNil(t, result.Resources[0].DataSources)
+		require.NotNil(t, result.Resources[0].DataSources.Plural)
+		assert.NotNil(t, findAttr(result.Resources[0].DataSources.Plural.Attributes, "hidden_query_param"))
+	})
+
+	t.Run("discriminator mapping is not pruned", func(t *testing.T) {
+		resourceName := "test_resource_hidden_env_discriminator"
+		result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil, includeHidden)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+
+		disc := result.Resources[0].Schema.Discriminator
+		require.NotNil(t, disc)
+		variantA, ok := disc.Mapping["VariantA"]
+		require.True(t, ok)
+		assert.True(t, containsDiscriminatorAttrName(variantA.Allowed, "hiddenTopLevel"))
+		assert.True(t, containsDiscriminatorAttrName(variantA.Allowed, "visibleAttr"))
+		variantB, ok := disc.Mapping["VariantB"]
+		require.True(t, ok)
+		assert.True(t, containsDiscriminatorAttrName(variantB.Required, "otherHidden"))
+	})
+
+	t.Run("hidden path parameters and operations do not fail generation", func(t *testing.T) {
+		resourceName := "test_resource_hidden_env_path_param"
+		result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil, includeHidden)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+		assert.NotNil(t, findAttr(result.Resources[0].Schema.Attributes, "hidden_path_param"))
+
+		hiddenOpName := "test_resource_hidden_env_hidden_op"
+		result, err = codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &hiddenOpName, nil, includeHidden)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+	})
+}
+
+func containsDiscriminatorAttrName(names []codespec.DiscriminatorAttrName, apiName string) bool {
+	for _, name := range names {
+		if name.APIName == apiName {
+			return true
+		}
+	}
+	return false
 }
 
 func TestConvertToProviderSpec_arraySemanticExtension(t *testing.T) {

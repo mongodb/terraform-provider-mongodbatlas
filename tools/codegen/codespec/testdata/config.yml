@@ -233,6 +233,14 @@ resources:
         path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvList
         method: GET
 
+  test_resource_hidden_env_uninferable:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvUninferable
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvUninferable
+      method: GET
+
   test_resource_hidden_env_discriminator:
     create:
       path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvDiscriminator

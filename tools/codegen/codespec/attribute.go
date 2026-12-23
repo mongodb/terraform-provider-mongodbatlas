@@ -10,7 +10,7 @@ import (
 	"github.com/pb33f/libopenapi/orderedmap"
 )
 
-func buildResourceAttrs(s *APISpecSchema, resourceName, ancestorsName string, isFromRequest bool) (Attributes, error) {
+func buildResourceAttrs(s *APISpecSchema, opts *conversionOptions, ancestorsName string, isFromRequest bool) (Attributes, error) {
 	objectAttributes := Attributes{}
 
 	sortedProperties := orderedmap.SortAlpha(s.Schema.Properties)
@@ -28,12 +28,16 @@ func buildResourceAttrs(s *APISpecSchema, resourceName, ancestorsName string, is
 			if ancestorsName != "" {
 				qualifiedName = ancestorsName + "." + name
 			}
-			hiddenNote := ""
-			if slices.Contains(s.Schema.Required, name) {
-				hiddenNote = " (listed as required)"
+			if opts.IncludeHiddenInProd {
+				log.Printf("[INFO] Including property %q of resource %s: hidden in prod environment per %s extension (include-hidden-in-prod enabled)", qualifiedName, opts.ResourceName, hiddenEnvExtensionKey)
+			} else {
+				hiddenNote := ""
+				if slices.Contains(s.Schema.Required, name) {
+					hiddenNote = " (listed as required)"
+				}
+				log.Printf("[WARN] Ignoring property %q of resource %s: hidden in prod environment per %s extension%s", qualifiedName, opts.ResourceName, hiddenEnvExtensionKey, hiddenNote)
+				continue
 			}
-			log.Printf("[WARN] Ignoring property %q of resource %s: hidden in prod environment per %s extension%s", qualifiedName, resourceName, hiddenEnvExtensionKey, hiddenNote)
-			continue
 		}
 
 		schema, err := BuildSchema(proxy)
@@ -62,7 +66,7 @@ func buildResourceAttrs(s *APISpecSchema, resourceName, ancestorsName string, is
 			}
 		}
 
-		attribute, err := schema.buildResourceAttr(resourceName, name, ancestorsName, computability, isFromRequest)
+		attribute, err := schema.buildResourceAttr(opts, name, ancestorsName, computability, isFromRequest)
 		if err != nil {
 			return nil, err
 		}
@@ -82,7 +86,7 @@ func buildResourceAttrs(s *APISpecSchema, resourceName, ancestorsName string, is
 	return objectAttributes, nil
 }
 
-func (s *APISpecSchema) buildResourceAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildResourceAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	switch s.Type {
 	case OASTypeString:
 		return s.buildStringAttr(name, computability)
@@ -93,12 +97,12 @@ func (s *APISpecSchema) buildResourceAttr(resourceName, name, ancestorsName stri
 	case OASTypeBoolean:
 		return s.buildBoolAttr(name, computability)
 	case OASTypeArray:
-		return s.buildArrayAttr(resourceName, name, ancestorsName, computability, isFromRequest)
+		return s.buildArrayAttr(opts, name, ancestorsName, computability, isFromRequest)
 	case OASTypeObject:
 		if s.Schema.AdditionalProperties != nil && s.Schema.AdditionalProperties.IsA() {
-			return s.buildMapAttr(resourceName, name, ancestorsName, computability, isFromRequest)
+			return s.buildMapAttr(opts, name, ancestorsName, computability, isFromRequest)
 		}
-		return s.buildSingleNestedAttr(resourceName, name, ancestorsName, computability, isFromRequest)
+		return s.buildSingleNestedAttr(opts, name, ancestorsName, computability, isFromRequest)
 	default:
 		return nil, fmt.Errorf("invalid schema type '%s'", s.Type)
 	}
@@ -252,7 +256,7 @@ func (s *APISpecSchema) buildNestedCollectionAttribute(name, tfModelName, nested
 	return attr
 }
 
-func (s *APISpecSchema) buildArrayAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildArrayAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	if !s.Schema.Items.IsA() {
 		return nil, fmt.Errorf("invalid array items property, schema doesn't exist: %s", name)
 	}
@@ -272,13 +276,13 @@ func (s *APISpecSchema) buildArrayAttr(resourceName, name, ancestorsName string,
 
 	if itemSchema.Type == OASTypeObject {
 		fullName := ancestorsName + tfModelName
-		objectAttributes, err := buildResourceAttrs(itemSchema, resourceName, fullName, isFromRequest)
+		objectAttributes, err := buildResourceAttrs(itemSchema, opts, fullName, isFromRequest)
 		if err != nil {
 			return nil, fmt.Errorf("error while building nested schema %s: %w", name, err)
 		}
 
 		nestedObject := NestedAttributeObject{
-			Discriminator: extractDiscriminator(itemSchema),
+			Discriminator: extractDiscriminator(opts, itemSchema),
 			Attributes:    objectAttributes,
 		}
 		if len(nestedObject.Attributes) == 0 {
@@ -309,7 +313,7 @@ func (s *APISpecSchema) buildArrayAttr(resourceName, name, ancestorsName string,
 	return result, nil
 }
 
-func (s *APISpecSchema) buildMapAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildMapAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	mapSchema, err := BuildSchema(s.Schema.AdditionalProperties.A)
 	if err != nil {
 		return nil, err
@@ -326,7 +330,7 @@ func (s *APISpecSchema) buildMapAttr(resourceName, name, ancestorsName string, c
 
 	if mapSchema.Type == OASTypeObject {
 		fullName := ancestorsName + result.TFModelName
-		mapAttributes, err := buildResourceAttrs(mapSchema, resourceName, fullName, isFromRequest)
+		mapAttributes, err := buildResourceAttrs(mapSchema, opts, fullName, isFromRequest)
 		if err != nil {
 			return nil, err
 		}
@@ -341,7 +345,7 @@ func (s *APISpecSchema) buildMapAttr(resourceName, name, ancestorsName string, c
 			result.CustomType = NewCustomNestedMapType(fullName)
 			result.MapNested = &MapNestedAttribute{
 				NestedObject: NestedAttributeObject{
-					Discriminator: extractDiscriminator(mapSchema),
+					Discriminator: extractDiscriminator(opts, mapSchema),
 					Attributes:    mapAttributes,
 				},
 			}
@@ -361,7 +365,7 @@ func (s *APISpecSchema) buildMapAttr(resourceName, name, ancestorsName string, c
 	return result, nil
 }
 
-func (s *APISpecSchema) buildSingleNestedAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildSingleNestedAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	attr := &Attribute{
 		TFSchemaName:             stringcase.ToSnakeCase(name),
 		TFModelName:              stringcase.Capitalize(name),
@@ -371,7 +375,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(resourceName, name, ancestorsName 
 		Description:              s.GetDescription(),
 	}
 	fullName := ancestorsName + attr.TFModelName
-	objectAttributes, err := buildResourceAttrs(s, resourceName, fullName, isFromRequest)
+	objectAttributes, err := buildResourceAttrs(s, opts, fullName, isFromRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +383,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(resourceName, name, ancestorsName 
 		attr.CustomType = NewCustomObjectType(fullName)
 		attr.SingleNested = &SingleNestedAttribute{
 			NestedObject: NestedAttributeObject{
-				Discriminator: extractDiscriminator(s),
+				Discriminator: extractDiscriminator(opts, s),
 				Attributes:    objectAttributes,
 			},
 		}
