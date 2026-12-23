@@ -578,9 +578,9 @@ func applyIgnoreValidatorsToNestedDiscriminators(attributes Attributes, schemaOp
 
 // applyDiscriminatorDefaults applies the config-only discriminator_default override (see
 // config.Override.DiscriminatorDefault) to every discriminator in the schema: the root one, the ones
-// scoped to a variant of another discriminator, and the ones on nested objects. A spec-declared
-// defaultMapping always wins: a config value that disagrees with it fails generation instead of
-// silently overriding, and the config value is only used when the spec declares none.
+// scoped to a variant of another discriminator, and the ones on nested objects. The config value wins
+// over a spec-declared defaultMapping so an override is always possible; when the two differ a warning
+// is logged during generation (resource, selector attribute, both values) to keep the override visible.
 // Call after pruneDiscriminatorTypes so the override is validated against the pruned mapping.
 func applyDiscriminatorDefaults(rootDisc *Discriminator, attrs Attributes, overrides map[string]config.Override) error {
 	if err := applyDiscriminatorDefault(rootDisc, overrides, ""); err != nil {
@@ -603,15 +603,12 @@ func applyDiscriminatorDefault(disc *Discriminator, overrides map[string]config.
 		return nil
 	}
 	defaultValue := override.DiscriminatorDefault
-	if disc.DefaultMapping != "" {
-		if disc.DefaultMapping != defaultValue {
-			return fmt.Errorf("discriminator_default %q on %q conflicts with the defaultMapping %q declared in the spec; remove the override or align it with the spec",
-				defaultValue, disc.PropertyName.TFSchemaName, disc.DefaultMapping)
-		}
-		return nil
-	}
 	if _, ok := disc.Mapping[defaultValue]; !ok {
 		return fmt.Errorf("discriminator_default %q on %q is not a mapping key of its discriminator", defaultValue, disc.PropertyName.TFSchemaName)
+	}
+	if disc.DefaultMapping != "" && disc.DefaultMapping != defaultValue {
+		log.Printf("[WARN] discriminator_default %q on %q overrides the defaultMapping %q declared in the spec; the config value wins",
+			defaultValue, disc.PropertyName.TFSchemaName, disc.DefaultMapping)
 	}
 	disc.DefaultMapping = defaultValue
 	return nil

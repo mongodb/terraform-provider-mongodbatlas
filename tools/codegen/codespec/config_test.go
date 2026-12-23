@@ -2073,16 +2073,15 @@ func TestApplyTransformationsToResource_DiscriminatorDefault(t *testing.T) {
 		assert.Equal(t, "HEADER", nested(res).DefaultMapping)
 	})
 
-	t.Run("config fallback conflicting with the spec default fails generation", func(t *testing.T) {
+	t.Run("config default overrides a differing spec default with a warning", func(t *testing.T) {
 		res := nestedDiscriminatorResource(codespec.Optional)
 		res.Schema.Discriminator.Mapping["OTEL"].Discriminator.DefaultMapping = "HEADER"
 		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
 			"auth_type": {DiscriminatorDefault: "OAUTH2"},
 		}}}
-		err := codespec.ApplyTransformationsToResource(cfg, res)
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
 
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "conflicts with the defaultMapping")
+		assert.Equal(t, "OAUTH2", nested(res).DefaultMapping, "the config value wins over the spec default")
 	})
 
 	t.Run("config fallback naming a missing mapping key fails generation", func(t *testing.T) {
