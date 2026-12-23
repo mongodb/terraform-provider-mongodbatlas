@@ -25,7 +25,7 @@ var (
 	// that merely starts with similar words does not match, so it is preserved as-is. The first
 	// clause is captured separately (name in group 3, value in group 4) so it can be validated
 	// against the attribute's parent prefixes before the sentence is consumed.
-	conditionSentenceRegex = regexp.MustCompile(`^(Must be set when|Optional when|Applies when) ((\w+) is "((?:[^"\\]|\\.)*)"(?: and \w+ is "(?:[^"\\]|\\.)*")+)\.\s*`)
+	conditionSentenceRegex = regexp.MustCompile(`^(Must be set when|Optional when|Applies when) ((\w+) is "((?:[^"\\]|\\.)*)"( or omitted)?(?: and \w+ is "(?:[^"\\]|\\.)*"( or omitted)?)+)\.\s*`)
 	conditionLabelByPrefix = map[string]string{
 		"Must be set when": "Required when",
 		"Optional when":    "Optional when",
