@@ -215,6 +215,20 @@ resources:
             optional: true
             computed: false
 
+  test_resource_with_hidden_env:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: GET
+    update:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: PATCH
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: DELETE
+
   test_dynamic_json_properties:
     create:
       path: /api/atlas/v2/dynamicJsonProperties

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/pb33f/go-yaml"
 	"github.com/pb33f/libopenapi/datamodel/high/base"
 	high "github.com/pb33f/libopenapi/datamodel/high/v3"
 	"github.com/pb33f/libopenapi/orderedmap"
@@ -40,6 +41,7 @@ func BuildSchema(proxy *base.SchemaProxy) (*APISpecSchema, error) {
 		if annotations.Nullable != nil {
 			merged.Nullable = annotations.Nullable
 		}
+		mergeExtensions(&merged, annotations) // keep x-xgen-* annotations (e.g. x-xgen-hidden-env) that sit on the wrapper
 		inner.Schema = &merged
 		return inner, nil
 	}
@@ -190,8 +192,9 @@ func buildSchemaFromResponse(op *high.Operation, configuredVersion *string) (*AP
 
 // matchSiblingRefAllOf detects allOf wrappers that only annotate a single `$ref` and returns the ref
 // plus the schema holding the annotations. Supported shapes: the 2-branch wrapper libopenapi emits for
-// a `$ref` with a `description` sibling, and `allOf: [$ref]` with `description`, `nullable` or `readOnly`
-// siblings. Other shapes return nil so the "type cannot be inferred" error surfaces them.
+// a `$ref` with a `description` sibling, and `allOf: [$ref]` with `description`, `nullable`, `readOnly`
+// or x-xgen-* extension siblings. Other shapes return nil so the "type cannot be inferred" error
+// surfaces them.
 // The spec flattener only resolves polymorphic allOf (inheritance under a oneOf parent), so these wrappers reach codegen.
 func matchSiblingRefAllOf(schema *base.Schema) (refBranch *base.SchemaProxy, annotations *base.Schema) {
 	if len(schema.Type) > 0 || (schema.Properties != nil && schema.Properties.Len() > 0) {
@@ -232,7 +235,9 @@ func matchSiblingRefAllOf(schema *base.Schema) (refBranch *base.SchemaProxy, ann
 }
 
 // hasOnlyKeys reports whether the schema's YAML node defines no keys beyond allowed, so any
-// unrecognized sibling (format, extensions, validations, ...) is rejected rather than dropped.
+// unrecognized sibling (format, validations, ...) is rejected rather than dropped.
+// x-xgen-* extension keys are always accepted: they are vendor extensions that must be preserved
+// (BuildSchema merges them onto the unwrapped schema) and never change the shape being matched.
 func hasOnlyKeys(s *base.Schema, allowed ...string) bool {
 	low := s.GoLow()
 	if low == nil || low.RootNode == nil {
@@ -240,7 +245,7 @@ func hasOnlyKeys(s *base.Schema, allowed ...string) bool {
 	}
 	content := low.RootNode.Content
 	for i := 0; i < len(content); i += 2 {
-		if !slices.Contains(allowed, content[i].Value) {
+		if key := content[i].Value; !slices.Contains(allowed, key) && !strings.HasPrefix(key, xgenExtensionPrefix) {
 			return false
 		}
 	}
@@ -256,4 +261,18 @@ func getSchemaName(proxy *base.SchemaProxy, schema *base.Schema) string {
 		return schema.Title
 	}
 	return "unknown"
+}
+
+// mergeExtensions copies the x-xgen-* (and other) extension entries from src onto dst so
+// annotations declared on an allOf wrapper survive the unwrap done by BuildSchema.
+func mergeExtensions(dst, src *base.Schema) {
+	if src.Extensions == nil || src.Extensions.Len() == 0 {
+		return
+	}
+	if dst.Extensions == nil {
+		dst.Extensions = orderedmap.New[string, *yaml.Node]()
+	}
+	for pair := range orderedmap.Iterate(context.Background(), src.Extensions) {
+		dst.Extensions.Set(pair.Key(), pair.Value())
+	}
 }

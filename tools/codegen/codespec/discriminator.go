@@ -21,7 +21,8 @@ func NewDiscriminatorAttrName(apiName string) DiscriminatorAttrName {
 // extractDiscriminator converts a raw XGenDiscriminator into an intermediate model Discriminator.
 // It converts API property names (camelCase) to TF schema names (snake_case),
 // excludes the discriminator property itself from variant mappings,
-// and filters readOnly properties from the required list (keeping them in allowed).
+// filters readOnly properties from the required list (keeping them in allowed),
+// and excludes properties hidden in prod (x-xgen-hidden-env) from both lists.
 //
 // Returns nil when the discriminator does not provide actionable per-variant metadata
 // for Terraform. This includes cases where all variant mappings have empty allowed
@@ -50,11 +51,17 @@ func extractDiscriminator(schema *APISpecSchema) *Discriminator {
 			if prop == xGenDisc.PropertyName {
 				continue
 			}
+			if isPropertyHiddenInProd(schema, prop) {
+				continue
+			}
 			allowed = append(allowed, NewDiscriminatorAttrName(prop))
 		}
 
 		for _, prop := range variantType.Required {
 			if prop == xGenDisc.PropertyName {
+				continue
+			}
+			if isPropertyHiddenInProd(schema, prop) {
 				continue
 			}
 			if isReadOnlyProperty(schema, prop) {
@@ -152,6 +159,27 @@ func isReadOnlyProperty(schema *APISpecSchema, apiPropertyName string) bool {
 				return false
 			}
 			return propSchema.Schema.ReadOnly != nil && *propSchema.Schema.ReadOnly
+		}
+	}
+
+	return false
+}
+
+// isPropertyHiddenInProd checks whether a property (by its camelCase API name) is hidden in prod
+// per the x-xgen-hidden-env extension, so discriminator mapping lists stay consistent with the
+// attributes actually generated. Properties that cannot be resolved are treated as visible.
+func isPropertyHiddenInProd(schema *APISpecSchema, apiPropertyName string) bool {
+	if schema == nil || schema.Schema == nil || schema.Schema.Properties == nil {
+		return false
+	}
+
+	for pair := range orderedmap.Iterate(context.Background(), schema.Schema.Properties) {
+		if pair.Key() == apiPropertyName {
+			propSchema, err := BuildSchema(pair.Value())
+			if err != nil {
+				return false
+			}
+			return propSchema.IsHiddenInProd()
 		}
 	}
 

@@ -1226,6 +1226,39 @@ func findAttr(attrs codespec.Attributes, tfSchemaName string) *codespec.Attribut
 	return nil
 }
 
+func TestConvertToProviderSpec_hiddenEnvExtension(t *testing.T) {
+	resourceName := "test_resource_with_hidden_env"
+	result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Resources, 1)
+	attrs := result.Resources[0].Schema.Attributes
+
+	// sanity check: visible properties are still generated
+	assert.NotNil(t, findAttr(attrs, "name"))
+
+	// property hidden in prod directly on the property is dropped
+	assert.Nil(t, findAttr(attrs, "hidden_top_level"))
+
+	// property hidden in prod via an allOf single-$ref wrapper (the flattened eventBackfill
+	// shape from CLOUDP-495868) is dropped
+	assert.Nil(t, findAttr(attrs, "hidden_all_of_wrapper"))
+
+	// property hidden in prod via a $ref with extension sibling (the 2-branch allOf wrapper
+	// libopenapi emits) is dropped
+	assert.Nil(t, findAttr(attrs, "hidden_ref_sibling"))
+
+	// property hidden in a different environment only is kept
+	assert.NotNil(t, findAttr(attrs, "dev_only_hidden"))
+
+	// nested hidden property is dropped while its visible siblings remain
+	nested := findAttr(attrs, "nested_container")
+	require.NotNil(t, nested)
+	require.NotNil(t, nested.SingleNested)
+	nestedAttrs := nested.SingleNested.NestedObject.Attributes
+	assert.NotNil(t, findAttr(nestedAttrs, "visible_inner"))
+	assert.Nil(t, findAttr(nestedAttrs, "hidden_inner"))
+}
+
 func TestConvertToProviderSpec_arraySemanticExtension(t *testing.T) {
 	resourceName := "test_resource_with_array_semantic"
 	result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)

@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/stringcase"
 	"github.com/pb33f/libopenapi/orderedmap"
 )
 
-func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bool) (Attributes, error) {
+func buildResourceAttrs(s *APISpecSchema, resourceName, ancestorsName string, isFromRequest bool) (Attributes, error) {
 	objectAttributes := Attributes{}
 
 	sortedProperties := orderedmap.SortAlpha(s.Schema.Properties)
@@ -20,6 +21,22 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 		schema, err := BuildSchema(proxy)
 		if err != nil {
 			return nil, err
+		}
+
+		// skips properties hidden in prod by the upstream x-xgen-hidden-env environment filter.
+		// This applies to every resource tier: both prod and internal resources are generated
+		// from the public prod spec, so anything not public in prod must not be generated anywhere.
+		qualifiedName := name
+		if ancestorsName != "" {
+			qualifiedName = ancestorsName + "." + name
+		}
+		if schema.IsHiddenInProd() {
+			hiddenNote := ""
+			if slices.Contains(s.Schema.Required, name) {
+				hiddenNote = " (listed as required)"
+			}
+			log.Printf("[WARN] Ignoring property %q of resource %s: hidden in prod environment per %s extension%s", qualifiedName, resourceName, hiddenEnvExtensionKey, hiddenNote)
+			continue
 		}
 
 		// ignores properties defined in request which are defined with readOnly (common in Atlas API Spec)
@@ -43,7 +60,7 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 			}
 		}
 
-		attribute, err := schema.buildResourceAttr(name, ancestorsName, computability, isFromRequest)
+		attribute, err := schema.buildResourceAttr(resourceName, name, ancestorsName, computability, isFromRequest)
 		if err != nil {
 			return nil, err
 		}
@@ -63,7 +80,7 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 	return objectAttributes, nil
 }
 
-func (s *APISpecSchema) buildResourceAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildResourceAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	switch s.Type {
 	case OASTypeString:
 		return s.buildStringAttr(name, computability)
@@ -74,12 +91,12 @@ func (s *APISpecSchema) buildResourceAttr(name, ancestorsName string, computabil
 	case OASTypeBoolean:
 		return s.buildBoolAttr(name, computability)
 	case OASTypeArray:
-		return s.buildArrayAttr(name, ancestorsName, computability, isFromRequest)
+		return s.buildArrayAttr(resourceName, name, ancestorsName, computability, isFromRequest)
 	case OASTypeObject:
 		if s.Schema.AdditionalProperties != nil && s.Schema.AdditionalProperties.IsA() {
-			return s.buildMapAttr(name, ancestorsName, computability, isFromRequest)
+			return s.buildMapAttr(resourceName, name, ancestorsName, computability, isFromRequest)
 		}
-		return s.buildSingleNestedAttr(name, ancestorsName, computability, isFromRequest)
+		return s.buildSingleNestedAttr(resourceName, name, ancestorsName, computability, isFromRequest)
 	default:
 		return nil, fmt.Errorf("invalid schema type '%s'", s.Type)
 	}
@@ -233,7 +250,7 @@ func (s *APISpecSchema) buildNestedCollectionAttribute(name, tfModelName, nested
 	return attr
 }
 
-func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildArrayAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	if !s.Schema.Items.IsA() {
 		return nil, fmt.Errorf("invalid array items property, schema doesn't exist: %s", name)
 	}
@@ -253,7 +270,7 @@ func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability
 
 	if itemSchema.Type == OASTypeObject {
 		fullName := ancestorsName + tfModelName
-		objectAttributes, err := buildResourceAttrs(itemSchema, fullName, isFromRequest)
+		objectAttributes, err := buildResourceAttrs(itemSchema, resourceName, fullName, isFromRequest)
 		if err != nil {
 			return nil, fmt.Errorf("error while building nested schema %s: %w", name, err)
 		}
@@ -290,7 +307,7 @@ func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability
 	return result, nil
 }
 
-func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildMapAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	mapSchema, err := BuildSchema(s.Schema.AdditionalProperties.A)
 	if err != nil {
 		return nil, err
@@ -307,7 +324,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 
 	if mapSchema.Type == OASTypeObject {
 		fullName := ancestorsName + result.TFModelName
-		mapAttributes, err := buildResourceAttrs(mapSchema, fullName, isFromRequest)
+		mapAttributes, err := buildResourceAttrs(mapSchema, resourceName, fullName, isFromRequest)
 		if err != nil {
 			return nil, err
 		}
@@ -342,7 +359,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 	return result, nil
 }
 
-func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildSingleNestedAttr(resourceName, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	attr := &Attribute{
 		TFSchemaName:             stringcase.ToSnakeCase(name),
 		TFModelName:              stringcase.Capitalize(name),
@@ -352,7 +369,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, comput
 		Description:              s.GetDescription(),
 	}
 	fullName := ancestorsName + attr.TFModelName
-	objectAttributes, err := buildResourceAttrs(s, fullName, isFromRequest)
+	objectAttributes, err := buildResourceAttrs(s, resourceName, fullName, isFromRequest)
 	if err != nil {
 		return nil, err
 	}

@@ -608,6 +608,87 @@ paths:
       summary: Delete the array-semantic test resource
       tags:
         - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnv":
+    get:
+      description: GET API description
+      operationId: getTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/TestResourceHiddenEnv"
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Get the hidden-env test resource
+      tags:
+        - Test Resource
+    patch:
+      description: PATCH API description
+      operationId: updateTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/TestResourceHiddenEnv"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Update the hidden-env test resource
+      tags:
+        - Test Resource
+    post:
+      description: POST API description
+      operationId: createTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/TestResourceHiddenEnv"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create the hidden-env test resource
+      tags:
+        - Test Resource
+    delete:
+      description: DELETE API description
+      operationId: deleteTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Delete the hidden-env test resource
+      tags:
+        - Test Resource
   "/api/atlas/v2/groups/{groupId}/testResourceImmutable":
     get:
       description: GET API description
@@ -2164,3 +2245,47 @@ components:
         topLevelAttr:
           type: string
           description: Top level attribute
+    EventBackfillLike:
+      type: object
+      properties:
+        startDate:
+          type: string
+        endDate:
+          type: string
+    TestResourceHiddenEnv:
+      type: object
+      properties:
+        name:
+          type: string
+        hiddenTopLevel:
+          type: string
+          x-xgen-hidden-env:
+            envs: prod
+        hiddenAllOfWrapper:
+          allOf:
+            - $ref: '#/components/schemas/EventBackfillLike'
+          description: Requests a one-time backfill of historical events to this integration's sink.
+          nullable: true
+          x-xgen-hidden-env:
+            envs: prod
+        hiddenRefSibling:
+          $ref: '#/components/schemas/EventBackfillLike'
+          description: Ref with extension sibling, turned into a 2-branch allOf wrapper by libopenapi.
+          x-xgen-hidden-env:
+            envs: prod
+        nestedContainer:
+          type: object
+          properties:
+            visibleInner:
+              type: string
+            hiddenInner:
+              type: string
+              x-xgen-hidden-env:
+                envs: prod
+        devOnlyHidden:
+          type: string
+          x-xgen-hidden-env:
+            envs: dev
+      required:
+        - name
+        - devOnlyHidden

@@ -61,7 +61,7 @@ func ToCodeSpecModel(atlasAdminAPISpecFilePath, configPath string, resourceName 
 
 		// Generate DataSources only when datasources block is defined in config
 		if resourceConfig.DataSources != nil {
-			dataSources, err := apiSpecToDataSourcesModel(&apiSpec.Model, &resourceConfig)
+			dataSources, err := apiSpecToDataSourcesModel(&apiSpec.Model, &resourceConfig, name)
 			if err != nil {
 				return nil, fmt.Errorf("unable to map to data sources model for %s: %w", name, err)
 			}
@@ -132,7 +132,7 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 
 	var createPathParams Attributes
 	if createOp != nil {
-		createPathParams = pathParamsToAttributes(createOp)
+		createPathParams = pathParamsToAttributes(createOp, name)
 	}
 
 	var configuredVersion *string
@@ -145,24 +145,24 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	var err error
 
 	if resourceConfig.Create != nil && !resourceConfig.Create.SchemaIgnore && createOp != nil {
-		createRequestAttributes, requestDisc, err = opRequestToAttributes(createOp, configuredVersion)
+		createRequestAttributes, requestDisc, err = opRequestToAttributes(createOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create request attributes for %s: %w", name, err)
 		}
-		createResponseAttributes, _, err = opResponseToAttributes(createOp, configuredVersion)
+		createResponseAttributes, _, err = opResponseToAttributes(createOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create response attributes for %s: %w", name, err)
 		}
 	}
 
 	if resourceConfig.Update != nil && !resourceConfig.Update.SchemaIgnore {
-		updateRequestAttributes, _, err = opRequestToAttributes(updateOp, configuredVersion)
+		updateRequestAttributes, _, err = opRequestToAttributes(updateOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process update request attributes for %s: %w", name, err)
 		}
 	}
 	if resourceConfig.Read != nil && !resourceConfig.Read.SchemaIgnore && readOp != nil {
-		readResponseAttributes, responseDisc, err = opResponseToAttributes(readOp, configuredVersion)
+		readResponseAttributes, responseDisc, err = opResponseToAttributes(readOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process read response attributes for %s: %w", name, err)
 		}
@@ -267,7 +267,7 @@ func waitConfigToModel(waitConfig *config.Wait) *Wait {
 	}
 }
 
-func pathParamsToAttributes(createOp *high.Operation) Attributes {
+func pathParamsToAttributes(createOp *high.Operation, resourceName string) Attributes {
 	pathParams := createOp.Parameters
 
 	pathAttributes := Attributes{}
@@ -281,9 +281,17 @@ func pathParamsToAttributes(createOp *high.Operation) Attributes {
 			continue
 		}
 
+		// skips parameters hidden in prod by the upstream x-xgen-hidden-env environment filter,
+		// same rule as properties: both prod and internal resources are generated from the
+		// public prod spec.
+		if s.IsHiddenInProd() {
+			log.Printf("[WARN] Ignoring path parameter %q of resource %s: hidden in prod environment per %s extension", param.Name, resourceName, hiddenEnvExtensionKey)
+			continue
+		}
+
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false)
+		parameterAttribute, err := s.buildResourceAttr("", paramName, "", Required, false)
 		if err != nil {
 			log.Printf("[WARN] Path param %s could not be mapped: %s", paramName, err)
 			continue
@@ -293,7 +301,7 @@ func pathParamsToAttributes(createOp *high.Operation) Attributes {
 	return pathAttributes
 }
 
-func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
+func queryParamsToAttributes(op *high.Operation, resourceName string) (Attributes, error) {
 	if op == nil {
 		return Attributes{}, nil
 	}
@@ -311,9 +319,17 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 			continue
 		}
 
+		// skips parameters hidden in prod by the upstream x-xgen-hidden-env environment filter,
+		// same rule as properties: both prod and internal resources are generated from the
+		// public prod spec.
+		if s.IsHiddenInProd() {
+			log.Printf("[WARN] Ignoring query parameter %q of resource %s: hidden in prod environment per %s extension", param.Name, resourceName, hiddenEnvExtensionKey)
+			continue
+		}
+
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false)
+		parameterAttribute, err := s.buildResourceAttr("", paramName, "", Optional, false)
 		if err != nil {
 			// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 			if errors.Is(err, ErrInvalidArraySemantic) {
@@ -335,7 +351,7 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 	return queryAttributes, nil
 }
 
-func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opRequestToAttributes(op *high.Operation, configuredVersion *string, resourceName string) (Attributes, *Discriminator, error) {
 	if op == nil {
 		return nil, nil, nil
 	}
@@ -344,7 +360,7 @@ func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attri
 		return nil, nil, fmt.Errorf("request schema could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	requestAttributes, err := buildResourceAttrs(requestSchema, "", true)
+	requestAttributes, err := buildResourceAttrs(requestSchema, resourceName, "", true)
 	if err != nil {
 		return nil, nil, fmt.Errorf("request attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
@@ -352,7 +368,7 @@ func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attri
 	return requestAttributes, extractDiscriminator(requestSchema), nil
 }
 
-func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opResponseToAttributes(op *high.Operation, configuredVersion *string, resourceName string) (Attributes, *Discriminator, error) {
 	responseSchema, err := buildSchemaFromResponse(op, configuredVersion)
 	if err != nil {
 		if errors.Is(err, errSchemaNotFound) {
@@ -362,7 +378,7 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attr
 		}
 		return nil, nil, nil
 	}
-	responseAttributes, err := buildResourceAttrs(responseSchema, "", false)
+	responseAttributes, err := buildResourceAttrs(responseSchema, resourceName, "", false)
 	if err != nil {
 		// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 		if errors.Is(err, ErrInvalidArraySemantic) {
@@ -455,7 +471,7 @@ func getDescription(createOp *high.Operation) string {
 
 // apiSpecToDataSourcesModel creates a DataSources model from the API spec using the datasources config.
 // The data source has its own schema options (aliases, overrides, ignores) independent from the resource.
-func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resource) (*DataSources, error) {
+func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resource, name string) (*DataSources, error) {
 	dsConfig := resourceConfig.DataSources
 	if dsConfig == nil {
 		return nil, nil // no data source to generate
@@ -483,11 +499,11 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion)
+		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source read response attributes: %w", err)
 		}
-		pathParams := pathParamsToAttributes(oasReadOp)
+		pathParams := pathParamsToAttributes(oasReadOp, name)
 		singularAttributes := mergeDataSourceAttributes(pathParams, readResponseAttributes, dsConfig.SchemaOptions.Aliases)
 
 		readOp = &APIOperation{
@@ -514,12 +530,12 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion)
+		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source list response attributes: %w", err)
 		}
-		params := pathParamsToAttributes(oasListOp)
-		queryParams, err := queryParamsToAttributes(oasListOp)
+		params := pathParamsToAttributes(oasListOp, name)
+		queryParams, err := queryParamsToAttributes(oasListOp, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source list query params: %w", err)
 		}
