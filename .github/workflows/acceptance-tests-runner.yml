@@ -804,7 +804,7 @@ jobs:
   # Runs outside autogen_fast: its tests take about 30 minutes, and autogen_fast holds the resource policy concurrency slot.
   backup_private_endpoint:
     needs: [ change-detection, get-provider-version ]
-    if: ${{ needs.change-detection.outputs.backup_private_endpoint == 'true' || inputs.test_group == 'backup_private_endpoint' }}
+    if: ${{ needs.change-detection.outputs.backup_private_endpoint == 'true' || inputs.test_group == 'backup_private_endpoint' || inputs.test_group == 'autogen' }}
     runs-on: ubuntu-latest
     permissions: {}
     steps:
