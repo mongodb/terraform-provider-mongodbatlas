@@ -39,6 +39,7 @@ require (
 	go.mongodb.org/atlas-sdk/v20240530005 v20240530005.0.0
 	go.mongodb.org/atlas-sdk/v20241113005 v20241113005.0.0
 	go.mongodb.org/atlas-sdk/v20250312029 v20250312029.0.0
+	go.mongodb.org/atlas-sdk/v20261209001 v20261209001.0.0
 	go.mongodb.org/realm v0.1.0
 	golang.org/x/oauth2 v0.38.0
 	gopkg.in/yaml.v3 v3.0.1

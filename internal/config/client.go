@@ -15,6 +15,7 @@ import (
 	admin20241113 "go.mongodb.org/atlas-sdk/v20241113005/admin"
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 	"go.mongodb.org/atlas-sdk/v20250312029/detectaiagent"
+	admin20261209 "go.mongodb.org/atlas-sdk/v20261209001/admin"
 	matlasClient "go.mongodb.org/atlas/mongodbatlas"
 	realmAuth "go.mongodb.org/realm/auth"
 	"go.mongodb.org/realm/realm"
@@ -121,6 +122,7 @@ type MongoDBClient struct {
 	AtlasPreview     *adminpreview.APIClient
 	AtlasV220240530  *admin20240530.APIClient // Used in cluster to support deprecated attributes default_read_concern and fail_index_key_too_long in advanced_configuration.
 	AtlasV220241113  *admin20241113.APIClient // Used in teams and atlas_users to avoid breaking changes. Also used for serverless instances and shared tier, whose APIs were sunset and are no longer available in newer SDK versions.
+	AtlasV220261209  *admin20261209.APIClient // Used in search deployment to use API version 2026-12-09 (autoscaling).
 	Realm            *RealmClient
 	BaseURL          string // Needed by organization resource.
 	TerraformVersion string // Needed by organization resource.
@@ -167,12 +169,17 @@ func NewClient(c *Credentials, terraformVersion string) (*MongoDBClient, error) 
 	if err != nil {
 		return nil, err
 	}
+	sdkV220261209Client, err := newSDKV220261209Client(client, c.BaseURL, userAgent)
+	if err != nil {
+		return nil, err
+	}
 	clients := &MongoDBClient{
 		Atlas:            atlasClient,
 		AtlasV2:          sdkV2Client,
 		AtlasPreview:     sdkPreviewClient,
 		AtlasV220240530:  sdkV220240530Client,
 		AtlasV220241113:  sdkV220241113Client,
+		AtlasV220261209:  sdkV220261209Client,
 		BaseURL:          c.BaseURL,
 		TerraformVersion: terraformVersion,
 		Realm: &RealmClient{
@@ -255,6 +262,15 @@ func newSDKV220241113Client(client *http.Client, baseURL, userAgent string) (*ad
 		admin20241113.UseUserAgent(userAgent),
 		admin20241113.UseBaseURL(baseURL),
 		admin20241113.UseDebug(false),
+	)
+}
+
+func newSDKV220261209Client(client *http.Client, baseURL, userAgent string) (*admin20261209.APIClient, error) {
+	return admin20261209.NewClient(
+		admin20261209.UseHTTPClient(client),
+		admin20261209.UseUserAgent(userAgent),
+		admin20261209.UseBaseURL(baseURL),
+		admin20261209.UseDebug(false),
 	)
 }
 
