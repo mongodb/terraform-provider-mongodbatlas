@@ -373,6 +373,7 @@ jobs:
             - 'internal/serviceapi/cloudbackupsnapshotdatabasecollection/*.go'
             - 'internal/testutil/acc/cloud_backup_collection_restore*.go'
           backup_private_endpoint:
+            - 'internal/common/autogen/*.go'
             - 'internal/serviceapi/cloudbackupprivateendpoint/*.go'
             - 'internal/service/cloudbackupsnapshotexportbucket/*.go'
           control_plane_ip_addresses:
