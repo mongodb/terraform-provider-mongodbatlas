@@ -7,6 +7,7 @@ import (
 	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -111,6 +112,7 @@ type tfProjectsDSModel struct {
 }
 
 type TFProjectDSModel struct {
+	OperationsContacts                              types.Set              `tfsdk:"operations_contacts"`
 	Tags                                            types.Map              `tfsdk:"tags"`
 	IPAddresses                                     types.Object           `tfsdk:"ip_addresses"`
 	Created                                         types.String           `tfsdk:"created"`
@@ -135,6 +137,7 @@ type TFProjectDSModel struct {
 	IsClusterAiAssistantEnabled                     types.Bool             `tfsdk:"is_cluster_ai_assistant_enabled"`
 	IsAtlasHomePageAiAssistantEnabled               types.Bool             `tfsdk:"is_atlas_home_page_ai_assistant_enabled"`
 	IsNativeRerankingEnabled                        types.Bool             `tfsdk:"is_native_reranking_enabled"`
+	OperationsContactAlertsEnabled                  types.Bool             `tfsdk:"operations_contact_alerts_enabled"`
 }
 
 type TFTeamDSModel struct {
@@ -193,6 +196,8 @@ func NewTFProjectDataSourceModel(ctx context.Context, project *admin.Group, proj
 		IsDataExplorerGenAIFeaturesEnabled:              types.BoolPointerValue(projectSettings.IsDataExplorerGenAIFeaturesEnabled),
 		IsDataExplorerGenAISampleDocumentPassingEnabled: types.BoolPointerValue(projectSettings.IsDataExplorerGenAISampleDocumentPassingEnabled),
 		IsNativeRerankingEnabled:                        types.BoolPointerValue(projectSettings.IsNativeRerankingEnabled),
+		OperationsContactAlertsEnabled:                  types.BoolPointerValue(projectSettings.OperationsContactAlertsEnabled),
+		OperationsContacts:                              operationsContactsToSet(projectSettings.OperationsContacts),
 		Teams:                                           NewTFTeamsDataSourceModel(ctx, projectProps.Teams),
 		Limits:                                          NewTFLimitsDataSourceModel(projectProps.Limits),
 		IPAddresses:                                     ipAddressesModel,
@@ -327,6 +332,8 @@ func NewTFProjectResourceModel(ctx context.Context, projectRes *admin.Group, pro
 		projectPlan.IsDataExplorerGenAIFeaturesEnabled = types.BoolPointerValue(projectSettings.IsDataExplorerGenAIFeaturesEnabled)
 		projectPlan.IsDataExplorerGenAISampleDocumentPassingEnabled = types.BoolPointerValue(projectSettings.IsDataExplorerGenAISampleDocumentPassingEnabled)
 		projectPlan.IsNativeRerankingEnabled = types.BoolPointerValue(projectSettings.IsNativeRerankingEnabled)
+		projectPlan.OperationsContactAlertsEnabled = types.BoolPointerValue(projectSettings.OperationsContactAlertsEnabled)
+		projectPlan.OperationsContacts = operationsContactsToSet(projectSettings.OperationsContacts)
 	}
 
 	return &projectPlan, nil
@@ -414,4 +421,25 @@ func UpdateProjectBool(plan, state types.Bool, setting **bool) bool {
 		return true
 	}
 	return false
+}
+
+func operationsContactsToSet(contacts *[]string) types.Set {
+	if contacts == nil || len(*contacts) == 0 {
+		return types.SetNull(types.StringType)
+	}
+	elems := make([]attr.Value, len(*contacts))
+	for i, c := range *contacts {
+		elems[i] = types.StringValue(c)
+	}
+	return types.SetValueMust(types.StringType, elems)
+}
+
+func setOperationsContacts(ctx context.Context, plan types.Set, settings *admin.GroupSettings) {
+	if plan.IsNull() {
+		settings.SetOperationsContactsNil()
+		return
+	}
+	var contacts []string
+	_ = plan.ElementsAs(ctx, &contacts, false) // set of strings, cannot fail
+	settings.SetOperationsContacts(contacts)
 }

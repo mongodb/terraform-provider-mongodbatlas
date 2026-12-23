@@ -145,6 +145,10 @@ func (r *projectRS) Create(ctx context.Context, req resource.CreateRequest, resp
 	SetProjectBool(projectPlan.IsClusterAiAssistantEnabled, &projectSettings.IsClusterAiAssistantEnabled)
 	SetProjectBool(projectPlan.IsAtlasHomePageAiAssistantEnabled, &projectSettings.IsAtlasHomePageAiAssistantEnabled)
 	SetProjectBool(projectPlan.IsNativeRerankingEnabled, &projectSettings.IsNativeRerankingEnabled)
+	SetProjectBool(projectPlan.OperationsContactAlertsEnabled, &projectSettings.OperationsContactAlertsEnabled)
+	if !projectPlan.OperationsContacts.IsNull() {
+		setOperationsContacts(ctx, projectPlan.OperationsContacts, projectSettings)
+	}
 
 	if _, _, err = connV2.ProjectsAPI.UpdateGroupSettings(ctx, project.GetId(), projectSettings).Execute(); err != nil {
 		errd := deleteProject(ctx, connV2.ClustersAPI, connV2.ProjectsAPI, project.GetId())
@@ -490,6 +494,11 @@ func updateProjectSettings(ctx context.Context, projectsAPI admin.ProjectsAPI, p
 	hasChanged = UpdateProjectBool(plan.IsClusterAiAssistantEnabled, state.IsClusterAiAssistantEnabled, &settings.IsClusterAiAssistantEnabled) || hasChanged
 	hasChanged = UpdateProjectBool(plan.IsAtlasHomePageAiAssistantEnabled, state.IsAtlasHomePageAiAssistantEnabled, &settings.IsAtlasHomePageAiAssistantEnabled) || hasChanged
 	hasChanged = UpdateProjectBool(plan.IsNativeRerankingEnabled, state.IsNativeRerankingEnabled, &settings.IsNativeRerankingEnabled) || hasChanged
+	hasChanged = UpdateProjectBool(plan.OperationsContactAlertsEnabled, state.OperationsContactAlertsEnabled, &settings.OperationsContactAlertsEnabled) || hasChanged
+	if !plan.OperationsContacts.Equal(state.OperationsContacts) {
+		setOperationsContacts(ctx, plan.OperationsContacts, settings)
+		hasChanged = true
+	}
 
 	if hasChanged {
 		_, _, err = projectsAPI.UpdateGroupSettings(ctx, projectID, settings).Execute()
