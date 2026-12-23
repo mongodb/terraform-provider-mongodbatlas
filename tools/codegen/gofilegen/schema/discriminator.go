@@ -32,6 +32,15 @@ func discriminatorDefinitionCode(disc *codespec.Discriminator) string {
 		mappingEntries = append(mappingEntries, variantDefinitionCode(key, disc.Mapping[key]))
 	}
 
+	if disc.DefaultMapping != "" {
+		return fmt.Sprintf(`%[1]s.DiscriminatorDefinition{
+			Mapping: map[string]%[1]s.VariantDefinition{
+				%[2]s
+			},
+			DefaultVariant: %[3]q,
+		}`, customValidatorPkgName, strings.Join(mappingEntries, "\n"), disc.DefaultMapping)
+	}
+
 	return fmt.Sprintf(`%[1]s.DiscriminatorDefinition{
 			Mapping: map[string]%[1]s.VariantDefinition{
 				%[2]s
