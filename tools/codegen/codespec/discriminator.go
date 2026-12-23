@@ -173,17 +173,11 @@ func isPropertyHiddenInProd(schema *APISpecSchema, apiPropertyName string) bool 
 		return false
 	}
 
-	for pair := range orderedmap.Iterate(context.Background(), schema.Schema.Properties) {
-		if pair.Key() == apiPropertyName {
-			propSchema, err := BuildSchema(pair.Value())
-			if err != nil {
-				return false
-			}
-			return propSchema.IsHiddenInProd()
-		}
+	proxy, ok := schema.Schema.Properties.Get(apiPropertyName)
+	if !ok {
+		return false
 	}
-
-	return false
+	return proxyIsHiddenInProd(proxy)
 }
 
 // clearRequired returns a copy of the discriminator with all required lists emptied.

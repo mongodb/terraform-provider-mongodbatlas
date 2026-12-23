@@ -181,17 +181,17 @@ func (s *APISpecSchema) GetXGenServerComputedWhenClientOmitted() bool {
 }
 
 // GetXGenHiddenEnvs returns the environment tokens declared in the `envs` field of the
-// x-xgen-hidden-env extension, or nil if the extension is absent. `envs` can be a single string
-// (comma-separated values are split) or a list of environment names. A malformed extension logs a
-// [WARN] and returns nil rather than silently treating the property as visible.
-func (s *APISpecSchema) GetXGenHiddenEnvs() []string {
+// x-xgen-hidden-env extension. `envs` can be a single string (comma-separated values are split) or
+// a list of environment names. The second return value is false when the extension is present but
+// malformed, so callers can fail closed instead of silently treating the property as visible.
+func (s *APISpecSchema) GetXGenHiddenEnvs() ([]string, bool) {
 	if s.Schema.Extensions == nil {
-		return nil
+		return nil, true
 	}
 
 	node, ok := s.Schema.Extensions.Get(hiddenEnvExtensionKey)
 	if !ok || node == nil {
-		return nil
+		return nil, true
 	}
 
 	var ext struct {
@@ -199,30 +199,30 @@ func (s *APISpecSchema) GetXGenHiddenEnvs() []string {
 	}
 	if err := node.Decode(&ext); err != nil {
 		log.Printf("[WARN] Failed to decode %s extension: %s", hiddenEnvExtensionKey, err)
-		return nil
+		return nil, false
 	}
 
 	return envTokensFromNode(&ext.Envs)
 }
 
-func envTokensFromNode(node *yaml.Node) []string {
+func envTokensFromNode(node *yaml.Node) ([]string, bool) {
 	if node == nil || node.Kind == 0 { // Kind 0 means the `envs` field was absent
-		return nil
+		return nil, false
 	}
 	switch node.Kind {
 	case yaml.ScalarNode:
-		return splitEnvTokens(node.Value)
+		return splitEnvTokens(node.Value), true
 	case yaml.SequenceNode:
 		var tokens []string
 		for _, item := range node.Content {
 			tokens = append(tokens, splitEnvTokens(item.Value)...)
 		}
-		return tokens
+		return tokens, true
 	case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode, yaml.StreamNode:
 		log.Printf("[WARN] Unexpected structure for %s extension, expected a string or a list of environment names", hiddenEnvExtensionKey)
-		return nil
+		return nil, false
 	}
-	return nil
+	return nil, false
 }
 
 func splitEnvTokens(value string) []string {
@@ -235,12 +235,28 @@ func splitEnvTokens(value string) []string {
 	return tokens
 }
 
+// hiddenEnvTokensMatch reports whether any of the x-xgen-hidden-env tokens hides the given
+// environment, so the provider never hides less than the upstream mongodb/openapi filter, which
+// matches by substring containment: tokens equal to the environment hide silently, tokens that
+// only contain it (e.g. a future `prod-eu`) hide with a [WARN] about the inexact match.
+func hiddenEnvTokensMatch(tokens []string, env string) bool {
+	for _, token := range tokens {
+		if token == env {
+			return true
+		}
+		if strings.Contains(token, env) {
+			log.Printf("[WARN] %s token %q matched environment %q only as a substring; hiding the property to avoid leaking a non-public field", hiddenEnvExtensionKey, token, env)
+			return true
+		}
+	}
+	return false
+}
+
 // IsHiddenForEnv reports whether the property is hidden in the given environment per the
-// x-xgen-hidden-env extension. Environment names are matched exactly against the comma-separated
-// `envs` tokens (e.g. `preprod` does not match `prod`), consistent with the upstream filter in
-// mongodb/openapi. The marker can sit on the property itself or on any schema reached through an
-// allOf/oneOf/anyOf composition branch (e.g. a `$ref` wrapper annotated by the upstream
-// environment filter), so composition branches are inspected too.
+// x-xgen-hidden-env extension. The marker can sit on the property itself or on any schema reached
+// through an allOf/oneOf/anyOf composition branch (e.g. a `$ref` wrapper annotated by the upstream
+// environment filter), so composition branches are inspected too. A malformed marker fails closed:
+// the schema is treated as hidden and a [WARN] is logged.
 func (s *APISpecSchema) IsHiddenForEnv(env string) bool {
 	return schemaIsHiddenForEnv(s.Schema, env, map[*base.Schema]bool{})
 }
@@ -251,7 +267,12 @@ func schemaIsHiddenForEnv(schema *base.Schema, env string, visited map[*base.Sch
 	}
 	visited[schema] = true
 
-	if slices.Contains((&APISpecSchema{Schema: schema}).GetXGenHiddenEnvs(), env) {
+	tokens, ok := (&APISpecSchema{Schema: schema}).GetXGenHiddenEnvs()
+	if !ok {
+		log.Printf("[WARN] Malformed %s extension, treating the schema as hidden in %q (fail closed)", hiddenEnvExtensionKey, env)
+		return true
+	}
+	if hiddenEnvTokensMatch(tokens, env) {
 		return true
 	}
 
@@ -273,4 +294,15 @@ func schemaIsHiddenForEnv(schema *base.Schema, env string, visited map[*base.Sch
 // environment the Terraform provider targets.
 func (s *APISpecSchema) IsHiddenInProd() bool {
 	return s.IsHiddenForEnv(prodEnvironment)
+}
+
+// proxyIsHiddenInProd evaluates hidden-ness on the raw schema proxy, before BuildSchema runs, so a
+// hidden property whose shape BuildSchema cannot infer is skipped instead of aborting generation.
+// A proxy that cannot be resolved at all returns false: BuildSchema surfaces the real error then.
+func proxyIsHiddenInProd(proxy *base.SchemaProxy) bool {
+	raw, err := proxy.BuildSchema()
+	if err != nil {
+		return false
+	}
+	return schemaIsHiddenForEnv(raw, prodEnvironment, map[*base.Schema]bool{})
 }

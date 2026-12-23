@@ -191,6 +191,48 @@ func TestBuildSchema(t *testing.T) {
 	}
 }
 
+func TestBuildSchema_extensionMergeDoesNotLeak(t *testing.T) {
+	// A wrapper carrying x-xgen-hidden-env must not leak its extensions into the shared
+	// referenced component: plainRef resolves to the same Referenced schema and must stay visible.
+	openAPIDoc := `openapi: 3.0.0
+info:
+  title: Test API
+  version: 1.0.0
+components:
+  schemas:
+    Referenced:
+      type: string
+    Holder:
+      type: object
+      properties:
+        hiddenWrapper:
+          allOf:
+            - $ref: '#/components/schemas/Referenced'
+          x-xgen-hidden-env:
+            envs: prod
+        plainRef:
+          $ref: '#/components/schemas/Referenced'
+`
+	doc, err := libopenapi.NewDocument([]byte(openAPIDoc))
+	require.NoError(t, err)
+	model, err := doc.BuildV3Model()
+	require.NoError(t, err)
+
+	holderSchema, err := model.Model.Components.Schemas.GetOrZero("Holder").BuildSchema()
+	require.NoError(t, err)
+	hiddenProp := holderSchema.Properties.GetOrZero("hiddenWrapper")
+	plainProp := holderSchema.Properties.GetOrZero("plainRef")
+
+	hiddenResult, err := codespec.BuildSchema(hiddenProp)
+	require.NoError(t, err)
+	assert.True(t, hiddenResult.IsHiddenInProd())
+
+	plainResult, err := codespec.BuildSchema(plainProp)
+	require.NoError(t, err)
+	assert.Equal(t, "string", plainResult.Type)
+	assert.False(t, plainResult.IsHiddenInProd(), "extension from hiddenWrapper must not leak into plainRef via the shared referenced schema")
+}
+
 func TestGetXGenArraySemantic(t *testing.T) {
 	tests := map[string]struct {
 		expectedValue    *string

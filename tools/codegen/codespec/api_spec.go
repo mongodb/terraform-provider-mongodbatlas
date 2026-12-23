@@ -265,14 +265,21 @@ func getSchemaName(proxy *base.SchemaProxy, schema *base.Schema) string {
 
 // mergeExtensions copies the x-xgen-* (and other) extension entries from src onto dst so
 // annotations declared on an allOf wrapper survive the unwrap done by BuildSchema.
+// The entries are collected into a fresh map: dst may share the referenced component schema's
+// extension map, and mutating it would leak the wrapper's extensions onto every other property
+// referencing the same component.
 func mergeExtensions(dst, src *base.Schema) {
 	if src.Extensions == nil || src.Extensions.Len() == 0 {
 		return
 	}
-	if dst.Extensions == nil {
-		dst.Extensions = orderedmap.New[string, *yaml.Node]()
+	merged := orderedmap.New[string, *yaml.Node]()
+	if dst.Extensions != nil {
+		for pair := range orderedmap.Iterate(context.Background(), dst.Extensions) {
+			merged.Set(pair.Key(), pair.Value())
+		}
 	}
 	for pair := range orderedmap.Iterate(context.Background(), src.Extensions) {
-		dst.Extensions.Set(pair.Key(), pair.Value())
+		merged.Set(pair.Key(), pair.Value())
 	}
+	dst.Extensions = merged
 }

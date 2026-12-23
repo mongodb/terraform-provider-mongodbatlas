@@ -18,25 +18,27 @@ func buildResourceAttrs(s *APISpecSchema, resourceName, ancestorsName string, is
 		name := pair.Key()
 		proxy := pair.Value()
 
-		schema, err := BuildSchema(proxy)
-		if err != nil {
-			return nil, err
-		}
-
 		// skips properties hidden in prod by the upstream x-xgen-hidden-env environment filter.
 		// This applies to every resource tier: both prod and internal resources are generated
 		// from the public prod spec, so anything not public in prod must not be generated anywhere.
-		qualifiedName := name
-		if ancestorsName != "" {
-			qualifiedName = ancestorsName + "." + name
-		}
-		if schema.IsHiddenInProd() {
+		// The check runs on the raw proxy, before BuildSchema, so a hidden property whose shape
+		// BuildSchema cannot infer is skipped instead of aborting generation.
+		if proxyIsHiddenInProd(proxy) {
+			qualifiedName := name
+			if ancestorsName != "" {
+				qualifiedName = ancestorsName + "." + name
+			}
 			hiddenNote := ""
 			if slices.Contains(s.Schema.Required, name) {
 				hiddenNote = " (listed as required)"
 			}
 			log.Printf("[WARN] Ignoring property %q of resource %s: hidden in prod environment per %s extension%s", qualifiedName, resourceName, hiddenEnvExtensionKey, hiddenNote)
 			continue
+		}
+
+		schema, err := BuildSchema(proxy)
+		if err != nil {
+			return nil, err
 		}
 
 		// ignores properties defined in request which are defined with readOnly (common in Atlas API Spec)
