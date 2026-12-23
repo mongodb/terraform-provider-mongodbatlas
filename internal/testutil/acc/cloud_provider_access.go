@@ -76,3 +76,48 @@ func ConfigAzureStorageResources(prefix, resourceGroupName, storageAccountName, 
 		}
 	`, prefix, resourceGroupName, storageAccountName, storageContainerName, servicePrincipalID, ConfigAzureTags("\t\t\t"))
 }
+
+// ConfigAWSExportBucketAccess returns the IAM role and cloud provider access that Atlas needs to export snapshots to an S3 bucket.
+// projectID is an HCL expression (a quoted ID or a reference). Use mongodbatlas_cloud_provider_access_authorization.auth_role.role_id as the export bucket's iam_role_id.
+func ConfigAWSExportBucketAccess(projectID, bucketName, roleName, policyName string) string {
+	return fmt.Sprintf(`
+		resource "aws_iam_role" "test_role" {
+			name = %[3]q
+			assume_role_policy = jsonencode({
+				Version = "2012-10-17"
+				Statement = [{
+					Effect    = "Allow"
+					Principal = { AWS = mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_aws_account_arn }
+					Action    = "sts:AssumeRole"
+					Condition = { StringEquals = { "sts:ExternalId" = mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_assumed_role_external_id } }
+				}]
+			})
+		}
+
+		resource "aws_iam_role_policy" "test_policy" {
+			name = %[4]q
+			role = aws_iam_role.test_role.id
+			policy = jsonencode({
+				Version = "2012-10-17"
+				Statement = [
+					{ Effect = "Allow", Action = "s3:GetBucketLocation", Resource = "arn:aws:s3:::%[2]s" },
+					{ Effect = "Allow", Action = "s3:PutObject", Resource = "arn:aws:s3:::%[2]s/*" },
+				]
+			})
+		}
+
+		resource "mongodbatlas_cloud_provider_access_setup" "setup_only" {
+			project_id    = %[1]s
+			provider_name = "AWS"
+		}
+
+		resource "mongodbatlas_cloud_provider_access_authorization" "auth_role" {
+			project_id = %[1]s
+			role_id    = mongodbatlas_cloud_provider_access_setup.setup_only.role_id
+			aws {
+				iam_assumed_role_arn = aws_iam_role.test_role.arn
+			}
+			depends_on = [aws_iam_role_policy.test_policy]
+		}
+	`, projectID, bucketName, roleName, policyName)
+}

@@ -159,13 +159,16 @@ func TestAccCloudBackupPrivateEndpoint_exportBucketAWS(t *testing.T) {
 		projectName = acc.RandomProjectName()
 		clusterInfo = acc.GetClusterInfo(t, &acc.ClusterRequest{ProjectID: "mongodbatlas_project.test.id", CloudBackup: true})
 		// A bucket that requires private networking needs an ACTIVE endpoint and an active cluster in its region, so all three share one region.
-		region     = acc.DefaultRegion()
-		bucketName = acc.RandomBucketName()
-		roleName   = acc.RandomIAMRole()
-		policyName = acc.RandomName()
-		config     = func(withEndpoint bool, requirePrivateNetworking string) string {
-			return configExportBucketAWS(&clusterInfo, orgID, projectName, region, bucketName, roleName, policyName, withEndpoint, requirePrivateNetworking)
-		}
+		region = acc.DefaultRegion()
+		config = exportBucketConfig{values: &exportBucketValues{
+			clusterInfo: &clusterInfo,
+			orgID:       orgID,
+			projectName: projectName,
+			region:      region,
+			bucketName:  acc.RandomBucketName(),
+			roleName:    acc.RandomIAMRole(),
+			policyName:  acc.RandomName(),
+		}}
 		expectBucketUpdate = resource.ConfigPlanChecks{
 			PreApply: []plancheck.PlanCheck{
 				plancheck.ExpectResourceAction(exportBucketName, plancheck.ResourceActionUpdate),
@@ -183,11 +186,11 @@ func TestAccCloudBackupPrivateEndpoint_exportBucketAWS(t *testing.T) {
 		},
 		Steps: []resource.TestStep{
 			{
-				Config:      config(false, "true"),
+				Config:      config.requirePrivateNetworking().build(),
 				ExpectError: regexp.MustCompile("NO_ACTIVE_OBJECT_STORAGE_PRIVATE_ENDPOINT"),
 			},
 			{
-				Config: config(true, "true"),
+				Config: config.withEndpoint().requirePrivateNetworking().build(),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
 					resource.TestCheckResourceAttr(resourceName, "region_name", region),
@@ -195,98 +198,77 @@ func TestAccCloudBackupPrivateEndpoint_exportBucketAWS(t *testing.T) {
 				),
 			},
 			{
+				// Removing the attribute sends false.
+				Config:           config.withEndpoint().build(),
+				ConfigPlanChecks: expectBucketUpdate,
+				Check:            checkExportBucket(false),
+			},
+			{
+				Config:           config.withEndpoint().requirePrivateNetworking().build(),
+				ConfigPlanChecks: expectBucketUpdate,
+				Check:            checkExportBucket(true),
+			},
+			{
 				ResourceName:      exportBucketName,
 				ImportStateIdFunc: importStateIDFuncExportBucket(exportBucketName),
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
-			{
-				Config:           config(true, "false"),
-				ConfigPlanChecks: expectBucketUpdate,
-				Check:            checkExportBucket(false),
-			},
-			{
-				Config:           config(true, "true"),
-				ConfigPlanChecks: expectBucketUpdate,
-				Check:            checkExportBucket(true),
-			},
-			{
-				// Removing the attribute sends false.
-				Config:           config(true, ""),
-				ConfigPlanChecks: expectBucketUpdate,
-				Check:            checkExportBucket(false),
-			},
 		},
 	})
 }
 
-// configExportBucketAWS uses clusterInfo.ProjectID, a reference to the project declared here, unquoted.
-func configExportBucketAWS(clusterInfo *acc.ClusterInfo, orgID, projectName, region, bucketName, roleName, policyName string, withEndpoint bool, requirePrivateNetworking string) string {
+// exportBucketConfig builds the config of an export bucket and what it needs. The methods return a copy, so a base value can be reused across steps.
+type exportBucketConfig struct {
+	values                                   *exportBucketValues
+	hasEndpoint, hasRequirePrivateNetworking bool
+}
+
+type exportBucketValues struct {
+	clusterInfo                                                  *acc.ClusterInfo
+	orgID, projectName, region, bucketName, roleName, policyName string
+}
+
+func (c exportBucketConfig) withEndpoint() exportBucketConfig {
+	c.hasEndpoint = true
+	return c
+}
+
+func (c exportBucketConfig) requirePrivateNetworking() exportBucketConfig {
+	c.hasRequirePrivateNetworking = true
+	return c
+}
+
+// build uses clusterInfo.ProjectID, a reference to the project declared here, unquoted.
+func (c exportBucketConfig) build() string {
 	var endpoint, attr string
-	dependsOn := clusterInfo.ResourceName
-	if withEndpoint {
+	v := c.values
+	projectID := v.clusterInfo.ProjectID
+	dependsOn := v.clusterInfo.ResourceName
+	if c.hasEndpoint {
 		endpoint = fmt.Sprintf(`
 			resource "mongodbatlas_cloud_backup_private_endpoint" "test" {
 				project_id     = %[1]s
 				cloud_provider = "AWS"
 				region_name    = %[2]q
 			}
-		`, clusterInfo.ProjectID, region)
+		`, projectID, v.region)
 		dependsOn += ", " + resourceName
 	}
-	if requirePrivateNetworking != "" {
-		attr = "require_private_networking = " + requirePrivateNetworking
+	if c.hasRequirePrivateNetworking {
+		attr = "require_private_networking = true"
 	}
 	project := fmt.Sprintf(`
 		resource "mongodbatlas_project" "test" {
 			org_id = %[1]q
 			name   = %[2]q
 		}
-	`, orgID, projectName)
-	return project + clusterInfo.TerraformStr + acc.ConfigAWSProviderWithTags() + endpoint + fmt.Sprintf(`
+	`, v.orgID, v.projectName)
+	bucket := fmt.Sprintf(`
 		resource "aws_s3_bucket" "backup" {
 			bucket        = %[2]q
 			region        = %[3]q
 			force_destroy = true
-		}
-
-		resource "aws_iam_role" "test_role" {
-			name = %[4]q
-			assume_role_policy = jsonencode({
-				Version = "2012-10-17"
-				Statement = [{
-					Effect    = "Allow"
-					Principal = { AWS = mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_aws_account_arn }
-					Action    = "sts:AssumeRole"
-					Condition = { StringEquals = { "sts:ExternalId" = mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_assumed_role_external_id } }
-				}]
-			})
-		}
-
-		resource "aws_iam_role_policy" "test_policy" {
-			name = %[5]q
-			role = aws_iam_role.test_role.id
-			policy = jsonencode({
-				Version = "2012-10-17"
-				Statement = [
-					{ Effect = "Allow", Action = "s3:GetBucketLocation", Resource = aws_s3_bucket.backup.arn },
-					{ Effect = "Allow", Action = "s3:PutObject", Resource = "${aws_s3_bucket.backup.arn}/*" },
-				]
-			})
-		}
-
-		resource "mongodbatlas_cloud_provider_access_setup" "setup_only" {
-			project_id    = %[1]s
-			provider_name = "AWS"
-		}
-
-		resource "mongodbatlas_cloud_provider_access_authorization" "auth_role" {
-			project_id = %[1]s
-			role_id    = mongodbatlas_cloud_provider_access_setup.setup_only.role_id
-			aws {
-				iam_assumed_role_arn = aws_iam_role.test_role.arn
-			}
-			depends_on = [aws_iam_role_policy.test_policy]
 		}
 
 		resource "mongodbatlas_cloud_backup_snapshot_export_bucket" "test" {
@@ -294,8 +276,8 @@ func configExportBucketAWS(clusterInfo *acc.ClusterInfo, orgID, projectName, reg
 			iam_role_id    = mongodbatlas_cloud_provider_access_authorization.auth_role.role_id
 			bucket_name    = aws_s3_bucket.backup.bucket
 			cloud_provider = "AWS"
-			%[6]s
-			depends_on     = [%[7]s]
+			%[4]s
+			depends_on     = [%[5]s]
 		}
 
 		data "mongodbatlas_cloud_backup_snapshot_export_bucket" "test" {
@@ -306,7 +288,9 @@ func configExportBucketAWS(clusterInfo *acc.ClusterInfo, orgID, projectName, reg
 		data "mongodbatlas_cloud_backup_snapshot_export_buckets" "test" {
 			project_id = mongodbatlas_cloud_backup_snapshot_export_bucket.test.project_id
 		}
-	`, clusterInfo.ProjectID, bucketName, conversion.MongoDBRegionToAWSRegion(region), roleName, policyName, attr, dependsOn)
+	`, projectID, v.bucketName, conversion.MongoDBRegionToAWSRegion(v.region), attr, dependsOn)
+	return project + v.clusterInfo.TerraformStr + acc.ConfigAWSProviderWithTags() + endpoint +
+		acc.ConfigAWSExportBucketAccess(projectID, v.bucketName, v.roleName, v.policyName) + bucket
 }
 
 // checkExportBucket checks the value in the bucket, both data sources and the API. The project has only this bucket, so results.0 is safe.
