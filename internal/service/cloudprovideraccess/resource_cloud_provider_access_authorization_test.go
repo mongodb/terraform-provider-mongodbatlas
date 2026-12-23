@@ -264,13 +264,8 @@ func TestFeatureToSchema(t *testing.T) {
 			expected: map[string]any{
 				"feature_type": "EXPORT_SNAPSHOT",
 				"feature_id": map[string]any{
-					"project_id":          "6b1a87cf9f6040940b85e94b",
-					"export_bucket_id":    "6b1a880639ffa084be2d3a2a",
-					"bucket_name":         "",
-					"name":                "",
-					"config_id":           "",
-					"sink_name":           "",
-					"private_endpoint_id": "",
+					"project_id":       "6b1a87cf9f6040940b85e94b",
+					"export_bucket_id": "6b1a880639ffa084be2d3a2a",
 				},
 			},
 		},
@@ -286,13 +281,9 @@ func TestFeatureToSchema(t *testing.T) {
 			expected: map[string]any{
 				"feature_type": "ATLAS_LOG_INTEGRATION",
 				"feature_id": map[string]any{
-					"project_id":          "6b1a87cf9f6040940b85e94b",
-					"config_id":           "6b1a880768b2aa66c5956b0b",
-					"sink_name":           "atlas-logs-0b85e94b",
-					"bucket_name":         "",
-					"name":                "",
-					"export_bucket_id":    "",
-					"private_endpoint_id": "",
+					"project_id": "6b1a87cf9f6040940b85e94b",
+					"config_id":  "6b1a880768b2aa66c5956b0b",
+					"sink_name":  "atlas-logs-0b85e94b",
 				},
 			},
 		},
@@ -307,13 +298,8 @@ func TestFeatureToSchema(t *testing.T) {
 			expected: map[string]any{
 				"feature_type": "ATLAS_DATA_LAKE",
 				"feature_id": map[string]any{
-					"project_id":          "6b1a87cf9f6040940b85e94b",
-					"name":                "cpa-feature-usages-lake",
-					"bucket_name":         "",
-					"config_id":           "",
-					"sink_name":           "",
-					"export_bucket_id":    "",
-					"private_endpoint_id": "",
+					"project_id": "6b1a87cf9f6040940b85e94b",
+					"name":       "cpa-feature-usages-lake",
 				},
 			},
 		},
@@ -328,13 +314,8 @@ func TestFeatureToSchema(t *testing.T) {
 			expected: map[string]any{
 				"feature_type": "PUSH_BASED_LOG_EXPORT",
 				"feature_id": map[string]any{
-					"project_id":          "6b1a87cf9f6040940b85e94b",
-					"bucket_name":         "my-bucket",
-					"name":                "",
-					"config_id":           "",
-					"sink_name":           "",
-					"export_bucket_id":    "",
-					"private_endpoint_id": "",
+					"project_id":  "6b1a87cf9f6040940b85e94b",
+					"bucket_name": "my-bucket",
 				},
 			},
 		},
@@ -351,11 +332,6 @@ func TestFeatureToSchema(t *testing.T) {
 				"feature_id": map[string]any{
 					"project_id":          "6b1a87cf9f6040940b85e94b",
 					"private_endpoint_id": "6b1a880768b2aa66c5956b1c",
-					"bucket_name":         "",
-					"name":                "",
-					"config_id":           "",
-					"sink_name":           "",
-					"export_bucket_id":    "",
 				},
 			},
 		},
@@ -365,15 +341,7 @@ func TestFeatureToSchema(t *testing.T) {
 			},
 			expected: map[string]any{
 				"feature_type": "ENCRYPTION_AT_REST",
-				"feature_id": map[string]any{
-					"project_id":          "",
-					"bucket_name":         "",
-					"name":                "",
-					"config_id":           "",
-					"sink_name":           "",
-					"export_bucket_id":    "",
-					"private_endpoint_id": "",
-				},
+				"feature_id":   map[string]any{},
 			},
 		},
 	}
