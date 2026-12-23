@@ -2,6 +2,7 @@ package codespec
 
 import (
 	"fmt"
+	"log"
 	"maps"
 	"strings"
 
@@ -29,6 +30,9 @@ func ApplyTransformationsToResource(resourceConfig *config.Resource, resource *R
 	}
 	applyAliasToDiscriminator(resourceConfig.SchemaOptions.Aliases, resource.Schema.Discriminator, &resource.Schema.Attributes)
 	if err := pruneDiscriminatorTypes(resource.Schema.Attributes, resource.Schema.Discriminator, resourceConfig.SchemaOptions.DiscriminatorTypes); err != nil {
+		return err
+	}
+	if err := applyDiscriminatorDefaults(resource.Schema.Discriminator, resource.Schema.Attributes, resourceConfig.SchemaOptions.Overrides); err != nil {
 		return err
 	}
 	applyIgnoreValidatorsToDiscriminators(resource.Schema.Discriminator, resource.Schema.Attributes, resourceConfig.SchemaOptions)
@@ -125,6 +129,10 @@ func pruneDiscriminatorMapping(disc *Discriminator, allowed []string) bool {
 		if !allowedSet[key] {
 			delete(disc.Mapping, key)
 		}
+	}
+	if disc.DefaultMapping != "" && !allowedSet[disc.DefaultMapping] {
+		log.Printf("[WARN] pruning discriminator types removed the default variant %q, dropping the discriminator default", disc.DefaultMapping)
+		disc.DefaultMapping = ""
 	}
 	return true
 }
@@ -566,6 +574,63 @@ func applyIgnoreValidatorsToNestedDiscriminators(attributes Attributes, schemaOp
 			applyIgnoreValidatorsToNestedDiscriminators(nested.Attributes, schemaOptions, schemaPath)
 		}
 	}
+}
+
+// applyDiscriminatorDefaults applies the config-only discriminator_default override (see
+// config.Override.DiscriminatorDefault) to every discriminator in the schema: the root one, the ones
+// scoped to a variant of another discriminator, and the ones on nested objects. A spec-declared
+// defaultMapping always wins: a config value that disagrees with it fails generation instead of
+// silently overriding, and the config value is only used when the spec declares none.
+// Call after pruneDiscriminatorTypes so the override is validated against the pruned mapping.
+func applyDiscriminatorDefaults(rootDisc *Discriminator, attrs Attributes, overrides map[string]config.Override) error {
+	if err := applyDiscriminatorDefault(rootDisc, overrides, ""); err != nil {
+		return err
+	}
+	return applyDiscriminatorDefaultsToNestedObjects(attrs, overrides, "")
+}
+
+func applyDiscriminatorDefault(disc *Discriminator, overrides map[string]config.Override, parentSchemaPath string) error {
+	if disc == nil {
+		return nil
+	}
+	for _, variant := range disc.Mapping {
+		if err := applyDiscriminatorDefault(variant.Discriminator, overrides, parentSchemaPath); err != nil {
+			return err
+		}
+	}
+	override, ok := overrides[buildPath(parentSchemaPath, disc.PropertyName.TFSchemaName)]
+	if !ok || override.DiscriminatorDefault == "" {
+		return nil
+	}
+	defaultValue := override.DiscriminatorDefault
+	if disc.DefaultMapping != "" {
+		if disc.DefaultMapping != defaultValue {
+			return fmt.Errorf("discriminator_default %q on %q conflicts with the defaultMapping %q declared in the spec; remove the override or align it with the spec",
+				defaultValue, disc.PropertyName.TFSchemaName, disc.DefaultMapping)
+		}
+		return nil
+	}
+	if _, ok := disc.Mapping[defaultValue]; !ok {
+		return fmt.Errorf("discriminator_default %q on %q is not a mapping key of its discriminator", defaultValue, disc.PropertyName.TFSchemaName)
+	}
+	disc.DefaultMapping = defaultValue
+	return nil
+}
+
+func applyDiscriminatorDefaultsToNestedObjects(attributes Attributes, overrides map[string]config.Override, parentSchemaPath string) error {
+	for i := range attributes {
+		attr := &attributes[i]
+		schemaPath := buildPath(parentSchemaPath, attr.TFSchemaName)
+		if nested := attr.NestedObject(); nested != nil {
+			if err := applyDiscriminatorDefault(nested.Discriminator, overrides, schemaPath); err != nil {
+				return err
+			}
+			if err := applyDiscriminatorDefaultsToNestedObjects(nested.Attributes, overrides, schemaPath); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func skipValidationForComputedDiscriminators(disc *Discriminator, attrs Attributes) {

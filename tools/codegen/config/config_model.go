@@ -81,16 +81,25 @@ type SchemaOptions struct {
 }
 
 type Override struct {
-	Computability      *Computability `yaml:"computability,omitempty"`
-	Sensitive          *bool          `yaml:"sensitive"`
-	RequestBodyUsage   *ReqBodyUsage  `yaml:"request_body_usage,omitempty"`
-	SkipStateListMerge *bool          `yaml:"skip_state_list_merge"`
-	ImmutableComputed  *bool          `yaml:"immutable_computed"` // Generates UseStateForUnknown() plan modifier; only meaningful for computed/computed_optional attributes on resource schemas (not data sources).
-	Type               *Type          `yaml:"type"`
-	Description        string         `yaml:"description"`
-	PlanModifiers      []PlanModifier `yaml:"plan_modifiers"`
-	Validators         []Validator    `yaml:"validators"`
-	IgnoreValidators   []string       `yaml:"ignore_validators"`
+	Computability    *Computability `yaml:"computability,omitempty"`
+	Sensitive        *bool          `yaml:"sensitive"`
+	RequestBodyUsage *ReqBodyUsage  `yaml:"request_body_usage,omitempty"`
+	// DiscriminatorDefault optionally declares, on the selector attribute, the discriminator variant applied
+	// when the attribute is omitted (null). It is a fallback for specs that declare no defaultMapping; the
+	// spec value always wins and a conflicting config value fails generation. The key name is illustrative
+	// pending agreement with the API platform team. Resources only: data sources emit no discriminator validation.
+	DiscriminatorDefault string         `yaml:"discriminator_default,omitempty"`
+	SkipStateListMerge   *bool          `yaml:"skip_state_list_merge"`
+	ImmutableComputed    *bool          `yaml:"immutable_computed"` // Generates UseStateForUnknown() plan modifier; only meaningful for computed/computed_optional attributes on resource schemas (not data sources).
+	Type                 *Type          `yaml:"type"`
+	Description          string         `yaml:"description"`
+	PlanModifiers        []PlanModifier `yaml:"plan_modifiers"`
+	Validators           []Validator    `yaml:"validators"`
+	IgnoreValidators     []string       `yaml:"ignore_validators"`
+	// DiscriminatorDefault optionally declares, on the selector attribute, the discriminator variant applied
+	// when the attribute is omitted (null). It is a fallback for specs that declare no defaultMapping; the
+	// spec value always wins and a conflicting config value fails generation. The key name is illustrative
+	// pending agreement with the API platform team. Resources only: data sources emit no discriminator validation.
 }
 
 type PlanModifier struct {
