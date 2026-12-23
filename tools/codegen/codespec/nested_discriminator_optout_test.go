@@ -22,8 +22,8 @@ func TestSkipRootNestedDiscriminators(t *testing.T) {
 	require.NoError(t, err)
 
 	// Enable the opt-out for the fixture resource only.
-	marker := "  test_nested_discriminator_resource:\n    read:"
-	replacement := "  test_nested_discriminator_resource:\n    schema:\n      skip_root_nested_discriminators: true\n    read:"
+	marker := "  test_nested_discriminator_resource:\n    schema:\n      overrides:"
+	replacement := "  test_nested_discriminator_resource:\n    schema:\n      skip_root_nested_discriminators: true\n      overrides:"
 	require.Contains(t, string(rawConfig), marker)
 	tempConfigPath := filepath.Join(t.TempDir(), "config.yml")
 	require.NoError(t, os.WriteFile(tempConfigPath, []byte(strings.ReplaceAll(string(rawConfig), marker, replacement)), 0o600))

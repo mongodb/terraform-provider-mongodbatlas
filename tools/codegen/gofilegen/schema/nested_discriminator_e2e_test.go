@@ -46,8 +46,12 @@ func TestNestedDiscriminatorEndToEnd(t *testing.T) {
 	// Quotes are escaped in the generated Go string literals.
 	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Must be set when type is \"OTEL\" and auth_type is \"HEADER\".`), ""))
 	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Must be set when type is \"OTEL\" and auth_type is \"OAUTH2\".`), ""))
-	// Attributes without nested conditions keep no description (nil stays nil).
-	assert.Contains(t, squashed, `"bucket":schema.StringAttribute{Optional:true,},`)
-	assert.Contains(t, squashed, `"endpoint":schema.StringAttribute{Optional:true,},`)
-	assert.Equal(t, 3, strings.Count(string(code), "MarkdownDescription:"), "only group_id and the two nested-condition attributes carry descriptions")
+	// Attributes without nested conditions keep no nested prose; auth_type carries the fixture's
+	// omitted-selector docs override (plus the auto root prefix), and its wording describes server
+	// behavior, not plan validation. bucket/endpoint are described so each doc line parses with its
+	// true root prefix.
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. For OTEL, Atlas uses HEADER when auth_type is omitted. Supply headers in that case.`), ""))
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Required for type: S3. Name of the bucket to store log files.`), ""))
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Required for type: OTEL. OpenTelemetry collector endpoint URL.`), ""))
+	assert.Equal(t, 6, strings.Count(string(code), "MarkdownDescription:"), "group_id, auth_type, bucket, endpoint and the two nested-condition attributes carry descriptions")
 }
