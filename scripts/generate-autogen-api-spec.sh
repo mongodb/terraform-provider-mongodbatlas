@@ -28,8 +28,8 @@ echo "  output: ${FLATTENED_SPEC_PATH}"
 # Package spec for the flattening transformer (atlas-openapi-transformer CLI).
 #
 # NOTE: the flatten call passes --nested-discriminators, which records variant-scoped nested
-# discriminators in x-xgen-discriminator (consumed by the Terraform autogen; see
-# config.SchemaOptions.SkipRootNestedDiscriminators). The default package (atlas-sdk-go main) does
+# discriminators in x-xgen-discriminator (consumed by the Terraform autogen). The default package
+# (atlas-sdk-go main) does
 # NOT support that flag yet: yargs silently ignores unknown flags, so the output is the previous
 # flag-off behavior. Until a revision with the flag lands on main, override the package with a
 # supporting commit or a local checkout, e.g.:

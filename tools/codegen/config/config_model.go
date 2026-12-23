@@ -77,17 +77,7 @@ type SchemaOptions struct {
 	// This is a stopgap for downstream schemas that over-broadly reuse a shared type; prefer fixing the
 	// source spec to expose only the supported types, and remove this option once no schema needs it.
 	DiscriminatorTypes []string `yaml:"discriminator_types,omitempty"`
-	// SkipRootNestedDiscriminators set to true ignores variant-scoped nested discriminators
-	// declared on this resource's root request/response discriminator (a variant of a
-	// discriminator carrying its own discriminator, emitted behind the `--nested-discriminators`
-	// flatten flag). The root discriminator is then generated exactly as if the spec had no
-	// nested entries: flattened variants, no nested runtime validation, and no nested-condition
-	// sentences in attribute descriptions. Discriminators on nested objects are unaffected, and
-	// so are other resources sharing the schema. Use it while a resource has not yet adopted
-	// nested discriminators, so the spec gaining nested entries does not change its generated
-	// code. Defaults to false (nested entries are kept).
-	SkipRootNestedDiscriminators bool `yaml:"skip_root_nested_discriminators,omitempty"`
-	ExpandedModel                bool `yaml:"expanded_model"`
+	ExpandedModel      bool     `yaml:"expanded_model"`
 }
 
 type Override struct {

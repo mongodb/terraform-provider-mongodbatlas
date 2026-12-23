@@ -62,7 +62,7 @@ Then consider:
 - **`immutable_computed`** (generates `UseStateForUnknown`; resource schemas only): apply to server-generated fields that are stable after creation — IDs, `created_at`/`created_by`, masked secret variants — to reduce plan verbosity. On a one-time-returned secret it also preserves the stored value across updates (see `ai_model_api_key`, where `secret` carries it for exactly that reason).
 - **`description`**: each surface inherits wording from its own endpoint schema. Use the shared YAML anchors for standard fields (`*project_id_description`); otherwise prefer reporting wording inconsistencies upstream over local overrides.
 
-Remaining override fields, one line each — read the struct comments in `config_model.go` before using them: `request_body_usage` (when a field must be sent or omitted differently on update), `skip_state_list_merge`, `plan_modifiers`, `validators`, `ignore_validators`. `SchemaOptions.discriminator_types` is a documented stopgap for oneOf/anyOf variants. `SchemaOptions.skip_root_nested_discriminators` opts a resource out of variant-scoped nested discriminators on its root request/response discriminator (spec flattened with `--nested-discriminators`), generating the root discriminator exactly as if the spec had no nested entries — set it while the resource has not adopted nested discriminators yet.
+Remaining override fields, one line each — read the struct comments in `config_model.go` before using them: `request_body_usage` (when a field must be sent or omitted differently on update), `skip_state_list_merge`, `plan_modifiers`, `validators`, `ignore_validators`. `SchemaOptions.discriminator_types` is a documented stopgap for oneOf/anyOf variants.
 
 ### Overrides are stopgaps — pair each with an upstream flag
 

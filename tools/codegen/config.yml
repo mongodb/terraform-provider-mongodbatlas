@@ -1031,11 +1031,6 @@ resources:
     # All defined configuration is for trying to reach backwards compatibility with curated resource
     schema:
       expanded_model: true
-      # The spec's StreamsConnection root schema carries a variant-scoped nested discriminator
-      # (catalogProvider under DataCatalog), but this resource has not adopted nested
-      # discriminators yet. Skip it so the root discriminator is generated exactly as if the spec
-      # had no nested entries.
-      skip_root_nested_discriminators: true
       ignores:
         [
           # Hide noisy subresource link blocks (curated resource doesn't expose them)
