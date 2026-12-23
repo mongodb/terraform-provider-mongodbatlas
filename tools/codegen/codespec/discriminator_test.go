@@ -230,3 +230,62 @@ func TestMergeDiscriminators_Nested(t *testing.T) {
 		require.NotNil(t, got)
 	})
 }
+
+func TestMergeDiscriminators_DefaultMapping(t *testing.T) {
+	withDefault := func(def string) *codespec.Discriminator {
+		d := nestedDisc("authType", map[string]codespec.DiscriminatorType{
+			"HEADER": {Allowed: attrs("headers"), Required: attrs("headers")},
+			"OAUTH2": {Allowed: attrs("tokenUrl"), Required: attrs("tokenUrl")},
+		})
+		d.DefaultMapping = def
+		return d
+	}
+
+	t.Run("response default used when request declares none", func(t *testing.T) {
+		merged := codespec.MergeDiscriminators(withDefault(""), withDefault("HEADER"), true)
+		assert.Equal(t, "HEADER", merged.DefaultMapping)
+	})
+
+	t.Run("request default kept when response declares none", func(t *testing.T) {
+		merged := codespec.MergeDiscriminators(withDefault("HEADER"), withDefault(""), true)
+		assert.Equal(t, "HEADER", merged.DefaultMapping)
+	})
+
+	t.Run("request default wins over a differing response default", func(t *testing.T) {
+		merged := codespec.MergeDiscriminators(withDefault("HEADER"), withDefault("OAUTH2"), true)
+		assert.Equal(t, "HEADER", merged.DefaultMapping)
+	})
+
+	t.Run("nested default merged through variant discriminators", func(t *testing.T) {
+		request := nestedDisc("type", map[string]codespec.DiscriminatorType{
+			"OTEL": {
+				Allowed: attrs("authType", "headers", "tokenUrl"),
+				Discriminator: func() *codespec.Discriminator {
+					d := nestedDisc("authType", map[string]codespec.DiscriminatorType{
+						"HEADER": {Allowed: attrs("headers"), Required: attrs("headers")},
+						"OAUTH2": {Allowed: attrs("tokenUrl"), Required: attrs("tokenUrl")},
+					})
+					d.DefaultMapping = "HEADER"
+					return d
+				}(),
+			},
+		})
+		response := nestedDisc("type", map[string]codespec.DiscriminatorType{
+			"OTEL": {
+				Allowed: attrs("authType", "headers", "tokenUrl"),
+				Discriminator: nestedDisc("authType", map[string]codespec.DiscriminatorType{
+					"HEADER": {Allowed: attrs("headers", "headersSetAt")},
+					"OAUTH2": {Allowed: attrs("tokenUrl")},
+				}),
+			},
+		})
+
+		merged := codespec.MergeDiscriminators(request, response, true)
+		assert.Equal(t, "HEADER", merged.Mapping["OTEL"].Discriminator.DefaultMapping)
+	})
+
+	t.Run("response-only discriminator keeps its default through clearRequired", func(t *testing.T) {
+		merged := codespec.MergeDiscriminators(nil, withDefault("HEADER"), true)
+		assert.Equal(t, "HEADER", merged.DefaultMapping)
+	})
+}

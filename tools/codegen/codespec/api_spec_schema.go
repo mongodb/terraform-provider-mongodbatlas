@@ -29,6 +29,10 @@ const serverComputedWhenClientOmittedExtensionKey = "x-xgen-server-computed-when
 type DiscriminatorExtension struct {
 	Mapping      map[string]DiscriminatorExtensionType `yaml:"mapping"`
 	PropertyName string                                `yaml:"propertyName"`
+	// DefaultMapping optionally names a Mapping key applied when the selector property is omitted (null).
+	// The name is illustrative pending agreement with the API platform team; the transformer is expected to
+	// copy it from an upstream x-xgen-default-mapping extension on the discriminated schema.
+	DefaultMapping string `yaml:"defaultMapping,omitempty"`
 }
 
 type DiscriminatorExtensionType struct {
