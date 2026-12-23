@@ -13,7 +13,7 @@ examples/mongodbatlas_cloud_backup_collection_restore_job/
   restore_job_inspection/
 ```
 
-Each sibling is its own root: `main.tf` (or named `.tf` when one sibling has more than one surface), `variables.tf`, `providers.tf`, `versions.tf`, `README.md`. No parent `main.tf`.
+Each sibling is its own root: `main.tf` (or named `.tf` files when a sibling without a resource covers more than one data source surface), one file per data source when the sibling creates a resource and reads its data sources (named for what it does, for example `read_endpoint.tf` and `list_endpoints.tf`), `variables.tf`, `providers.tf`, `versions.tf`, `README.md`. No parent `main.tf`.
 
 ## Atlas project resource
 
@@ -31,7 +31,7 @@ Collection restore does not create a project; it points at an existing cluster.
 
 ## Common mistakes
 
-- Generic `singular-data-source.tf` / `plural-data-source.tf` names for new work.
+- Data sources in `main.tf` next to the resource, or in files with generic names (`singular-data-source.tf`, `plural-data-source.tf`, `data.tf`).
 - Shared module or `terraform_remote_state` between siblings.
 - Pinning `mongodbatlas` version or putting keys in the provider block.
 - README repeating Atlas product limits instead of linking.
@@ -43,6 +43,6 @@ Collection restore does not create a project; it points at an existing cluster.
 
 ## Exceptions
 
-- **`restore_job_inspection/`**: Uses `restore_job.tf` and `restore_job_collections.tf` instead of `main.tf` because one sibling covers two data-source surfaces. The goal comment still sits at the top of the primary file and matches the README opening line.
-- **Old examples**: `provider.tf` and generic DS filenames already in the repo stay as they are. Do not migrate them while adding a new resource.
+- **`restore_job_inspection/`**: Uses `restore_job.tf` and `restore_job_collections.tf` instead of `main.tf` because one sibling covers two data-source surfaces. The goal comment still sits at the top of the primary file and matches the README opening line. It has no resource and groups the singular and plural data sources of each surface in one file. It predates the data source files rule, so do not copy that grouping for new examples.
+- **Old examples**: `provider.tf`, generic DS filenames, and data sources combined in `main.tf` already in the repo stay as they are. Do not migrate them while adding a new resource.
 - **Existing inlined tmpls**: For example `templates/data-sources/ai_model_org_api_keys.md.tmpl`. Do not retrofit unless the task is to fix that template.
