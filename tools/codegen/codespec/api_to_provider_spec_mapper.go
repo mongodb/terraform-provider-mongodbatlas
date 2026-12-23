@@ -461,7 +461,9 @@ func extractOp(paths *high.Paths, apiOp *config.APIOperation, resourceName strin
 }
 
 // operationIsHiddenInProd reports whether the operation is annotated with the
-// x-xgen-hidden-env extension hiding it in the prod environment.
+// x-xgen-hidden-env extension hiding it in the prod environment, using the same `{envs: ...}`
+// shape as the schema-level extension. Only operation-level markers are checked: path-item-level
+// markers are not inspected (no such markers exist in the upstream spec today).
 func operationIsHiddenInProd(op *high.Operation) bool {
 	if op.Extensions == nil {
 		return false
@@ -478,8 +480,7 @@ func operationIsHiddenInProd(op *high.Operation) bool {
 	return hiddenEnvTokensMatch(tokens, prodEnvironment)
 }
 
-// envTokensFromOperationNode decodes the x-xgen-hidden-env extension value on an operation, which
-// uses the same `{envs: ...}` shape as the schema-level extension.
+// envTokensFromOperationNode decodes the x-xgen-hidden-env extension value on an operation.
 func envTokensFromOperationNode(node *yaml.Node) ([]string, bool) {
 	var ext struct {
 		Envs yaml.Node `yaml:"envs"`

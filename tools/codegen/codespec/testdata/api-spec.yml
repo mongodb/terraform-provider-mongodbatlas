@@ -2439,6 +2439,26 @@ components:
           type: string
           x-xgen-hidden-env:
             envs: preprod
+        nullEnvsHidden:
+          # an empty envs value declares nothing usable, treated as malformed -> fail closed
+          type: string
+          x-xgen-hidden-env:
+            envs: null
+        emptyEnvsHidden:
+          type: string
+          x-xgen-hidden-env:
+            envs: ""
+        boolEnvsHidden:
+          # a non-string scalar envs is malformed -> fail closed
+          type: string
+          x-xgen-hidden-env:
+            envs: true
+        prodListHidden:
+          # envs can also be a list of environment names
+          type: string
+          x-xgen-hidden-env:
+            envs:
+              - prod
         nestedContainer:
           type: object
           properties:

@@ -1255,6 +1255,15 @@ func TestConvertToProviderSpec_hiddenEnvExtension(t *testing.T) {
 	// the provider never hides less than the upstream filter
 	assert.Nil(t, findAttr(attrs, "preprod_only_hidden"))
 
+	// empty envs values (null, empty string) and non-string scalars are malformed and fail
+	// closed: the property is hidden, not silently generated
+	assert.Nil(t, findAttr(attrs, "null_envs_hidden"))
+	assert.Nil(t, findAttr(attrs, "empty_envs_hidden"))
+	assert.Nil(t, findAttr(attrs, "bool_envs_hidden"))
+
+	// envs declared as a list hides the property too
+	assert.Nil(t, findAttr(attrs, "prod_list_hidden"))
+
 	// property hidden in a different environment only is kept
 	assert.NotNil(t, findAttr(attrs, "dev_only_hidden"))
 

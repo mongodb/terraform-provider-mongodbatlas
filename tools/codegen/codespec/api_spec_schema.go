@@ -35,6 +35,9 @@ const xgenExtensionPrefix = "x-xgen-"
 // prodEnvironment is the environment name whose hidden properties must not leak into the provider.
 const prodEnvironment = "prod"
 
+// yamlStrTag is the YAML tag of string scalars, used to reject non-string envs values.
+const yamlStrTag = "!!str"
+
 // DiscriminatorExtension represents the raw x-xgen-discriminator extension as declared in the OpenAPI spec.
 type DiscriminatorExtension struct {
 	Mapping      map[string]DiscriminatorExtensionType `yaml:"mapping"`
@@ -211,13 +214,24 @@ func envTokensFromNode(node *yaml.Node) ([]string, bool) {
 	}
 	switch node.Kind {
 	case yaml.ScalarNode:
-		return splitEnvTokens(node.Value), true
+		if node.Tag != yamlStrTag {
+			log.Printf("[WARN] Unexpected value for %s extension, expected a string or a list of environment names, got tag %q", hiddenEnvExtensionKey, node.Tag)
+			return nil, false
+		}
+		tokens := splitEnvTokens(node.Value)
+		// an empty value (e.g. `envs: ""` or `envs: null`) declares nothing usable, so it is
+		// treated as malformed and the caller fails closed
+		return tokens, len(tokens) > 0
 	case yaml.SequenceNode:
 		var tokens []string
 		for _, item := range node.Content {
+			if item != nil && item.Tag != yamlStrTag {
+				log.Printf("[WARN] Unexpected value for %s extension, expected a list of environment names, got tag %q", hiddenEnvExtensionKey, item.Tag)
+				return nil, false
+			}
 			tokens = append(tokens, splitEnvTokens(item.Value)...)
 		}
-		return tokens, true
+		return tokens, len(tokens) > 0
 	case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode, yaml.StreamNode:
 		log.Printf("[WARN] Unexpected structure for %s extension, expected a string or a list of environment names", hiddenEnvExtensionKey)
 		return nil, false
