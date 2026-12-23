@@ -188,7 +188,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"databricks": schema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Optional for type: DataCatalog. Databricks settings for a connection.",
+				MarkdownDescription: "Optional for type: DataCatalog. Must be set when type is \"DataCatalog\" and catalog_provider is \"DATABRICKS_UNITY\". Databricks settings for a connection.",
 				CustomType:          customtypes.NewObjectType[TFDatabricksModel](ctx),
 				Attributes: map[string]schema.Attribute{
 					"authentication": schema.SingleNestedAttribute{
@@ -424,7 +424,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"snowflake": schema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Optional for type: DataCatalog. Snowflake settings for a connection.",
+				MarkdownDescription: "Optional for type: DataCatalog. Must be set when type is \"DataCatalog\" and catalog_provider is \"SNOWFLAKE_HORIZON\". Snowflake settings for a connection.",
 				CustomType:          customtypes.NewObjectType[TFSnowflakeModel](ctx),
 				Attributes: map[string]schema.Attribute{
 					"authentication": schema.SingleNestedAttribute{
@@ -483,6 +483,21 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 							"DataCatalog": {
 								Allowed:  []string{"catalog_provider", "catalog_url", "databricks", "snowflake"},
 								Required: []string{"catalog_url"},
+								Nested: &customvalidator.NestedDiscriminator{
+									Property: "catalog_provider",
+									Definition: customvalidator.DiscriminatorDefinition{
+										Mapping: map[string]customvalidator.VariantDefinition{
+											"DATABRICKS_UNITY": {
+												Allowed:  []string{"databricks"},
+												Required: []string{"databricks"},
+											},
+											"SNOWFLAKE_HORIZON": {
+												Allowed:  []string{"snowflake"},
+												Required: []string{"snowflake"},
+											},
+										},
+									},
+								},
 							},
 							"GCPPubSub": {
 								Allowed: []string{"gcp", "public_private_networking"},

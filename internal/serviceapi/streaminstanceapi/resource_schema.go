@@ -191,7 +191,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 						},
 						"databricks": schema.SingleNestedAttribute{
 							Computed:            true,
-							MarkdownDescription: "Optional for type: DataCatalog. Databricks settings for a connection.",
+							MarkdownDescription: "Optional for type: DataCatalog. Applies when type is \"DataCatalog\" and catalog_provider is \"DATABRICKS_UNITY\". Databricks settings for a connection.",
 							CustomType:          customtypes.NewObjectType[TFConnectionsDatabricksModel](ctx),
 							Attributes: map[string]schema.Attribute{
 								"authentication": schema.SingleNestedAttribute{
@@ -409,7 +409,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 						},
 						"snowflake": schema.SingleNestedAttribute{
 							Computed:            true,
-							MarkdownDescription: "Optional for type: DataCatalog. Snowflake settings for a connection.",
+							MarkdownDescription: "Optional for type: DataCatalog. Applies when type is \"DataCatalog\" and catalog_provider is \"SNOWFLAKE_HORIZON\". Snowflake settings for a connection.",
 							CustomType:          customtypes.NewObjectType[TFConnectionsSnowflakeModel](ctx),
 							Attributes: map[string]schema.Attribute{
 								"authentication": schema.SingleNestedAttribute{

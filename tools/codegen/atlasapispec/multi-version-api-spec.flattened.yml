@@ -27911,6 +27911,21 @@ components:
               - catalogUrl
             required:
               - catalogUrl
+            discriminator:
+              propertyName: catalogProvider
+              mapping:
+                DATABRICKS_UNITY:
+                  properties:
+                    - catalogProvider
+                    - databricks
+                  required:
+                    - databricks
+                SNOWFLAKE_HORIZON:
+                  properties:
+                    - catalogProvider
+                    - snowflake
+                  required:
+                    - snowflake
           GCPPubSub:
             properties:
               - gcp

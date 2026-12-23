@@ -29,6 +29,25 @@ schema:
                     - api_name: dbRoleToExecute
                       tf_schema_name: db_role_to_execute
             DataCatalog:
+                discriminator:
+                    mapping:
+                        DATABRICKS_UNITY:
+                            allowed:
+                                - api_name: databricks
+                                  tf_schema_name: databricks
+                            required:
+                                - api_name: databricks
+                                  tf_schema_name: databricks
+                        SNOWFLAKE_HORIZON:
+                            allowed:
+                                - api_name: snowflake
+                                  tf_schema_name: snowflake
+                            required:
+                                - api_name: snowflake
+                                  tf_schema_name: snowflake
+                    property_name:
+                        api_name: catalogProvider
+                        tf_schema_name: catalog_provider
                 allowed:
                     - api_name: catalogProvider
                       tf_schema_name: catalog_provider
@@ -576,7 +595,7 @@ schema:
                       create_only: false
                       present_in_any_response: true
                       request_only_required_on_create: false
-          description: 'Optional for type: DataCatalog. Databricks settings for a connection.'
+          description: 'Optional for type: DataCatalog. Must be set when type is "DataCatalog" and catalog_provider is "DATABRICKS_UNITY". Databricks settings for a connection.'
           custom_type:
             name: Databricks
             model: customtypes.ObjectValue[TFDatabricksModel]
@@ -1205,7 +1224,7 @@ schema:
                       create_only: false
                       present_in_any_response: true
                       request_only_required_on_create: false
-          description: 'Optional for type: DataCatalog. Snowflake settings for a connection.'
+          description: 'Optional for type: DataCatalog. Must be set when type is "DataCatalog" and catalog_provider is "SNOWFLAKE_HORIZON". Snowflake settings for a connection.'
           custom_type:
             name: Snowflake
             model: customtypes.ObjectValue[TFSnowflakeModel]
