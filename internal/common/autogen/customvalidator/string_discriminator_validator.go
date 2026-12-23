@@ -30,11 +30,17 @@ type NestedDiscriminator struct {
 
 type DiscriminatorDefinition struct {
 	Mapping map[string]VariantDefinition
+	// DefaultVariant optionally names a Mapping key whose variant applies when the selector attribute is
+	// null (omitted) instead of skipping the checks. Unknown selector values always skip. It implies no
+	// Terraform schema default: the attribute stays optional, only the validation falls back.
+	DefaultVariant string
 }
 
 // ValidateDiscriminator returns a config-phase string validator that checks sibling
 // attribute presence/absence based on the active discriminator value.
-//   - If the discriminator value is unknown, null, or not found in Mapping all checks are skipped.
+//   - If the discriminator value is unknown or not found in Mapping all checks are skipped.
+//   - A null (omitted) value also skips the checks, unless DefaultVariant names a Mapping key,
+//     in which case that variant's checks apply.
 //   - Required attributes for the active variant must be non-null (unknown is accepted as "set").
 //   - Type-specific attributes from other variants must be null.
 //   - Note: Unset Optional+Computed attributes are null in the config, they only become unknown later during PlanResourceChange
@@ -55,19 +61,38 @@ func (v discriminatorValidator) MarkdownDescription(ctx context.Context) string 
 }
 
 func (v discriminatorValidator) ValidateString(ctx context.Context, req schemavalidator.StringRequest, resp *schemavalidator.StringResponse) {
-	if req.ConfigValue.IsUnknown() || req.ConfigValue.IsNull() {
-		return
-	}
-
-	discriminatorValue := req.ConfigValue.ValueString()
-	variant, ok := v.def.Mapping[discriminatorValue]
-	if !ok {
-		tflog.Warn(ctx, "Discriminator validation skipped: no mapping found for discriminator value",
-			map[string]any{"path": req.Path.String(), "value": discriminatorValue})
+	if req.ConfigValue.IsUnknown() {
 		return
 	}
 
 	discriminatorName := lastPathStepName(req.Path)
+
+	var variant VariantDefinition
+	var condition string
+	if req.ConfigValue.IsNull() {
+		// An omitted selector falls back to the declared default variant; without one the checks are skipped.
+		if v.def.DefaultVariant == "" {
+			return
+		}
+		vv, ok := v.def.Mapping[v.def.DefaultVariant]
+		if !ok {
+			tflog.Warn(ctx, "Discriminator validation skipped: default variant not found in mapping",
+				map[string]any{"path": req.Path.String(), "default": v.def.DefaultVariant})
+			return
+		}
+		variant = vv
+		condition = fmt.Sprintf("%s is %q or omitted", discriminatorName, v.def.DefaultVariant)
+	} else {
+		discriminatorValue := req.ConfigValue.ValueString()
+		vv, ok := v.def.Mapping[discriminatorValue]
+		if !ok {
+			tflog.Warn(ctx, "Discriminator validation skipped: no mapping found for discriminator value",
+				map[string]any{"path": req.Path.String(), "value": discriminatorValue})
+			return
+		}
+		variant = vv
+		condition = fmt.Sprintf("%s is %q", discriminatorName, discriminatorValue)
+	}
 
 	siblingAttrs, ok := parentObjectAttrs(ctx, req.Config.Raw, req.Path)
 	if !ok {
@@ -76,7 +101,7 @@ func (v discriminatorValidator) ValidateString(ctx context.Context, req schemava
 		return
 	}
 
-	validateVariant(ctx, v.def, variant, req.Path, fmt.Sprintf("%s is %q", discriminatorName, discriminatorValue), siblingAttrs, resp)
+	validateVariant(ctx, v.def, variant, req.Path, condition, siblingAttrs, resp)
 }
 
 // validateVariant checks the sibling attributes against the active variant of def and then, if the variant
@@ -117,7 +142,23 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 		return
 	}
 	nestedVal, exists := siblingAttrs[variant.Nested.Property]
-	if !exists || nestedVal.IsNull() || !nestedVal.IsKnown() {
+	if !exists || !nestedVal.IsKnown() {
+		return
+	}
+	if nestedVal.IsNull() {
+		// An omitted nested selector falls back to the nested default variant; without one the nested checks are skipped.
+		nestedDef := variant.Nested.Definition
+		if nestedDef.DefaultVariant == "" {
+			return
+		}
+		nestedVariant, ok := nestedDef.Mapping[nestedDef.DefaultVariant]
+		if !ok {
+			tflog.Warn(ctx, "Nested discriminator validation skipped: default variant not found in mapping",
+				map[string]any{"path": attrPath.String(), "property": variant.Nested.Property, "default": nestedDef.DefaultVariant})
+			return
+		}
+		validateVariant(ctx, nestedDef, nestedVariant, attrPath.ParentPath().AtName(variant.Nested.Property),
+			fmt.Sprintf("%s and %s is %q or omitted", condition, variant.Nested.Property, nestedDef.DefaultVariant), siblingAttrs, resp)
 		return
 	}
 	var nestedValue string
