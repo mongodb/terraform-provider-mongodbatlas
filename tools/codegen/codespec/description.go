@@ -123,10 +123,10 @@ func buildNestedConditions(disc *Discriminator, attrs Attributes, isDataSource b
 			continue
 		}
 		condition := fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
-		if claimsOmission(disc, attrs, isDataSource) && disc.DefaultMapping == typeName {
+		if conditionClaimsOmission(disc, typeName, nil, attrs, isDataSource) {
 			condition += omissionSuffix
 		}
-		collectNestedConditions(conditions, variant.Discriminator, condition, attrs, isDataSource)
+		collectNestedConditions(conditions, variant.Discriminator, condition, &variant, attrs, isDataSource)
 	}
 	for name := range conditions {
 		slices.SortFunc(conditions[name], func(a, b nestedCondition) int {
@@ -140,30 +140,42 @@ func buildNestedConditions(disc *Discriminator, attrs Attributes, isDataSource b
 // when the selector is omitted, e.g. `type is "OTEL" and auth_type is "HEADER" or omitted`.
 const omissionSuffix = " or omitted"
 
-// claimsOmission reports whether an omission claim may be made for the discriminator's selector:
-// resources only, and only when the selector attribute is found and writable (not computed-only
-// read-only output and not required, which can never be omitted). Uses DefaultMapping (or the
-// config fallback feeding it) — never inferred from names.
-func claimsOmission(disc *Discriminator, attrs Attributes, isDataSource bool) bool {
-	if isDataSource || disc.DefaultMapping == "" {
+// conditionClaimsOmission reports whether the condition clause for variant typeName of disc may
+// claim the omission fallback: the declared default variant only, resources only, the selector
+// writable (not computed-only read-only output, not required — which can never be omitted), and the
+// selector not itself required by the parent variant, in which case the parent validator rejects
+// omission. Uses DefaultMapping (or the discriminator_default config override feeding it) — never
+// inferred from names.
+func conditionClaimsOmission(disc *Discriminator, typeName string, parentVariant *DiscriminatorType, attrs Attributes, isDataSource bool) bool {
+	if isDataSource || disc.DefaultMapping == "" || disc.DefaultMapping != typeName {
 		return false
 	}
 	selector, found := findAttrByTFSchemaName(attrs, disc.PropertyName.TFSchemaName)
 	if !found {
 		return false
 	}
-	return selector.ComputedOptionalRequired != Computed && selector.ComputedOptionalRequired != Required
+	if selector.ComputedOptionalRequired == Computed || selector.ComputedOptionalRequired == Required {
+		return false
+	}
+	return parentVariant == nil || !variantRequiresAttr(parentVariant, disc.PropertyName.TFSchemaName)
+}
+
+// variantRequiresAttr reports whether the variant's required list contains the attribute.
+func variantRequiresAttr(variant *DiscriminatorType, tfSchemaName string) bool {
+	return slices.ContainsFunc(variant.Required, func(r DiscriminatorAttrName) bool {
+		return r.TFSchemaName == tfSchemaName
+	})
 }
 
 // collectNestedConditions walks a nested discriminator tree, appending condition entries for each
 // attribute governed by its variants. ancestorCond carries the accumulated parent conditions,
-// e.g. `type is "OTEL"`.
-func collectNestedConditions(conditions map[string][]nestedCondition, nested *Discriminator, ancestorCond string, attrs Attributes, isDataSource bool) {
-	nestedClaimsOmission := claimsOmission(nested, attrs, isDataSource)
+// e.g. `type is "OTEL"`; parentVariant is the variant of the parent discriminator that governs the
+// nested selector's omission claim.
+func collectNestedConditions(conditions map[string][]nestedCondition, nested *Discriminator, ancestorCond string, parentVariant *DiscriminatorType, attrs Attributes, isDataSource bool) {
 	for _, typeName := range slices.Sorted(maps.Keys(nested.Mapping)) {
 		variant := nested.Mapping[typeName]
 		condition := fmt.Sprintf("%s and %s is %q", ancestorCond, nested.PropertyName.TFSchemaName, typeName)
-		if nestedClaimsOmission && nested.DefaultMapping == typeName {
+		if conditionClaimsOmission(nested, typeName, parentVariant, attrs, isDataSource) {
 			condition += omissionSuffix
 		}
 		for _, attrName := range variant.Allowed {
@@ -183,73 +195,117 @@ func collectNestedConditions(conditions map[string][]nestedCondition, nested *Di
 			}
 		}
 		if variant.Discriminator != nil {
-			collectNestedConditions(conditions, variant.Discriminator, condition, attrs, isDataSource)
+			collectNestedConditions(conditions, variant.Discriminator, condition, &variant, attrs, isDataSource)
 		}
 	}
 }
 
 // buildDefaultSentences returns, per selector attribute TF schema name, the sentence describing the
-// discriminator's declared default (spec defaultMapping or the discriminator_default config
-// fallback), e.g. `Defaults to "HEADER" when omitted.` Sources agreeing on the default produce one
-// unconditional sentence; sources with different defaults (one selector reused across parent
-// variants) are qualified by their parent condition. No sentence for data sources or for
-// read-only/required selectors, which can never be omitted.
+// discriminator's effective default (model default_mapping; a discriminator_default config override
+// wins over the spec defaultMapping with a warning), e.g. `Defaults to "HEADER" when omitted.`
+// Every context in which the selector can be omitted is tracked: if any allowed use declares no
+// default, or the defaults differ across uses, each claim is qualified by its parent condition.
+// No sentence for data sources or for read-only/required selectors, which can never be omitted.
 func buildDefaultSentences(disc *Discriminator, attrs Attributes, isDataSource bool) map[string][]string {
-	sources := map[string][]defaultSource{}
-	collectDefaultSources(sources, disc, "", attrs, isDataSource)
+	uses := map[string][]defaultUse{}
+	collectDefaultUses(uses, disc, "", nil, attrs, isDataSource)
 
-	sentences := make(map[string][]string, len(sources))
-	for name, srcs := range sources {
-		values := make([]string, 0, len(srcs))
-		for _, s := range srcs {
-			values = append(values, s.def)
+	sentences := make(map[string][]string, len(uses))
+	for name, selectorUses := range uses {
+		defs := make([]string, 0, len(selectorUses))
+		hasUngovernedUse := false
+		for _, u := range selectorUses {
+			if u.def == "" {
+				// An allowed use that declares no default: an unconditional claim would overreach.
+				hasUngovernedUse = true
+				continue
+			}
+			defs = append(defs, u.def)
 		}
-		slices.Sort(values)
-		if len(slices.Compact(values)) == 1 {
-			// All sources agree, so the default holds unconditionally.
-			sentences[name] = []string{fmt.Sprintf("Defaults to %q when omitted.", srcs[0].def)}
+		slices.Sort(defs)
+		defs = slices.Compact(defs)
+		if len(defs) == 1 && !hasUngovernedUse {
+			sentences[name] = []string{fmt.Sprintf("Defaults to %q when omitted.", defs[0])}
 			continue
 		}
-		for _, s := range srcs {
-			sentences[name] = append(sentences[name], fmt.Sprintf("When %s, defaults to %q when omitted.", s.qualifier, s.def))
+		qualified := make([]string, 0, len(selectorUses))
+		for _, u := range selectorUses {
+			if u.def == "" {
+				continue
+			}
+			qualified = append(qualified, fmt.Sprintf("When %s, defaults to %q when omitted.", u.qualifier, u.def))
 		}
+		slices.Sort(qualified)
+		sentences[name] = slices.Compact(qualified)
 	}
 	return sentences
 }
 
-// defaultSource is one declared default for a selector, with the parent condition naming the scope
-// that declares it (empty for an unconditional scope).
-type defaultSource struct {
+// defaultUse is one context in which a selector can be omitted: its effective default (empty when
+// the context declares none) and the parent condition naming the context.
+type defaultUse struct {
 	def       string
 	qualifier string
 }
 
-func collectDefaultSources(sources map[string][]defaultSource, disc *Discriminator, qualifier string, attrs Attributes, isDataSource bool) {
-	if sentenceSource := defaultSourceFor(disc, qualifier, attrs, isDataSource); sentenceSource != nil {
-		name := disc.PropertyName.TFSchemaName
-		sources[name] = append(sources[name], *sentenceSource)
+// collectDefaultUses records every omission context of a discriminator's selector. A nested
+// selector's contexts are the parent variants that allow it: variants carrying a nested
+// discriminator for it contribute their default; variants allowing it without one (or without any
+// nested selector) contribute an ungoverned use, which forces per-parent qualification. Uses where
+// the parent variant itself requires the selector are skipped — omission is impossible there.
+func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, qualifier string, parentVariant *DiscriminatorType, attrs Attributes, isDataSource bool) {
+	name := disc.PropertyName.TFSchemaName
+	selector, found := findAttrByTFSchemaName(attrs, name)
+	if found && !isDataSource &&
+		selector.ComputedOptionalRequired != Computed && selector.ComputedOptionalRequired != Required &&
+		(parentVariant == nil || !variantRequiresAttr(parentVariant, name)) {
+		uses[name] = append(uses[name], defaultUse{def: disc.DefaultMapping, qualifier: qualifier})
 	}
 	for _, typeName := range slices.Sorted(maps.Keys(disc.Mapping)) {
 		variant := disc.Mapping[typeName]
 		if variant.Discriminator == nil {
 			continue
 		}
-		nestedQualifier := fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
-		if qualifier != "" {
-			nestedQualifier = qualifier + " and " + nestedQualifier
+		nestedQualifier := qualifier
+		if nestedQualifier != "" {
+			nestedQualifier += " and "
 		}
-		collectDefaultSources(sources, variant.Discriminator, nestedQualifier, attrs, isDataSource)
+		nestedQualifier += fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
+		collectDefaultUses(uses, variant.Discriminator, nestedQualifier, &variant, attrs, isDataSource)
 	}
-}
-
-// defaultSourceFor returns the source for this discriminator's declared default, or nil when no
-// omission may be claimed: data sources, and read-only/required selectors, which can never be
-// omitted.
-func defaultSourceFor(disc *Discriminator, qualifier string, attrs Attributes, isDataSource bool) *defaultSource {
-	if !claimsOmission(disc, attrs, isDataSource) {
-		return nil
+	// Sibling variants that allow a nested selector without declaring its default (or without any
+	// nested selector) are ungoverned uses for that selector.
+	nestedSelectors := map[string]bool{}
+	for _, variant := range disc.Mapping {
+		if variant.Discriminator != nil {
+			nestedSelectors[variant.Discriminator.PropertyName.TFSchemaName] = true
+		}
 	}
-	return &defaultSource{def: disc.DefaultMapping, qualifier: qualifier}
+	for selectorName := range nestedSelectors {
+		for _, typeName := range slices.Sorted(maps.Keys(disc.Mapping)) {
+			variant := disc.Mapping[typeName]
+			if variant.Discriminator != nil && variant.Discriminator.PropertyName.TFSchemaName == selectorName {
+				continue // its own use was recorded above
+			}
+			if !slices.ContainsFunc(variant.Allowed, func(a DiscriminatorAttrName) bool {
+				return a.TFSchemaName == selectorName
+			}) {
+				continue
+			}
+			selector, found := findAttrByTFSchemaName(attrs, selectorName)
+			if !found || isDataSource ||
+				selector.ComputedOptionalRequired == Computed || selector.ComputedOptionalRequired == Required ||
+				variantRequiresAttr(&variant, selectorName) {
+				continue
+			}
+			nestedQualifier := qualifier
+			if nestedQualifier != "" {
+				nestedQualifier += " and "
+			}
+			nestedQualifier += fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
+			uses[selectorName] = append(uses[selectorName], defaultUse{qualifier: nestedQualifier})
+		}
+	}
 }
 
 // governedByDeeperVariant reports whether the attribute is among the attributes allowed by any

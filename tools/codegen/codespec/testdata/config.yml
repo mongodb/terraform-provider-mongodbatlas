@@ -339,7 +339,8 @@ resources:
     schema:
       overrides:
         auth_type:
-          # Fallback declaration; the spec's defaultMapping (same value) wins. The `Defaults to
+          # Config override for the omitted-selector default; it wins over the spec's defaultMapping
+          # (same value here, so the effective default is HEADER either way). The `Defaults to
           # "HEADER" when omitted.` wording on this attribute is generated from the model.
           discriminator_default: HEADER
         # Described so each attribute renders as its own doc line and receives its true root
