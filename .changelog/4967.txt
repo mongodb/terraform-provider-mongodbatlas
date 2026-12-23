@@ -1,0 +1,3 @@
+```release-note:enhancement
+resource/mongodbatlas_cloud_provider_access_authorization: Adds `name`, `config_id`, `sink_name`, `export_bucket_id`, and `private_endpoint_id` keys to the computed `feature_id` map of `feature_usages`
+```
