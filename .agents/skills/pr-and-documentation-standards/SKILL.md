@@ -63,19 +63,20 @@ The following rules are the default for new provider examples. One user journey 
 
 ### Flat vs siblings
 
-- **One flow**: Keep files at `examples/mongodbatlas_<name>/` (`main.tf`, `variables.tf`, `providers.tf`, `versions.tf`, `README.md`).
+- **One flow**: Keep files at `examples/mongodbatlas_<name>/` (`main.tf`, `variables.tf`, `providers.tf`, `versions.tf`, `README.md`), plus one file per data source when the example also reads the resource's data sources.
 - **Two or more flows**: Use a parent `README.md` (index only, no parent `main.tf`) plus sibling directories named for what they do.
 
 ### Rules
 
-1. **Use-case directories**: Name each example for what it does (`snapshot_restore`, `pit_restore`). Do not use generic `singular-data-source.tf` / `plural-data-source.tf`.
-2. **Standalone configs**: Each subdirectory is its own root module and depends only on input variables. Do not share Terraform modules across siblings. Do not use `terraform_remote_state`. Document cross-example flow in the grouped README; users copy outputs into `terraform.tfvars`.
-3. **Aligned intro**: Each primary `.tf` file starts with a one- or two-sentence comment stating the goal. Match the sibling README opening line (the first sentence after the H1, not the H1 itself).
-4. **Grouped root README**: Parent `README.md` lists siblings, typical flows, and links to the product doc. Collection restore links to [Restore from Selected Databases and Collections](https://www.mongodb.com/docs/atlas/backup/cloud-backup/restore-from-db-coll/). Other resources link their own product page.
-5. **Docs over duplication**: Keep READMEs operational (prerequisites, defaults, tfvars). Link to official MongoDB docs for product limits and semantics.
-6. **Variables**: Every user-facing value is a `variable` with a `description`. Put defaults in `variables.tf` and document them in the README.
-7. **Outputs**: Expose only useful post-apply values (`job_state`, `collection_states`, discovery IDs). Place output blocks in the primary `.tf` file or the Terraform file for the surface they describe. Use a dedicated `outputs.tf` only when it makes the example easier to read. Each output has a `description`.
-8. **Template docs**: Never paste HCL into `templates/**/*.md.tmpl`. Embed with [tffile](https://github.com/hashicorp/terraform-plugin-docs?tab=readme-ov-file#templates) pointing at a real file under `examples/`, for example `{{ tffile "examples/mongodbatlas_cloud_backup_collection_restore_job/snapshot_restore/main.tf" }}`. Further Examples links point at sibling directories.
+1. **Use-case directories**: Name each example for what it does (`snapshot_restore`, `pit_restore`).
+2. **Data source files**: When an example creates a resource and reads its data sources, put each data source, with its outputs, in its own file, separate from the resource in `main.tf`. Name each file for what it does, for example `read_endpoint.tf` and `list_endpoints.tf`, and start it with a one-line comment stating what it reads. Do not use generic names such as `singular-data-source.tf`, `plural-data-source.tf`, or `data.tf`.
+3. **Standalone configs**: Each subdirectory is its own root module and depends only on input variables. Do not share Terraform modules across siblings. Do not use `terraform_remote_state`. Document cross-example flow in the grouped README; users copy outputs into `terraform.tfvars`.
+4. **Aligned intro**: Each primary `.tf` file starts with a one- or two-sentence comment stating the goal. Match the sibling README opening line (the first sentence after the H1, not the H1 itself).
+5. **Grouped root README**: Parent `README.md` lists siblings, typical flows, and links to the product doc. Collection restore links to [Restore from Selected Databases and Collections](https://www.mongodb.com/docs/atlas/backup/cloud-backup/restore-from-db-coll/). Other resources link their own product page.
+6. **Docs over duplication**: Keep READMEs operational (prerequisites, defaults, tfvars). Link to official MongoDB docs for product limits and semantics.
+7. **Variables**: Every user-facing value is a `variable` with a `description`. Put defaults in `variables.tf` and document them in the README.
+8. **Outputs**: Expose only useful post-apply values (`job_state`, `collection_states`, discovery IDs). Place output blocks in the primary `.tf` file or the Terraform file for the surface they describe. Use a dedicated `outputs.tf` only when it makes the example easier to read. Each output has a `description`.
+9. **Template docs**: Never paste HCL into `templates/**/*.md.tmpl`. Embed with [tffile](https://github.com/hashicorp/terraform-plugin-docs?tab=readme-ov-file#templates) pointing at a real file under `examples/`, for example `{{ tffile "examples/mongodbatlas_cloud_backup_collection_restore_job/snapshot_restore/main.tf" }}`. The resource template embeds `main.tf`, and each data source template embeds only its own data source file, so each docs page shows the code it documents. Further Examples links point at sibling directories.
 
 ### Provider baseline
 
