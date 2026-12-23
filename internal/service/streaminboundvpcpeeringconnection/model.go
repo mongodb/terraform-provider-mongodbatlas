@@ -25,23 +25,17 @@ func NewTFModelDS(projectID string, sdkResp *admin.VPCPeeringConnection) *TFMode
 	}
 }
 
-// NewTFModel maps an API connection to the resource model. planTimeouts and
-// awsPeeringConnectionID are optional: the timeout value is preserved across create/read
-// operations, and the connection ID is a user-managed matching input (not API data).
-func NewTFModel(projectID string, sdkResp *admin.VPCPeeringConnection, planTimeouts *timeouts.Value, awsPeeringConnectionID string) *TFModel {
+// NewTFModel maps an API connection to the resource model. planTimeouts is optional and
+// used to preserve user-configured timeouts across create/read operations. The
+// aws_peering_connection_id is filled from the API (the connection's name is the AWS
+// peering connection ID): it is a matching input at create time and derived afterwards.
+func NewTFModel(projectID string, sdkResp *admin.VPCPeeringConnection, planTimeouts *timeouts.Value) *TFModel {
 	model := &TFModel{TFModelDS: *NewTFModelDS(projectID, sdkResp)}
 	if planTimeouts != nil {
 		model.Timeouts = *planTimeouts
 	}
-	model.AWSPeeringConnectionID = types.StringPointerValue(nilIfEmpty(awsPeeringConnectionID))
+	model.AWSPeeringConnectionID = types.StringPointerValue(sdkResp.Name)
 	return model
-}
-
-func nilIfEmpty(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
 }
 
 // NewTFModelPluralDS maps a list of API connections to the plural data source model.

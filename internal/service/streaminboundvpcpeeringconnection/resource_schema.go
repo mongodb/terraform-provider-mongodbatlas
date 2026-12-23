@@ -72,10 +72,12 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"aws_peering_connection_id": schema.StringAttribute{
 				Optional: true,
+				Computed: true,
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(awsPeeringConnectionIDRegex, "must be an AWS peering connection ID in the format `pcx-...`"),
 				},
 				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplace(),
 				},
 				MarkdownDescription: "AWS peering connection ID (`pcx-...`) of the request to track, e.g. the `id` attribute of the companion `aws_vpc_peering_connection` resource. When set, discovery matches only this exact request, so it is deterministic even when the requester VPC has other peering requests toward several Atlas stream processing regions; changing it forces replacement. Leave it unset for requests created outside Terraform (e.g. Confluent) and use `accepter_vpc_id` to disambiguate those instead.",
@@ -145,8 +147,8 @@ type TFModelDS struct {
 
 // TFModel is the resource model; it adds the timeouts block and the optional
 // aws_peering_connection_id on top of the data source model. The connection ID is not part
-// of TFModelDS because it is a user-managed matching input, not API data, and the plural
-// data source does not expose it.
+// of TFModelDS because the plural data source does not expose it: it is a matching input
+// at create time and derived from the API (the connection's name) afterwards.
 type TFModel struct {
 	TFModelDS
 	Timeouts               timeouts.Value `tfsdk:"timeouts"`

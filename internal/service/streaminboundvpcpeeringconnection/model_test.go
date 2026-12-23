@@ -127,9 +127,10 @@ func TestNewTFModelCustomTimeoutsOverrideDefault(t *testing.T) {
 		CloudStatus: new(streaminboundvpcpeeringconnection.CloudStatusActive),
 	}
 
-	resultModel := streaminboundvpcpeeringconnection.NewTFModel(dummyProjectID, sdkResp, &userConfiguredTimeouts, "")
+	resultModel := streaminboundvpcpeeringconnection.NewTFModel(dummyProjectID, sdkResp, &userConfiguredTimeouts)
 	require.NotNil(t, resultModel)
 	assert.Equal(t, userConfiguredTimeouts, resultModel.Timeouts)
+	assert.Equal(t, dummyConnectionID, resultModel.AWSPeeringConnectionID.ValueString(), "the aws_peering_connection_id must be filled from the API connection name")
 
 	createTimeout, diags := resultModel.Timeouts.Create(t.Context(), streaminboundvpcpeeringconnection.DefaultCreateTimeout)
 	require.False(t, diags.HasError())

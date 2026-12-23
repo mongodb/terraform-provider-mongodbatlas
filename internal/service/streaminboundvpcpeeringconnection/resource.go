@@ -109,7 +109,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &plan.Timeouts, awsPeeringConnectionID))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &plan.Timeouts))...)
 }
 
 func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -133,7 +133,7 @@ func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &state.Timeouts, state.AWSPeeringConnectionID.ValueString()))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, NewTFModel(projectID, conn, &state.Timeouts))...)
 }
 
 // Update is a no-op: every configurable attribute is create-only and marked
