@@ -324,18 +324,46 @@ func TestEnhanceDescriptions_DefaultVariant_UngovernedSiblingUse(t *testing.T) {
 
 // TestEnhanceDescriptions_DefaultVariant_SelectorRequiredByParent verifies that a selector required
 // by its parent variant cannot be omitted, so neither the `or omitted` condition suffix nor the
-// default sentence is claimed for that parent.
+// default sentence is claimed for that parent — while the required path still forces the default
+// claims of the other paths to be qualified (with and without a nested disc on the required path).
 func TestEnhanceDescriptions_DefaultVariant_SelectorRequiredByParent(t *testing.T) {
-	disc := defaultVariantFixture()
-	otel := disc.Mapping["OTEL"]
-	otel.Required = append(otel.Required, codespec.NewDiscriminatorAttrName("authType"))
-	disc.Mapping["OTEL"] = otel
-	attrs := codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "headers"}}
+	t.Run("required sibling without nested disc", func(t *testing.T) {
+		disc := defaultVariantFixture()
+		disc.Mapping["OTEL_GRPC"] = codespec.DiscriminatorType{
+			Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType")},
+			Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType")},
+		}
+		attrs := codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "headers"}}
 
-	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+		codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
 
-	assert.Nil(t, attrs[0].Description, "no default sentence is claimed for a selector its parent requires")
-	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER".`, *attrs[1].Description)
+		assert.Equal(t, `Required for type: OTEL_GRPC. Optional for type: OTEL. When type is "OTEL", defaults to "HEADER" when omitted.`, *attrs[0].Description)
+		assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER" or omitted.`, *attrs[1].Description)
+	})
+
+	t.Run("required sibling with nested disc", func(t *testing.T) {
+		disc := defaultVariantFixture()
+		disc.Mapping["OTEL_GRPC"] = codespec.DiscriminatorType{
+			Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType"), codespec.NewDiscriminatorAttrName("headers")},
+			Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType")},
+			Discriminator: &codespec.Discriminator{
+				PropertyName:   codespec.NewDiscriminatorAttrName("authType"),
+				DefaultMapping: "API_KEY",
+				Mapping: map[string]codespec.DiscriminatorType{
+					"API_KEY": {
+						Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+						Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+					},
+				},
+			},
+		}
+		attrs := codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "headers"}}
+
+		codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+		assert.Equal(t, `Required for type: OTEL_GRPC. Optional for type: OTEL. When type is "OTEL", defaults to "HEADER" when omitted.`, *attrs[0].Description)
+		assert.Equal(t, `Optional for type: OTEL, OTEL_GRPC. Must be set when type is "OTEL" and auth_type is "HEADER" or omitted. Must be set when type is "OTEL_GRPC" and auth_type is "API_KEY".`, *attrs[1].Description)
+	})
 }
 
 // TestEnhanceDescriptions_DefaultVariant_ReadOnlyAndRequiredSelectors verifies that no omission is

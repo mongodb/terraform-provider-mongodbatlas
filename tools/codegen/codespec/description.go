@@ -257,9 +257,15 @@ func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, quali
 	name := disc.PropertyName.TFSchemaName
 	selector, found := findAttrByTFSchemaName(attrs, name)
 	if found && !isDataSource &&
-		selector.ComputedOptionalRequired != Computed && selector.ComputedOptionalRequired != Required &&
-		(parentVariant == nil || !variantRequiresAttr(parentVariant, name)) {
-		uses[name] = append(uses[name], defaultUse{def: disc.DefaultMapping, qualifier: qualifier})
+		selector.ComputedOptionalRequired != Computed && selector.ComputedOptionalRequired != Required {
+		if parentVariant != nil && variantRequiresAttr(parentVariant, name) {
+			// The parent variant requires the selector, so omission is impossible on this path and
+			// it claims nothing — but it still counts as an ungoverned use, forcing the default
+			// claims of the other paths to be qualified by their parents.
+			uses[name] = append(uses[name], defaultUse{qualifier: qualifier})
+		} else {
+			uses[name] = append(uses[name], defaultUse{def: disc.DefaultMapping, qualifier: qualifier})
+		}
 	}
 	for _, typeName := range slices.Sorted(maps.Keys(disc.Mapping)) {
 		variant := disc.Mapping[typeName]
@@ -294,8 +300,7 @@ func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, quali
 			}
 			selector, found := findAttrByTFSchemaName(attrs, selectorName)
 			if !found || isDataSource ||
-				selector.ComputedOptionalRequired == Computed || selector.ComputedOptionalRequired == Required ||
-				variantRequiresAttr(&variant, selectorName) {
+				selector.ComputedOptionalRequired == Computed || selector.ComputedOptionalRequired == Required {
 				continue
 			}
 			nestedQualifier := qualifier
@@ -303,6 +308,8 @@ func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, quali
 				nestedQualifier += " and "
 			}
 			nestedQualifier += fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
+			// A sibling variant requiring the selector makes omission impossible there; like all
+			// ungoverned uses it claims nothing but forces qualification of the default claims.
 			uses[selectorName] = append(uses[selectorName], defaultUse{qualifier: nestedQualifier})
 		}
 	}
