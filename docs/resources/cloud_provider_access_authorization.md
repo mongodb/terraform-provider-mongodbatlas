@@ -110,7 +110,7 @@ Conditional
 * `id`               - Unique identifier used by terraform for internal management.
 * `authorized_date`  - Date on which this role was authorized.
 * `feature_usages`   - Atlas features this AWS IAM role is linked to.
-   * `feature_type` - The feature type, such as `ATLAS_DATA_LAKE`, `EXPORT_SNAPSHOT`, `ATLAS_LOG_INTEGRATION`, `PUSH_BASED_LOG_EXPORT`, `ENCRYPTION_AT_REST` or `OBJECT_STORAGE_PRIVATE_ENDPOINT`.
+   * `feature_type` - The feature type, such as `ATLAS_DATA_LAKE`, `EXPORT_SNAPSHOT`, `ATLAS_LOG_INTEGRATION`, `PUSH_BASED_LOG_EXPORT`, `ENCRYPTION_AT_REST`, or `OBJECT_STORAGE_PRIVATE_ENDPOINT`.
    * `feature_id`   - Map with the identifiers of the feature usage. The API populates only the keys that apply to the feature type; the remaining keys are empty:
       * `project_id`         - Unique 24-hexadecimal digit string that identifies your project.
       * `bucket_name`        - Name of the AWS S3 bucket to which your logs will be exported to (`PUSH_BASED_LOG_EXPORT` only).
