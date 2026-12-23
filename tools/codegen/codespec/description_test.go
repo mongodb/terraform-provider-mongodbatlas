@@ -252,6 +252,180 @@ func TestEnhanceDescriptions_NestedCondition_DeeperLevel(t *testing.T) {
 	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER" and mode is "FAST".`, *attrs[0].Description)
 }
 
+// defaultVariantFixture: type=S3|OTEL where the OTEL variant carries a nested auth_type=HEADER|OAUTH2
+// discriminator whose default is HEADER.
+func defaultVariantFixture() *codespec.Discriminator {
+	return &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"S3": {
+				Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucket")},
+				Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucket")},
+			},
+			"OTEL": {
+				Allowed: []codespec.DiscriminatorAttrName{
+					codespec.NewDiscriminatorAttrName("authType"),
+					codespec.NewDiscriminatorAttrName("endpoint"),
+					codespec.NewDiscriminatorAttrName("headers"),
+					codespec.NewDiscriminatorAttrName("oauthConfig"),
+				},
+				Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("endpoint")},
+				Discriminator: &codespec.Discriminator{
+					PropertyName:   codespec.NewDiscriminatorAttrName("authType"),
+					DefaultMapping: "HEADER",
+					Mapping: map[string]codespec.DiscriminatorType{
+						"HEADER": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+						},
+						"OAUTH2": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("oauthConfig")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("oauthConfig")},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+// TestEnhanceDescriptions_DefaultVariant_Nested checks the omission-aware wording: only the default
+// variant's condition gains `or omitted`, and the nested selector itself states the default while
+// keeping its parent prefix and original description.
+func TestEnhanceDescriptions_DefaultVariant_Nested(t *testing.T) {
+	attrs := codespec.Attributes{
+		{TFSchemaName: "type"},
+		{TFSchemaName: "auth_type", Description: conversion.StringPtr("Authentication method.")},
+		{TFSchemaName: "bucket", Description: conversion.StringPtr("Name of the bucket.")},
+		{TFSchemaName: "endpoint"},
+		{TFSchemaName: "headers"},
+		{TFSchemaName: "oauth_config", Description: conversion.StringPtr("OAuth configuration.")},
+	}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, defaultVariantFixture(), false)
+
+	assert.Nil(t, attrs[0].Description, "root selector without a default stays untouched")
+	assert.Equal(t, `Optional for type: OTEL. Defaults to "HEADER" when omitted. Authentication method.`, *attrs[1].Description)
+	assert.Equal(t, "Required for type: S3. Name of the bucket.", *attrs[2].Description)
+	assert.Nil(t, attrs[3].Description)
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER" or omitted.`, *attrs[4].Description)
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "OAUTH2". OAuth configuration.`, *attrs[5].Description)
+}
+
+// TestEnhanceDescriptions_DefaultVariant_BothLevels checks a chain where both the root and the
+// nested discriminator declare defaults: each clause carries its own `or omitted`, matching the
+// validator's accumulated condition wording.
+func TestEnhanceDescriptions_DefaultVariant_BothLevels(t *testing.T) {
+	disc := defaultVariantFixture()
+	disc.DefaultMapping = "OTEL"
+	attrs := codespec.Attributes{
+		{TFSchemaName: "type"},
+		{TFSchemaName: "auth_type"},
+		{TFSchemaName: "endpoint"},
+		{TFSchemaName: "headers"},
+	}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+	assert.Equal(t, `Defaults to "OTEL" when omitted.`, *attrs[0].Description)
+	assert.Equal(t, `Optional for type: OTEL. Defaults to "HEADER" when omitted.`, *attrs[1].Description)
+	assert.Nil(t, attrs[2].Description)
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" or omitted and auth_type is "HEADER" or omitted.`, *attrs[3].Description)
+}
+
+// TestEnhanceDescriptions_DefaultVariant_ReadOnlyAndRequiredSelectors verifies that no omission is
+// claimed for read-only (computed) or required selectors: no default sentence on the selector and
+// no `or omitted` in the conditions.
+func TestEnhanceDescriptions_DefaultVariant_ReadOnlyAndRequiredSelectors(t *testing.T) {
+	for name, computability := range map[string]codespec.ComputedOptionalRequired{
+		"read-only": codespec.Computed,
+		"required":  codespec.Required,
+	} {
+		t.Run(name, func(t *testing.T) {
+			attrs := codespec.Attributes{
+				{TFSchemaName: "auth_type", ComputedOptionalRequired: computability},
+				{TFSchemaName: "headers"},
+			}
+			disc := defaultVariantFixture()
+
+			codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+			assert.Nil(t, attrs[0].Description, "selector gets no default sentence")
+			assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER".`, *attrs[1].Description)
+		})
+	}
+}
+
+// TestEnhanceDescriptions_DefaultVariant_DataSource verifies data source wording carries no
+// omission claims.
+func TestEnhanceDescriptions_DefaultVariant_DataSource(t *testing.T) {
+	attrs := codespec.Attributes{
+		{TFSchemaName: "auth_type", Description: conversion.StringPtr("Authentication method.")},
+		{TFSchemaName: "headers"},
+	}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, defaultVariantFixture(), true)
+
+	assert.Equal(t, `Applies to type: OTEL. Authentication method.`, *attrs[0].Description)
+	assert.Equal(t, `Applies to type: OTEL. Applies when type is "OTEL" and auth_type is "HEADER".`, *attrs[1].Description)
+}
+
+// TestEnhanceDescriptions_DefaultVariant_QualifiedByParent verifies that one selector reused across
+// parent variants with differing defaults gets per-parent qualified sentences, while agreeing
+// sources produce a single unconditional sentence.
+func TestEnhanceDescriptions_DefaultVariant_QualifiedByParent(t *testing.T) {
+	nested := func(def string) *codespec.Discriminator {
+		return &codespec.Discriminator{
+			PropertyName:   codespec.NewDiscriminatorAttrName("authType"),
+			DefaultMapping: def,
+			Mapping: map[string]codespec.DiscriminatorType{
+				"HEADER": {
+					Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+					Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+				},
+				"API_KEY": {
+					Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+				},
+			},
+		}
+	}
+	differing := &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"OTEL": {
+				Allowed:       []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType"), codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: nested("HEADER"),
+			},
+			"OTEL_GRPC": {
+				Allowed:       []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType"), codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: nested("API_KEY"),
+			},
+		},
+	}
+	agreeing := &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"OTEL": {
+				Allowed:       []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType"), codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: nested("HEADER"),
+			},
+			"OTEL_GRPC": {
+				Allowed:       []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("authType"), codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: nested("HEADER"),
+			},
+		},
+	}
+
+	attrs := codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "headers"}}
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, differing, false)
+	assert.Equal(t, `Optional for type: OTEL, OTEL_GRPC. When type is "OTEL", defaults to "HEADER" when omitted. When type is "OTEL_GRPC", defaults to "API_KEY" when omitted.`, *attrs[0].Description)
+	assert.Equal(t, `Optional for type: OTEL, OTEL_GRPC. Optional when type is "OTEL" and auth_type is "API_KEY". Must be set when type is "OTEL" and auth_type is "HEADER" or omitted. Optional when type is "OTEL_GRPC" and auth_type is "API_KEY" or omitted. Must be set when type is "OTEL_GRPC" and auth_type is "HEADER".`, *attrs[1].Description)
+
+	attrs = codespec.Attributes{{TFSchemaName: "auth_type"}}
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, agreeing, false)
+	assert.Equal(t, `Optional for type: OTEL, OTEL_GRPC. Defaults to "HEADER" when omitted.`, *attrs[0].Description)
+}
+
 // TestEnhanceDescriptions_NestedCondition_ReadOnlyLeaf checks that computed-only nested leaves are
 // not configurable, so their conditions use "Applies when" instead of "Must be set when", while
 // optional+computed leaves stay writable ("Must be set when").

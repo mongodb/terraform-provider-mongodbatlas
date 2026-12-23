@@ -339,8 +339,9 @@ resources:
     schema:
       overrides:
         auth_type:
+          # Fallback declaration; the spec's defaultMapping (same value) wins. The `Defaults to
+          # "HEADER" when omitted.` wording on this attribute is generated from the model.
           discriminator_default: HEADER
-          description: "For OTEL, Atlas uses HEADER when auth_type is omitted. Supply headers in that case."
         # Described so each attribute renders as its own doc line and receives its true root
         # prefix; undescribed lines following a described one are parsed as continuations by the
         # doc post-processor and would inherit the previous attribute's grouping.
