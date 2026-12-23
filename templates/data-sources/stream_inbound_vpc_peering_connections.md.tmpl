@@ -1,0 +1,17 @@
+---
+subcategory: "Streams"
+---
+
+# {{.Type}}: {{.Name}}
+
+`{{.Name}}` returns all inbound VPC peering connections for Atlas Stream Processing that the given requester AWS account sent toward the project's Atlas VPC. Inbound VPC peering for stream processing is supported on AWS only.
+
+## Example Usage
+
+{{ tffile "examples/mongodbatlas_stream_inbound_vpc_peering_connections/main.tf" }}
+
+~> **NOTE:** The `requester_account_id` argument is required: Atlas only returns incoming connections filtered by that account.
+
+{{ .SchemaMarkdown | trimspace }}
+
+For more information see: [MongoDB Atlas API - Return All VPC Peering Connections](https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/operation/operation-listgroupstreamvpcpeeringconnections) Documentation.
