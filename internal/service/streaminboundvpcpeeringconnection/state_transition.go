@@ -130,16 +130,39 @@ func errAmbiguousActiveConnection(connectionID string) error {
 	return fmt.Errorf("found the already active inbound VPC peering connection %s while waiting for the request to be discovered: if this is the connection you intend to track, import it (terraform import); otherwise wait for Atlas to discover the new request (its periodic scan runs about every 5 minutes) and apply again, or bind the request by setting aws_peering_connection_id", connectionID)
 }
 
+// validateBoundConnection checks that a connection found by its aws_peering_connection_id
+// targets the configured VPC pair. The AWS peering connection ID is unique and its VPC
+// pair never changes, so a populated field that differs from the configuration is a
+// permanent mismatch: accepting the connection would peer an unintended VPC pair, and
+// waiting longer cannot fix it, so the caller fails fast before acceptance. Fields the
+// API has not populated yet carry no information, so they are not validated and
+// discovery keeps waiting for a later poll instead of failing on missing data.
+func validateBoundConnection(conn *admin.VPCPeeringConnection, requesterVpcID, accepterVpcID string) error {
+	connRequesterVpcID := conversion.SafeValue(conn.RequesterVpcId)
+	if connRequesterVpcID != "" && connRequesterVpcID != requesterVpcID {
+		return fmt.Errorf("the inbound VPC peering connection %s has requester VPC %s, but requester_vpc_id is %s: correct requester_vpc_id or aws_peering_connection_id; the connection was not accepted",
+			conversion.SafeValue(conn.Name), connRequesterVpcID, requesterVpcID)
+	}
+	connAccepterVpcID := conversion.SafeValue(conn.AccepterVpcId)
+	if accepterVpcID != "" && connAccepterVpcID != "" && connAccepterVpcID != accepterVpcID {
+		return fmt.Errorf("the inbound VPC peering connection %s has accepter VPC %s, but accepter_vpc_id is %s: correct accepter_vpc_id or aws_peering_connection_id; the connection was not accepted",
+			conversion.SafeValue(conn.Name), connAccepterVpcID, accepterVpcID)
+	}
+	return nil
+}
+
 // WaitConnectionDiscovered polls the list of incoming connections until the peering
 // request from the given requester VPC appears. Atlas merges discovered AWS requests
 // into the list with a periodic server-side scan, so the request only shows up
 // asynchronously after AWS created it. When awsPeeringConnectionID is set, discovery is
 // bound to that exact request: a pending or already active record for the ID counts as
-// discovered (safe, because AWS never reuses peering connection IDs), and a terminal
-// status for the ID fails immediately since the request can never be accepted again.
-// When it is not set, requests are matched by VPC pair (narrowed by accepterVpcID when
-// set): a pending request is adopted, while an already active one returns
-// errAmbiguousActiveConnection instead of being adopted silently.
+// discovered (safe, because AWS never reuses peering connection IDs), a terminal
+// status for the ID fails immediately since the request can never be accepted again,
+// and a record whose populated VPC fields differ from the configuration fails
+// immediately because its VPC pair can never become the configured one (see
+// validateBoundConnection). When it is not set, requests are matched by VPC pair
+// (narrowed by accepterVpcID when set): a pending request is adopted, while an already
+// active one returns errAmbiguousActiveConnection instead of being adopted silently.
 func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, projectID, requesterAccountID, requesterVpcID, accepterVpcID, awsPeeringConnectionID string, timeout, pollInterval time.Duration) (*admin.VPCPeeringConnection, error) {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{StateNotFound},
@@ -153,6 +176,12 @@ func WaitConnectionDiscovered(ctx context.Context, api admin.StreamsAPI, project
 				conn := findConnectionByName(connections, awsPeeringConnectionID)
 				if conn == nil {
 					return struct{}{}, StateNotFound, nil
+				}
+				// A mismatch between the bound request's VPC pair and the configuration is
+				// permanent: accepting the connection would peer an unintended VPC pair, so
+				// fail fast instead of polling until the timeout or accepting it.
+				if err := validateBoundConnection(conn, requesterVpcID, accepterVpcID); err != nil {
+					return nil, "", err
 				}
 				// A terminal status other than active means the bound request is dead
 				// (e.g. it expired): waiting longer is pointless because a new request

@@ -201,6 +201,81 @@ func TestWaitConnectionDiscoveredBoundIDTerminal(t *testing.T) {
 	assert.Contains(t, err.Error(), "expired")
 }
 
+func TestWaitConnectionDiscoveredBoundIDRequesterVpcMismatch(t *testing.T) {
+	var (
+		m                = mockadmin.NewStreamsAPI(t)
+		boundPendingConn = admin.VPCPeeringConnection{Name: new(dummyConnectionID), RequesterVpcId: new("vpc-other"), CloudStatus: new("pending-acceptance")}
+	)
+
+	// The bound record exists but its requester VPC differs from the configuration: the
+	// VPC pair of a peering connection is fixed, so discovery fails immediately with the
+	// conflicting values instead of polling until the timeout or accepting the connection.
+	expectList(m, paginated(boundPendingConn))
+
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "", dummyConnectionID, time.Minute, testPollInterval)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), dummyConnectionID)
+	assert.Contains(t, err.Error(), "vpc-other")
+	assert.Contains(t, err.Error(), dummyRequesterVpcID)
+	assert.Contains(t, err.Error(), "was not accepted")
+}
+
+func TestWaitConnectionDiscoveredBoundIDAccepterVpcMismatch(t *testing.T) {
+	var (
+		m                   = mockadmin.NewStreamsAPI(t)
+		usEastAccepterVpcID = "vpc-atlas-us-east-1"
+		euWestAccepterVpcID = "vpc-atlas-eu-west-1"
+		boundPendingConn    = admin.VPCPeeringConnection{Name: new(dummyConnectionID), RequesterVpcId: new(dummyRequesterVpcID), AccepterVpcId: new(usEastAccepterVpcID), CloudStatus: new("pending-acceptance")}
+	)
+
+	// The bound record targets a different Atlas VPC than the configured accepter_vpc_id:
+	// accepting it would peer the wrong Atlas VPC and then fail apply with an inconsistent
+	// result, so discovery fails immediately.
+	expectList(m, paginated(boundPendingConn))
+
+	_, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, euWestAccepterVpcID, dummyConnectionID, time.Minute, testPollInterval)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), dummyConnectionID)
+	assert.Contains(t, err.Error(), usEastAccepterVpcID)
+	assert.Contains(t, err.Error(), euWestAccepterVpcID)
+	assert.Contains(t, err.Error(), "was not accepted")
+}
+
+func TestWaitConnectionDiscoveredBoundIDAccepterFilter(t *testing.T) {
+	var (
+		m                   = mockadmin.NewStreamsAPI(t)
+		euWestAccepterVpcID = "vpc-atlas-eu-west-1"
+		boundPendingConn    = admin.VPCPeeringConnection{Name: new(dummyConnectionID), RequesterVpcId: new(dummyRequesterVpcID), AccepterVpcId: new(euWestAccepterVpcID), CloudStatus: new("pending-acceptance")}
+	)
+
+	// A bound record matching the configured accepter VPC counts as discovered: the
+	// accepter filter narrows discovery without changing the bound-ID behavior.
+	expectList(m, paginated(boundPendingConn))
+
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, euWestAccepterVpcID, dummyConnectionID, time.Minute, testPollInterval)
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.Equal(t, dummyConnectionID, conn.GetName())
+}
+
+func TestWaitConnectionDiscoveredBoundIDMissingVpcData(t *testing.T) {
+	var (
+		m              = mockadmin.NewStreamsAPI(t)
+		incompleteConn = admin.VPCPeeringConnection{Name: new(dummyConnectionID), CloudStatus: new("pending-acceptance")}
+	)
+
+	// The bound record has no VPC fields populated yet: there is nothing to validate
+	// against, so the record is adopted as before. Only a populated field that differs
+	// from the configuration fails fast; a later requester VPC mismatch is still caught
+	// because the accept challenge pins requester_vpc_id.
+	expectList(m, paginated(incompleteConn))
+
+	conn, err := streaminboundvpcpeeringconnection.WaitConnectionDiscovered(t.Context(), m, dummyProjectID, dummyRequesterAccountID, dummyRequesterVpcID, "vpc-atlas-eu-west-1", dummyConnectionID, time.Minute, testPollInterval)
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.Equal(t, dummyConnectionID, conn.GetName())
+}
+
 func TestWaitConnectionDiscoveredUnboundActiveFailsClosed(t *testing.T) {
 	var (
 		m              = mockadmin.NewStreamsAPI(t)
