@@ -80,7 +80,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplace(),
 				},
-				MarkdownDescription: "AWS peering connection ID (`pcx-...`) of the request to track, e.g. the `id` attribute of the companion `aws_vpc_peering_connection` resource. When set, discovery matches only this exact request, so it is deterministic even when the requester VPC has other peering requests toward several Atlas stream processing regions; changing it forces replacement. Leave it unset for requests created outside Terraform (e.g. Confluent) and use `accepter_vpc_id` to disambiguate those instead.",
+				MarkdownDescription: "AWS peering connection ID (`pcx-...`) of the request to track, for example the `id` attribute of the companion `aws_vpc_peering_connection` resource. When set, discovery matches only this exact request, so it is deterministic even when the requester VPC has other peering requests toward several Atlas stream processing regions; changing it forces replacement. Leave it unset for requests created outside Terraform (for example, Confluent) and use `accepter_vpc_id` to disambiguate those instead.",
 			},
 			"accepter_vpc_id": schema.StringAttribute{
 				Optional: true,
@@ -89,7 +89,7 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplace(),
 				},
-				MarkdownDescription: "Atlas AWS VPC that accepts the request. Set it to disambiguate when the requester VPC could peer with several Atlas stream processing regions, e.g. the regions of a multi-region workspace; the value is the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region.",
+				MarkdownDescription: "Atlas AWS VPC that accepts the request. Set it to disambiguate when the requester VPC could peer with several Atlas stream processing regions, for example the regions of a multi-region workspace; the value is the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region.",
 			},
 			"accepter_account_id": schema.StringAttribute{
 				Computed:            true,
@@ -105,11 +105,11 @@ func ResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"cloud_status": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Status of the connection in AWS, e.g. `pending-acceptance` while waiting for acceptance or `active` once accepted. Terminal failure values are `failed`, `expired`, `rejected` and `deleted`.",
+				MarkdownDescription: "Status of the connection in AWS, for example `pending-acceptance` while waiting for acceptance or `active` once accepted. Terminal failure values are `failed`, `expired`, `rejected` and `deleted`.",
 			},
 			"local_status": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Atlas-side status of the connection, e.g. `REQUEST_ACCEPT` or `ACCEPT_REQUESTED` while acceptance is in progress and `ACTIVE` once the connection is usable.",
+				MarkdownDescription: "Atlas-side status of the connection, for example `REQUEST_ACCEPT` or `ACCEPT_REQUESTED` while acceptance is in progress and `ACTIVE` once the connection is usable.",
 			},
 			"status_message": schema.StringAttribute{
 				Computed:            true,

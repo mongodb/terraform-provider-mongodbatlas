@@ -43,11 +43,11 @@ Read-Only:
 
 - `accepter_account_id` (String) Atlas AWS account ID that accepts the request.
 - `accepter_cidr` (String) CIDR block of the Atlas AWS VPC that accepts the request.
-- `accepter_vpc_id` (String) Atlas AWS VPC that accepts the request. Set it to disambiguate when the requester VPC could peer with several Atlas stream processing regions, e.g. the regions of a multi-region workspace; the value is the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region.
-- `cloud_status` (String) Status of the connection in AWS, e.g. `pending-acceptance` while waiting for acceptance or `active` once accepted. Terminal failure values are `failed`, `expired`, `rejected` and `deleted`.
+- `accepter_vpc_id` (String) Atlas AWS VPC that accepts the request. Set it to disambiguate when the requester VPC could peer with several Atlas stream processing regions, for example the regions of a multi-region workspace; the value is the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region.
+- `cloud_status` (String) Status of the connection in AWS, for example `pending-acceptance` while waiting for acceptance or `active` once accepted. Terminal failure values are `failed`, `expired`, `rejected` and `deleted`.
 - `expiration_time` (String) Time when the peering request expires in AWS, in ISO 8601 format in UTC. The request must be accepted before this time, otherwise the `aws_vpc_peering_connection` must be recreated.
 - `id` (String) Unique ID of the inbound VPC peering connection. This is the AWS peering connection ID (`pcx-...`) that identifies the connection in the Atlas API and corresponds to `aws_vpc_peering_connection.id`.
-- `local_status` (String) Atlas-side status of the connection, e.g. `REQUEST_ACCEPT` or `ACCEPT_REQUESTED` while acceptance is in progress and `ACTIVE` once the connection is usable.
+- `local_status` (String) Atlas-side status of the connection, for example `REQUEST_ACCEPT` or `ACCEPT_REQUESTED` while acceptance is in progress and `ACTIVE` once the connection is usable.
 - `project_id` (String) Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
 - `requester_account_id` (String) AWS account ID that sent the peering request toward the Atlas VPC. Atlas only returns incoming connections requested by this account, so it also filters the plural data source.
 - `requester_cidr` (String) CIDR block of the requesting AWS VPC.
