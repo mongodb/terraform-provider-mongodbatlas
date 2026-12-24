@@ -123,10 +123,10 @@ func buildNestedConditions(disc *Discriminator, attrs Attributes, isDataSource b
 			continue
 		}
 		condition := fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
-		if conditionClaimsOmission(disc, typeName, nil, attrs, isDataSource) {
+		if conditionClaimsOmission(disc, typeName, attrs, isDataSource, nil) {
 			condition += omissionSuffix
 		}
-		collectNestedConditions(conditions, variant.Discriminator, condition, &variant, attrs, isDataSource)
+		collectNestedConditions(conditions, variant.Discriminator, condition, attrs, isDataSource, requiredSet(&variant))
 	}
 	for name := range conditions {
 		slices.SortFunc(conditions[name], func(a, b nestedCondition) int {
@@ -136,28 +136,37 @@ func buildNestedConditions(disc *Discriminator, attrs Attributes, isDataSource b
 	return conditions
 }
 
+// requiredSet returns the variant's required attributes as a set.
+func requiredSet(variant *DiscriminatorType) map[string]bool {
+	set := make(map[string]bool, len(variant.Required))
+	for _, r := range variant.Required {
+		set[r.TFSchemaName] = true
+	}
+	return set
+}
+
 // omissionSuffix mirrors the generated validator wording, which falls back to the default variant
 // when the selector is omitted, e.g. `type is "OTEL" and auth_type is "HEADER" (or omitted)`.
 const omissionSuffix = " (or omitted)"
 
 // conditionClaimsOmission reports whether the condition clause for variant typeName of disc may
 // claim the omission fallback: the declared default variant only, resources only, the selector
-// writable (not computed-only read-only output, not required — which can never be omitted), and the
-// selector not itself required by the parent variant, in which case the parent validator rejects
-// omission. Uses DefaultMapping (or the discriminator_default config override feeding it) — never
-// inferred from names.
-func conditionClaimsOmission(disc *Discriminator, typeName string, parentVariant *DiscriminatorType, attrs Attributes, isDataSource bool) bool {
+// writable (not computed-only read-only output, not required — which can never be omitted), and
+// the selector not required by any variant on the walk path (ancestorRequired), in which case the
+// validator rejects omission. Uses DefaultMapping (or the discriminator_default config override
+// feeding it) — never inferred from names.
+func conditionClaimsOmission(disc *Discriminator, typeName string, attrs Attributes, isDataSource bool, ancestorRequired map[string]bool) bool {
 	if isDataSource || disc.DefaultMapping == "" || disc.DefaultMapping != typeName {
+		return false
+	}
+	if ancestorRequired[disc.PropertyName.TFSchemaName] {
 		return false
 	}
 	selector, found := findAttrByTFSchemaName(attrs, disc.PropertyName.TFSchemaName)
 	if !found {
 		return false
 	}
-	if selector.ComputedOptionalRequired == Computed || selector.ComputedOptionalRequired == Required {
-		return false
-	}
-	return parentVariant == nil || !variantRequiresAttr(parentVariant, disc.PropertyName.TFSchemaName)
+	return selector.ComputedOptionalRequired != Computed && selector.ComputedOptionalRequired != Required
 }
 
 // variantRequiresAttr reports whether the variant's required list contains the attribute.
@@ -167,27 +176,36 @@ func variantRequiresAttr(variant *DiscriminatorType, tfSchemaName string) bool {
 	})
 }
 
+// variantAllowsAttr reports whether the variant's allowed list contains the attribute.
+func variantAllowsAttr(variant *DiscriminatorType, tfSchemaName string) bool {
+	return slices.ContainsFunc(variant.Allowed, func(a DiscriminatorAttrName) bool {
+		return a.TFSchemaName == tfSchemaName
+	})
+}
+
 // collectNestedConditions walks a nested discriminator tree, appending condition entries for each
 // attribute governed by its variants. ancestorCond carries the accumulated parent conditions,
-// e.g. `type is "OTEL"`; parentVariant is the variant of the parent discriminator that governs the
-// nested selector's omission claim.
-func collectNestedConditions(conditions map[string][]nestedCondition, nested *Discriminator, ancestorCond string, parentVariant *DiscriminatorType, attrs Attributes, isDataSource bool) {
+// e.g. `type is "OTEL"`; ancestorRequired carries the attributes required by the variants on the
+// path above (the variants carrying this discriminator and its ancestors): their covering
+// `Must be set when` sentence is emitted at the requiring level, so deeper levels stay silent
+// about them — a deeper `Optional when` would contradict the validator, which rejects omission
+// there.
+func collectNestedConditions(conditions map[string][]nestedCondition, nested *Discriminator, ancestorCond string, attrs Attributes, isDataSource bool, ancestorRequired map[string]bool) {
 	for _, typeName := range slices.Sorted(maps.Keys(nested.Mapping)) {
 		variant := nested.Mapping[typeName]
 		condition := fmt.Sprintf("%s and %s is %q", ancestorCond, nested.PropertyName.TFSchemaName, typeName)
-		if conditionClaimsOmission(nested, typeName, parentVariant, attrs, isDataSource) {
+		if conditionClaimsOmission(nested, typeName, attrs, isDataSource, ancestorRequired) {
 			condition += omissionSuffix
 		}
 		for _, attrName := range variant.Allowed {
 			if attrName.TFSchemaName == nested.PropertyName.TFSchemaName {
 				continue
 			}
-			required := slices.ContainsFunc(variant.Required, func(r DiscriminatorAttrName) bool {
-				return r.TFSchemaName == attrName.TFSchemaName
-			})
-			if required || !governedByDeeperVariant(variant.Discriminator, attrName.TFSchemaName) {
-				// Attributes governed by a deeper discriminator get their entries from
-				// that deeper level, which includes this condition as an ancestor.
+			required := variantRequiresAttr(&variant, attrName.TFSchemaName)
+			if required || (!governedByDeeperVariant(variant.Discriminator, attrName.TFSchemaName) && !ancestorRequired[attrName.TFSchemaName]) {
+				// Attributes governed by a deeper discriminator get their entries from that deeper
+				// level, which includes this condition as an ancestor; attributes an ancestor
+				// variant requires get theirs from the requiring level.
 				conditions[attrName.TFSchemaName] = append(conditions[attrName.TFSchemaName], nestedCondition{
 					condition: condition,
 					required:  required,
@@ -195,7 +213,10 @@ func collectNestedConditions(conditions map[string][]nestedCondition, nested *Di
 			}
 		}
 		if variant.Discriminator != nil {
-			collectNestedConditions(conditions, variant.Discriminator, condition, &variant, attrs, isDataSource)
+			deeperRequired := make(map[string]bool, len(ancestorRequired)+len(variant.Required))
+			maps.Copy(deeperRequired, ancestorRequired)
+			maps.Copy(deeperRequired, requiredSet(&variant))
+			collectNestedConditions(conditions, variant.Discriminator, condition, attrs, isDataSource, deeperRequired)
 		}
 	}
 }
@@ -248,20 +269,25 @@ type defaultUse struct {
 	qualifier string
 }
 
+// ancestorCtx is one ancestor variant on the walk path, with the condition path that selects it.
+type ancestorCtx struct {
+	variant   *DiscriminatorType
+	qualifier string
+}
+
 // collectDefaultUses records every omission context of a discriminator's selector. A nested
-// selector's contexts are the parent variants that allow it: variants carrying a nested
-// discriminator for it contribute their default; variants allowing it without one (or without any
-// nested selector) contribute an ungoverned use, which forces per-parent qualification. Uses where
-// the parent variant itself requires the selector are skipped — omission is impossible there.
-func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, qualifier string, parentVariant *DiscriminatorType, attrs Attributes, isDataSource bool) {
+// selector's contexts are the variants that allow it along the walk path: variants carrying a
+// nested discriminator for it contribute their default; variants allowing it without one —
+// siblings of the governing variant, or ancestors on the path (e.g. a grandparent) — contribute an
+// ungoverned use, which forces per-parent qualification. Paths where a variant requires the
+// selector (omission impossible) count as ungoverned uses too: they claim no default but force the
+// other paths' claims to be qualified.
+func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, qualifier string, ancestors []ancestorCtx, attrs Attributes, isDataSource bool) {
 	name := disc.PropertyName.TFSchemaName
 	selector, found := findAttrByTFSchemaName(attrs, name)
 	if found && !isDataSource &&
 		selector.ComputedOptionalRequired != Computed && selector.ComputedOptionalRequired != Required {
-		if parentVariant != nil && variantRequiresAttr(parentVariant, name) {
-			// The parent variant requires the selector, so omission is impossible on this path and
-			// it claims nothing — but it still counts as an ungoverned use, forcing the default
-			// claims of the other paths to be qualified by their parents.
+		if requiredInAncestors(name, ancestors) {
 			uses[name] = append(uses[name], defaultUse{qualifier: qualifier})
 		} else {
 			uses[name] = append(uses[name], defaultUse{def: disc.DefaultMapping, qualifier: qualifier})
@@ -277,10 +303,12 @@ func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, quali
 			nestedQualifier += " and "
 		}
 		nestedQualifier += fmt.Sprintf("%s is %q", disc.PropertyName.TFSchemaName, typeName)
-		collectDefaultUses(uses, variant.Discriminator, nestedQualifier, &variant, attrs, isDataSource)
+		child := append(slices.Clone(ancestors), ancestorCtx{variant: &variant, qualifier: nestedQualifier})
+		collectDefaultUses(uses, variant.Discriminator, nestedQualifier, child, attrs, isDataSource)
 	}
-	// Sibling variants that allow a nested selector without declaring its default (or without any
-	// nested selector) are ungoverned uses for that selector.
+	// Variants that allow a nested selector without declaring its default (or without any nested
+	// selector) are ungoverned uses for that selector: sibling variants of the governing variant,
+	// and ancestor variants along the path (e.g. a grandparent allowing the selector directly).
 	nestedSelectors := map[string]bool{}
 	for _, variant := range disc.Mapping {
 		if variant.Discriminator != nil {
@@ -288,19 +316,17 @@ func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, quali
 		}
 	}
 	for selectorName := range nestedSelectors {
+		selector, found := findAttrByTFSchemaName(attrs, selectorName)
+		if !found || isDataSource ||
+			selector.ComputedOptionalRequired == Computed || selector.ComputedOptionalRequired == Required {
+			continue
+		}
 		for _, typeName := range slices.Sorted(maps.Keys(disc.Mapping)) {
 			variant := disc.Mapping[typeName]
 			if variant.Discriminator != nil && variant.Discriminator.PropertyName.TFSchemaName == selectorName {
 				continue // its own use was recorded above
 			}
-			if !slices.ContainsFunc(variant.Allowed, func(a DiscriminatorAttrName) bool {
-				return a.TFSchemaName == selectorName
-			}) {
-				continue
-			}
-			selector, found := findAttrByTFSchemaName(attrs, selectorName)
-			if !found || isDataSource ||
-				selector.ComputedOptionalRequired == Computed || selector.ComputedOptionalRequired == Required {
+			if !variantAllowsAttr(&variant, selectorName) {
 				continue
 			}
 			nestedQualifier := qualifier
@@ -312,7 +338,26 @@ func collectDefaultUses(uses map[string][]defaultUse, disc *Discriminator, quali
 			// ungoverned uses it claims nothing but forces qualification of the default claims.
 			uses[selectorName] = append(uses[selectorName], defaultUse{qualifier: nestedQualifier})
 		}
+		for _, anc := range ancestors {
+			if anc.variant.Discriminator != nil && anc.variant.Discriminator.PropertyName.TFSchemaName == selectorName {
+				continue // its own use was recorded when walking that ancestor's nested discriminator
+			}
+			if !variantAllowsAttr(anc.variant, selectorName) {
+				continue
+			}
+			uses[selectorName] = append(uses[selectorName], defaultUse{qualifier: anc.qualifier})
+		}
 	}
+}
+
+// requiredInAncestors reports whether any variant on the walk path requires the attribute.
+func requiredInAncestors(tfSchemaName string, ancestors []ancestorCtx) bool {
+	for _, anc := range ancestors {
+		if variantRequiresAttr(anc.variant, tfSchemaName) {
+			return true
+		}
+	}
+	return false
 }
 
 // governedByDeeperVariant reports whether the attribute is among the attributes allowed by any

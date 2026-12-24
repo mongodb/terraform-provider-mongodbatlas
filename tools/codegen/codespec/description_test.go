@@ -498,3 +498,92 @@ func TestEnhanceDescriptions_NestedCondition_ReadOnlyLeaf(t *testing.T) {
 	assert.Equal(t, `Optional for type: DataCatalog. Applies when type is "DataCatalog" and catalog_provider is "DATABRICKS_UNITY".`, *attrs[0].Description)
 	assert.Equal(t, `Optional for type: DataCatalog. Must be set when type is "DataCatalog" and catalog_provider is "SNOWFLAKE_HORIZON".`, *attrs[1].Description)
 }
+
+// TestEnhanceDescriptions_NestedCondition_RequiredByAncestor checks that a deeper level stays
+// silent about attributes an ancestor variant already requires: the ancestor emits the covering
+// `Must be set when` sentence, and a deeper `Optional when` would contradict the validator, which
+// rejects omission there.
+func TestEnhanceDescriptions_NestedCondition_RequiredByAncestor(t *testing.T) {
+	// type=OTEL → auth_type=HEADER (requires headers) → mode=FAST (allows headers).
+	disc := &codespec.Discriminator{
+		PropertyName: codespec.NewDiscriminatorAttrName("type"),
+		Mapping: map[string]codespec.DiscriminatorType{
+			"OTEL": {
+				Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+				Discriminator: &codespec.Discriminator{
+					PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+					Mapping: map[string]codespec.DiscriminatorType{
+						"HEADER": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")},
+							Discriminator: &codespec.Discriminator{
+								PropertyName: codespec.NewDiscriminatorAttrName("mode"),
+								Mapping: map[string]codespec.DiscriminatorType{
+									"FAST": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")}},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	attrs := codespec.Attributes{{TFSchemaName: "headers"}}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER".`, *attrs[0].Description)
+}
+
+// modeDiscUnder builds the mode=FAST|SAFE discriminator nested under the auth_type=HEADER variant.
+func modeDiscUnder() *codespec.Discriminator {
+	return &codespec.Discriminator{
+		PropertyName:   codespec.NewDiscriminatorAttrName("mode"),
+		DefaultMapping: "FAST",
+		Mapping: map[string]codespec.DiscriminatorType{
+			"FAST": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("latency")}},
+			"SAFE": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("latency")}},
+		},
+	}
+}
+
+// TestEnhanceDescriptions_DefaultVariant_UngovernedAncestorUse verifies that a nested selector also
+// allowed by a grandparent variant (without governing it there) forces the default claim to be
+// qualified by its governing parent instead of advertising it unconditionally.
+func TestEnhanceDescriptions_DefaultVariant_UngovernedAncestorUse(t *testing.T) {
+	disc := defaultVariantFixture()
+	otel := disc.Mapping["OTEL"]
+	otel.Allowed = append(otel.Allowed, codespec.NewDiscriminatorAttrName("mode"))
+	header := otel.Discriminator.Mapping["HEADER"]
+	header.Discriminator = modeDiscUnder()
+	otel.Discriminator.Mapping["HEADER"] = header
+	disc.Mapping["OTEL"] = otel
+	attrs := codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "mode"}, {TFSchemaName: "headers"}}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+	assert.Equal(t, `Optional for type: OTEL. Defaults to "HEADER" when omitted.`, *attrs[0].Description)
+	assert.Equal(t, `Optional for type: OTEL. When type is "OTEL" and auth_type is "HEADER", defaults to "FAST" when omitted.`, *attrs[1].Description)
+	assert.Equal(t, `Optional for type: OTEL. Must be set when type is "OTEL" and auth_type is "HEADER" (or omitted).`, *attrs[2].Description)
+}
+
+// TestEnhanceDescriptions_DefaultVariant_SelectorRequiredByAncestor verifies that a selector an
+// ancestor variant requires gets no default sentence (omission is impossible on that path) and no
+// `(or omitted)` suffix on the deeper conditions.
+func TestEnhanceDescriptions_DefaultVariant_SelectorRequiredByAncestor(t *testing.T) {
+	disc := defaultVariantFixture()
+	otel := disc.Mapping["OTEL"]
+	otel.Allowed = append(otel.Allowed, codespec.NewDiscriminatorAttrName("mode"))
+	otel.Required = append(otel.Required, codespec.NewDiscriminatorAttrName("mode"))
+	header := otel.Discriminator.Mapping["HEADER"]
+	header.Discriminator = modeDiscUnder()
+	otel.Discriminator.Mapping["HEADER"] = header
+	disc.Mapping["OTEL"] = otel
+	attrs := codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "mode"}, {TFSchemaName: "latency"}}
+
+	codespec.EnhanceDescriptionsWithDiscriminator(attrs, disc, false)
+
+	assert.Equal(t, `Optional for type: OTEL. Defaults to "HEADER" when omitted.`, *attrs[0].Description)
+	assert.Nil(t, attrs[1].Description, "no default sentence for a selector an ancestor requires: omission is impossible on that path")
+	assert.Equal(t, `Optional when type is "OTEL" and auth_type is "HEADER" (or omitted) and mode is "FAST". Optional when type is "OTEL" and auth_type is "HEADER" (or omitted) and mode is "SAFE".`, *attrs[2].Description, "the mode clause claims no `(or omitted)` for a selector an ancestor requires")
+}
