@@ -320,6 +320,10 @@ resources:
       source_resources: ["test_resource"]
 
   test_nested_discriminator_resource:
+    schema:
+      overrides:
+        auth_type:
+          discriminator_default: HEADER
     read:
       path: /api/atlas/v2/groups/{groupId}/logSink
       method: GET

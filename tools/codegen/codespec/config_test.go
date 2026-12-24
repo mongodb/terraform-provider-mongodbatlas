@@ -1,6 +1,9 @@
 package codespec_test
 
 import (
+	"bytes"
+	"log"
+	"os"
 	"strings"
 	"testing"
 
@@ -2162,5 +2165,84 @@ func TestApplyTransformationsToResource_NestedDiscriminator(t *testing.T) {
 
 		assert.True(t, ds.Singular.Discriminator.SkipValidation)
 		assert.True(t, ds.Singular.Discriminator.Mapping["OTEL"].Discriminator.SkipValidation)
+	})
+}
+
+func TestApplyTransformationsToResource_DiscriminatorDefault(t *testing.T) {
+	nested := func(r *codespec.Resource) *codespec.Discriminator {
+		return r.Schema.Discriminator.Mapping["OTEL"].Discriminator
+	}
+
+	t.Run("config fallback applies when the spec declares no default", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {DiscriminatorDefault: "HEADER"},
+		}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.Equal(t, "HEADER", nested(res).DefaultMapping)
+		assert.Empty(t, res.Schema.Discriminator.DefaultMapping, "root discriminator is untouched")
+	})
+
+	t.Run("config fallback matching the spec default is a no-op", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		res.Schema.Discriminator.Mapping["OTEL"].Discriminator.DefaultMapping = "HEADER"
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {DiscriminatorDefault: "HEADER"},
+		}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.Equal(t, "HEADER", nested(res).DefaultMapping)
+	})
+
+	t.Run("config default overrides a differing spec default with a warning naming the resource and selector", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		res.Name = "nested_default_test"
+		res.Schema.Discriminator.Mapping["OTEL"].Discriminator.DefaultMapping = "HEADER"
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {DiscriminatorDefault: "OAUTH2"},
+		}}}
+
+		var buf bytes.Buffer
+		log.SetOutput(&buf)
+		log.SetFlags(0)
+		t.Cleanup(func() { log.SetOutput(os.Stderr); log.SetFlags(log.LstdFlags) })
+
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.Equal(t, "OAUTH2", nested(res).DefaultMapping, "the config value wins over the spec default")
+		assert.Contains(t, buf.String(), `discriminator_default "OAUTH2" on "nested_default_test: auth_type" overrides the defaultMapping "HEADER" declared in the spec`)
+	})
+
+	t.Run("config fallback naming a missing mapping key fails generation", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {DiscriminatorDefault: "MISSING"},
+		}}}
+		err := codespec.ApplyTransformationsToResource(cfg, res)
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "is not a mapping key")
+	})
+
+	t.Run("pruning the default variant drops the spec default", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		res.Schema.Discriminator.DefaultMapping = "OTEL"
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{DiscriminatorTypes: []string{"S3"}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.Empty(t, res.Schema.Discriminator.DefaultMapping)
+		assert.NotContains(t, res.Schema.Discriminator.Mapping, "OTEL")
+	})
+
+	t.Run("data sources are unaffected", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		ds := &codespec.DataSources{Singular: res.Schema}
+		cfg := &config.DataSources{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {DiscriminatorDefault: "HEADER"},
+		}}}
+		require.NoError(t, codespec.ApplyTransformationsToDataSources(cfg, ds))
+
+		assert.Empty(t, ds.Singular.Discriminator.Mapping["OTEL"].Discriminator.DefaultMapping)
 	})
 }

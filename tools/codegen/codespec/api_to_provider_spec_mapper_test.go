@@ -2807,6 +2807,9 @@ func TestConvertToProviderSpec_nestedDiscriminator(t *testing.T) {
 	require.NotNil(t, nested)
 	assert.Equal(t, "auth_type", nested.PropertyName.TFSchemaName)
 	assert.Equal(t, "authType", nested.PropertyName.APIName)
+	// The request spec declares defaultMapping: HEADER; the config.yml declares the same value, which is a no-op.
+	assert.Equal(t, "HEADER", nested.DefaultMapping)
+	assert.Empty(t, disc.DefaultMapping, "root discriminator declares no default")
 	assert.Equal(t, []string{"headers"}, names(nested.Mapping["HEADER"].Allowed))
 	assert.Equal(t, []string{"headers"}, names(nested.Mapping["HEADER"].Required))
 	assert.Equal(t, []string{"oauth_config"}, names(nested.Mapping["OAUTH2"].Allowed))
