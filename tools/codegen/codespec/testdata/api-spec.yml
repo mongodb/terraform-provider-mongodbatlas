@@ -608,6 +608,284 @@ paths:
       summary: Delete the array-semantic test resource
       tags:
         - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnv":
+    get:
+      description: GET API description
+      operationId: getTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/TestResourceHiddenEnv"
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Get the hidden-env test resource
+      tags:
+        - Test Resource
+    patch:
+      description: PATCH API description
+      operationId: updateTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/TestResourceHiddenEnv"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Update the hidden-env test resource
+      tags:
+        - Test Resource
+    post:
+      description: POST API description
+      operationId: createTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/TestResourceHiddenEnv"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create the hidden-env test resource
+      tags:
+        - Test Resource
+    delete:
+      description: DELETE API description
+      operationId: deleteTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Delete the hidden-env test resource
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnvUninferable":
+    get:
+      description: GET API description
+      operationId: getTestResourceHiddenEnvUninferable
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/TestResourceHiddenEnvUninferable"
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Get the hidden-env un-inferable test resource
+      tags:
+        - Test Resource
+    post:
+      description: POST API description
+      operationId: createTestResourceHiddenEnvUninferable
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/TestResourceHiddenEnvUninferable"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create the hidden-env un-inferable test resource
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnvList":
+    get:
+      description: GET API description
+      operationId: listTestResourceHiddenEnv
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - name: hiddenQueryParam
+          in: query
+          schema:
+            type: string
+            x-xgen-hidden-env:
+              envs: prod
+        - name: visibleQueryParam
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TestResourceHiddenEnv"
+                x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: List the hidden-env test resource
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnvPathParam/{hiddenPathParam}":
+    post:
+      description: POST API description
+      operationId: createTestResourceHiddenEnvPathParam
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - name: hiddenPathParam
+          in: path
+          required: true
+          schema:
+            type: string
+            x-xgen-hidden-env:
+              envs: prod
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create the hidden-env path param test resource
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnvHiddenOp":
+    get:
+      description: GET API description
+      operationId: getTestResourceHiddenEnvHiddenOp
+      x-xgen-hidden-env:
+        envs: prod
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Get the hidden-op test resource
+      tags:
+        - Test Resource
+    post:
+      description: POST API description
+      operationId: createTestResourceHiddenEnvHiddenOp
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create the hidden-op test resource
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/testResourceHiddenEnvDiscriminator":
+    get:
+      description: GET API description
+      operationId: getTestResourceHiddenEnvDiscriminator
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/TestResourceHiddenEnvDiscriminator"
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Get the hidden-env discriminator test resource
+      tags:
+        - Test Resource
+    post:
+      description: POST API description
+      operationId: createTestResourceHiddenEnvDiscriminator
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/TestResourceHiddenEnvDiscriminator"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+      security:
+        - DigestAuth: []
+      summary: Create the hidden-env discriminator test resource
+      tags:
+        - Test Resource
   "/api/atlas/v2/groups/{groupId}/testResourceImmutable":
     get:
       description: GET API description
@@ -2164,3 +2442,117 @@ components:
         topLevelAttr:
           type: string
           description: Top level attribute
+    EventBackfillLike:
+      type: object
+      properties:
+        startDate:
+          type: string
+        endDate:
+          type: string
+    TestResourceHiddenEnvUninferable:
+      type: object
+      properties:
+        name:
+          type: string
+        hiddenOneOf:
+          # un-inferable shape for BuildSchema; with the safeguard on (default) hidden-ness must
+          # be evaluated on the raw proxy so this is skipped without aborting generation
+          oneOf:
+            - type: string
+          x-xgen-hidden-env:
+            envs: prod
+    TestResourceHiddenEnv:
+      type: object
+      properties:
+        name:
+          type: string
+        hiddenTopLevel:
+          type: string
+          x-xgen-hidden-env:
+            envs: prod
+        hiddenAllOfWrapper:
+          allOf:
+            - $ref: '#/components/schemas/EventBackfillLike'
+          description: Requests a one-time backfill of historical events to this integration's sink.
+          nullable: true
+          x-xgen-hidden-env:
+            envs: prod
+        hiddenRefSibling:
+          $ref: '#/components/schemas/EventBackfillLike'
+          description: Ref with extension sibling, turned into a 2-branch allOf wrapper by libopenapi.
+          x-xgen-hidden-env:
+            envs: prod
+        preprodOnlyHidden:
+          # token containing the target env hides it too, never hide less than upstream
+          type: string
+          x-xgen-hidden-env:
+            envs: preprod
+        nullEnvsHidden:
+          # an empty envs value declares nothing usable, treated as malformed -> fail closed
+          type: string
+          x-xgen-hidden-env:
+            envs: null
+        emptyEnvsHidden:
+          type: string
+          x-xgen-hidden-env:
+            envs: ""
+        boolEnvsHidden:
+          # a non-string scalar envs is malformed -> fail closed
+          type: string
+          x-xgen-hidden-env:
+            envs: true
+        prodListHidden:
+          # envs can also be a list of environment names
+          type: string
+          x-xgen-hidden-env:
+            envs:
+              - prod
+        nestedContainer:
+          type: object
+          properties:
+            visibleInner:
+              type: string
+            hiddenInner:
+              type: string
+              x-xgen-hidden-env:
+                envs: prod
+        devOnlyHidden:
+          type: string
+          x-xgen-hidden-env:
+            envs: dev
+      required:
+        - name
+        - devOnlyHidden
+    TestResourceHiddenEnvDiscriminator:
+      type: object
+      properties:
+        type:
+          type: string
+        hiddenTopLevel:
+          type: string
+          x-xgen-hidden-env:
+            envs: prod
+        otherHidden:
+          type: string
+          x-xgen-hidden-env:
+            envs: prod
+        visibleAttr:
+          type: string
+      required:
+        - type
+      x-xgen-discriminator:
+        propertyName: type
+        mapping:
+          VariantA:
+            properties:
+              - hiddenTopLevel
+              - visibleAttr
+            required:
+              - visibleAttr
+          VariantB:
+            properties:
+              - otherHidden
+              - visibleAttr
+            required:
+              - otherHidden
+              - visibleAttr

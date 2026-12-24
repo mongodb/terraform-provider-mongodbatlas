@@ -215,6 +215,62 @@ resources:
             optional: true
             computed: false
 
+  test_resource_with_hidden_env:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: GET
+    update:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: PATCH
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnv
+      method: DELETE
+    datasources:
+      list:
+        path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvList
+        method: GET
+
+  test_resource_hidden_env_uninferable:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvUninferable
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvUninferable
+      method: GET
+
+  test_resource_hidden_env_discriminator:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvDiscriminator
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvDiscriminator
+      method: GET
+    update:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvDiscriminator
+      method: PATCH
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvDiscriminator
+      method: DELETE
+
+  test_resource_hidden_env_path_param:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvPathParam/{hiddenPathParam}
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvPathParam/{hiddenPathParam}
+      method: GET
+
+  test_resource_hidden_env_hidden_op:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvHiddenOp
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResourceHiddenEnvHiddenOp
+      method: POST
+
   test_dynamic_json_properties:
     create:
       path: /api/atlas/v2/dynamicJsonProperties

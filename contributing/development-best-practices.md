@@ -191,6 +191,14 @@ If you wish to generate resource/data source models without fetching latest chan
 make autogen-generate-resources
 ```
 
+By default, elements marked with `x-xgen-hidden-env` for the target environment (default `prod`) are dropped from generation — properties are removed, and hidden path parameters or operations fail generation — keeping prod-hidden fields out of the provider. For early development against the cloud-dev spec or unfiltered MMS branch/PR specs (`make autogen-update-api-spec spec_source=...`), you can re-target the safeguard at another environment, which keeps elements hidden for prod:
+```bash
+make autogen-generate-resources resource_name=search_deployment_api env=dev
+```
+Elements hidden for the target environment are still dropped (e.g. with `env=dev`, a `envs: dev` marker drops the element). Never use a non-prod environment for released resources: CI and the autogen update bot always run with the default (`prod`).
+
+`env` is orthogonal to `resource_tier`: `resource_tier` selects *which* config resources are generated (internal `_api` resources vs public ones); `env` selects *which environment* the x-xgen-hidden-env safeguard targets. Both tiers are always generated from the same prod spec.
+
 As a result, content of schemas and models will be written into the corresponding resource packages:
 `./internal/serviceapi/<resource-package>/resource_schema.go`
 

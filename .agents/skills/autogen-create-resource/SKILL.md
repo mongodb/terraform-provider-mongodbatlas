@@ -26,6 +26,7 @@ Orchestrates the full new-resource flow: generated code plus the complementary a
    ```bash
    make autogen-generate-resources resource_name=<name>
    ```
+   By default, elements marked `x-xgen-hidden-env` for the target environment (default `prod`) are dropped; for early development against dev or unfiltered MMS specs, re-target the safeguard with `env=dev`, which keeps prod-hidden elements (never for released resources).
 4. **Schema review** — the post-generation review in `autogen-config`. Apply override fixes and regenerate before building artifacts on top of a wrong schema.
 5. **Register in the provider** — manual edit to `internal/provider/provider.go`: add the `internal/serviceapi/<package>` import, then register only the surfaces codegen actually emitted. `Resource` exists only when the entry has resource CRUD operations, `DataSource` only with `datasources.read`, and `PluralDataSource` only with `datasources.list`, so check which files the generator produced (`resource.go`, `data_source.go`, `plural_data_source.go`) before adding entries: referencing a symbol codegen did not emit fails `go build`. `metricintegration` has all three; `aimodelorgapikey` is data-source-only. If the package name collides with a handwritten service, use an aliased import (see `autogenprojectipaccesslist`). Do **not** use `make enable-internal-autogen` — it registers every unregistered serviceapi package, including internal `_api` ones.
 6. **Build**: `go build ./...`

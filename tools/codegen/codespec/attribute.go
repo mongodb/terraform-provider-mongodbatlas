@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/stringcase"
 	"github.com/pb33f/libopenapi/orderedmap"
 )
 
-func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bool) (Attributes, error) {
+func buildResourceAttrs(s *APISpecSchema, opts *conversionOptions, ancestorsName string, isFromRequest bool) (Attributes, error) {
 	objectAttributes := Attributes{}
 
 	sortedProperties := orderedmap.SortAlpha(s.Schema.Properties)
@@ -17,6 +18,23 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 		name := pair.Key()
 		proxy := pair.Value()
 
+		// skips properties hidden in the target environment by the upstream x-xgen-hidden-env
+		// environment filter. The default target is prod: both prod and internal resources are
+		// generated from the public prod spec, so anything not public in prod must not be
+		// generated anywhere. The check runs on the raw proxy, before BuildSchema, so a hidden
+		// property whose shape BuildSchema cannot infer is skipped instead of aborting generation.
+		if proxyIsHiddenForEnv(proxy, opts.TargetEnv) {
+			qualifiedName := name
+			if ancestorsName != "" {
+				qualifiedName = ancestorsName + "." + name
+			}
+			hiddenNote := ""
+			if slices.Contains(s.Schema.Required, name) {
+				hiddenNote = " (listed as required)"
+			}
+			log.Printf("[WARN] Ignoring property %q of resource %s: hidden in %q environment per %s extension%s", qualifiedName, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey, hiddenNote)
+			continue
+		}
 		schema, err := BuildSchema(proxy)
 		if err != nil {
 			return nil, err
@@ -25,6 +43,17 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 		// ignores properties defined in request which are defined with readOnly (common in Atlas API Spec)
 		if schema.Schema.ReadOnly != nil && *schema.Schema.ReadOnly && isFromRequest {
 			continue
+		}
+
+		// with a non-prod target environment, elements hidden in prod are included on purpose;
+		// log each one so it stays visible what is being generated beyond the public spec. Kept
+		// after the skip checks above so the log only names properties that are actually generated.
+		if opts.TargetEnv != DefaultTargetEnv && proxyIsHiddenForEnv(proxy, DefaultTargetEnv) {
+			qualifiedName := name
+			if ancestorsName != "" {
+				qualifiedName = ancestorsName + "." + name
+			}
+			log.Printf("[INFO] Including property %q of resource %s: hidden in prod environment but target environment is %q", qualifiedName, opts.ResourceName, opts.TargetEnv)
 		}
 
 		computability := s.GetComputability(name)
@@ -43,7 +72,7 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 			}
 		}
 
-		attribute, err := schema.buildResourceAttr(name, ancestorsName, computability, isFromRequest)
+		attribute, err := schema.buildResourceAttr(opts, name, ancestorsName, computability, isFromRequest)
 		if err != nil {
 			return nil, err
 		}
@@ -63,7 +92,7 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 	return objectAttributes, nil
 }
 
-func (s *APISpecSchema) buildResourceAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildResourceAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	switch s.Type {
 	case OASTypeString:
 		return s.buildStringAttr(name, computability)
@@ -74,12 +103,12 @@ func (s *APISpecSchema) buildResourceAttr(name, ancestorsName string, computabil
 	case OASTypeBoolean:
 		return s.buildBoolAttr(name, computability)
 	case OASTypeArray:
-		return s.buildArrayAttr(name, ancestorsName, computability, isFromRequest)
+		return s.buildArrayAttr(opts, name, ancestorsName, computability, isFromRequest)
 	case OASTypeObject:
 		if s.Schema.AdditionalProperties != nil && s.Schema.AdditionalProperties.IsA() {
-			return s.buildMapAttr(name, ancestorsName, computability, isFromRequest)
+			return s.buildMapAttr(opts, name, ancestorsName, computability, isFromRequest)
 		}
-		return s.buildSingleNestedAttr(name, ancestorsName, computability, isFromRequest)
+		return s.buildSingleNestedAttr(opts, name, ancestorsName, computability, isFromRequest)
 	default:
 		return nil, fmt.Errorf("invalid schema type '%s'", s.Type)
 	}
@@ -233,7 +262,7 @@ func (s *APISpecSchema) buildNestedCollectionAttribute(name, tfModelName, nested
 	return attr
 }
 
-func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildArrayAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	if !s.Schema.Items.IsA() {
 		return nil, fmt.Errorf("invalid array items property, schema doesn't exist: %s", name)
 	}
@@ -253,13 +282,13 @@ func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability
 
 	if itemSchema.Type == OASTypeObject {
 		fullName := ancestorsName + tfModelName
-		objectAttributes, err := buildResourceAttrs(itemSchema, fullName, isFromRequest)
+		objectAttributes, err := buildResourceAttrs(itemSchema, opts, fullName, isFromRequest)
 		if err != nil {
 			return nil, fmt.Errorf("error while building nested schema %s: %w", name, err)
 		}
 
 		nestedObject := NestedAttributeObject{
-			Discriminator: extractDiscriminator(itemSchema),
+			Discriminator: extractDiscriminator(opts, itemSchema),
 			Attributes:    objectAttributes,
 		}
 		if len(nestedObject.Attributes) == 0 {
@@ -290,7 +319,7 @@ func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability
 	return result, nil
 }
 
-func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildMapAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	mapSchema, err := BuildSchema(s.Schema.AdditionalProperties.A)
 	if err != nil {
 		return nil, err
@@ -307,7 +336,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 
 	if mapSchema.Type == OASTypeObject {
 		fullName := ancestorsName + result.TFModelName
-		mapAttributes, err := buildResourceAttrs(mapSchema, fullName, isFromRequest)
+		mapAttributes, err := buildResourceAttrs(mapSchema, opts, fullName, isFromRequest)
 		if err != nil {
 			return nil, err
 		}
@@ -322,7 +351,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 			result.CustomType = NewCustomNestedMapType(fullName)
 			result.MapNested = &MapNestedAttribute{
 				NestedObject: NestedAttributeObject{
-					Discriminator: extractDiscriminator(mapSchema),
+					Discriminator: extractDiscriminator(opts, mapSchema),
 					Attributes:    mapAttributes,
 				},
 			}
@@ -342,7 +371,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 	return result, nil
 }
 
-func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildSingleNestedAttr(opts *conversionOptions, name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
 	attr := &Attribute{
 		TFSchemaName:             stringcase.ToSnakeCase(name),
 		TFModelName:              stringcase.Capitalize(name),
@@ -352,7 +381,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, comput
 		Description:              s.GetDescription(),
 	}
 	fullName := ancestorsName + attr.TFModelName
-	objectAttributes, err := buildResourceAttrs(s, fullName, isFromRequest)
+	objectAttributes, err := buildResourceAttrs(s, opts, fullName, isFromRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +389,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, comput
 		attr.CustomType = NewCustomObjectType(fullName)
 		attr.SingleNested = &SingleNestedAttribute{
 			NestedObject: NestedAttributeObject{
-				Discriminator: extractDiscriminator(s),
+				Discriminator: extractDiscriminator(opts, s),
 				Attributes:    objectAttributes,
 			},
 		}

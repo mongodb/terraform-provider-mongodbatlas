@@ -21,7 +21,8 @@ func NewDiscriminatorAttrName(apiName string) DiscriminatorAttrName {
 // extractDiscriminator converts a raw XGenDiscriminator into an intermediate model Discriminator.
 // It converts API property names (camelCase) to TF schema names (snake_case),
 // excludes the discriminator property itself from variant mappings,
-// and filters readOnly properties from the required list (keeping them in allowed).
+// filters readOnly properties from the required list (keeping them in allowed),
+// and excludes properties hidden in the target environment (x-xgen-hidden-env, default prod) from both lists.
 //
 // Returns nil when the discriminator does not provide actionable per-variant metadata
 // for Terraform. This includes cases where all variant mappings have empty allowed
@@ -29,7 +30,7 @@ func NewDiscriminatorAttrName(apiName string) DiscriminatorAttrName {
 // property like `units`, rather than structural differences), or when the mapping has
 // fewer than two variants (0 or 1 entry), so there is effectively no meaningful
 // polymorphism to capture.
-func extractDiscriminator(schema *APISpecSchema) *Discriminator {
+func extractDiscriminator(opts *conversionOptions, schema *APISpecSchema) *Discriminator {
 	if schema == nil {
 		return nil
 	}
@@ -50,11 +51,17 @@ func extractDiscriminator(schema *APISpecSchema) *Discriminator {
 			if prop == xGenDisc.PropertyName {
 				continue
 			}
+			if isPropertyHiddenForEnv(opts, schema, prop) {
+				continue
+			}
 			allowed = append(allowed, NewDiscriminatorAttrName(prop))
 		}
 
 		for _, prop := range variantType.Required {
 			if prop == xGenDisc.PropertyName {
+				continue
+			}
+			if isPropertyHiddenForEnv(opts, schema, prop) {
 				continue
 			}
 			if isReadOnlyProperty(schema, prop) {
@@ -156,6 +163,22 @@ func isReadOnlyProperty(schema *APISpecSchema, apiPropertyName string) bool {
 	}
 
 	return false
+}
+
+// isPropertyHiddenForEnv checks whether a property (by its camelCase API name) is hidden in the
+// environment generation targets for (default "prod") per the x-xgen-hidden-env extension, so
+// discriminator mapping lists stay consistent with the attributes actually generated. Properties
+// that cannot be resolved are treated as visible.
+func isPropertyHiddenForEnv(opts *conversionOptions, schema *APISpecSchema, apiPropertyName string) bool {
+	if schema == nil || schema.Schema == nil || schema.Schema.Properties == nil {
+		return false
+	}
+
+	proxy, ok := schema.Schema.Properties.Get(apiPropertyName)
+	if !ok {
+		return false
+	}
+	return proxyIsHiddenForEnv(proxy, opts.TargetEnv)
 }
 
 // clearRequired returns a copy of the discriminator with all required lists emptied.

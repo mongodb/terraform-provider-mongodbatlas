@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 
+	"github.com/pb33f/go-yaml"
 	high "github.com/pb33f/libopenapi/datamodel/high/v3"
 	low "github.com/pb33f/libopenapi/datamodel/low/v3"
 
@@ -16,7 +17,44 @@ import (
 
 const InternalResourceSuffix = "_api"
 
-func ToCodeSpecModel(atlasAdminAPISpecFilePath, configPath string, resourceName *string, resourceTier *ResourceTier) (*Model, error) {
+// conversionOptions carries the settings threaded through the spec-to-codespec conversion.
+type conversionOptions struct {
+	ResourceName string
+	// TargetEnv is the environment generation targets for x-xgen-hidden-env filtering.
+	// Defaults to "prod"; any other value is an escape hatch for early development.
+	TargetEnv string
+}
+
+// Option customizes the behavior of ToCodeSpecModel.
+type Option func(*conversionOptions)
+
+// WithTargetEnv sets the environment generation targets for the x-xgen-hidden-env filter, instead
+// of the default "prod". A non-prod value (e.g. `dev` for early development against the cloud-dev
+// spec or unfiltered MMS branch/PR specs) keeps elements hidden for prod; elements hidden for the
+// target environment are still dropped. Never use for released resources.
+func WithTargetEnv(env string) Option {
+	return func(o *conversionOptions) {
+		o.TargetEnv = env
+	}
+}
+
+func ToCodeSpecModel(atlasAdminAPISpecFilePath, configPath string, resourceName *string, resourceTier *ResourceTier, opts ...Option) (*Model, error) {
+	conversionOpts := &conversionOptions{}
+	for _, opt := range opts {
+		opt(conversionOpts)
+	}
+	// the single defaulting point for the target environment: an empty value (unset or set
+	// explicitly) means the default "prod" behavior, never a partial silent hide.
+	if conversionOpts.TargetEnv == "" {
+		conversionOpts.TargetEnv = DefaultTargetEnv
+	}
+	if resourceName != nil {
+		conversionOpts.ResourceName = *resourceName
+	}
+	if conversionOpts.TargetEnv != DefaultTargetEnv {
+		log.Printf("[WARN] Target environment is %q: elements hidden in prod are included in the generated models; never use these models for released resources", conversionOpts.TargetEnv)
+	}
+
 	apiSpec, err := openapi.ParseAtlasAdminAPI(atlasAdminAPISpecFilePath)
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse Atlas Admin API: %v", err)
@@ -48,20 +86,23 @@ func ToCodeSpecModel(atlasAdminAPISpecFilePath, configPath string, resourceName 
 	for name := range resourceConfigsToIterate {
 		resourceConfig := resourceConfigsToIterate[name]
 		log.Printf("[INFO] Generating resource model: %s", name)
+		// per-resource copy of the conversion options, so logs and messages name this resource
+		resourceOpts := *conversionOpts
+		resourceOpts.ResourceName = name
 		// find resource operations, schemas, etc from OAS
-		oasResource, err := getAPISpecResource(&apiSpec.Model, &resourceConfig, name)
+		oasResource, err := getAPISpecResource(&apiSpec.Model, &resourceConfig, &resourceOpts)
 		if err != nil {
 			return nil, fmt.Errorf("unable to get APISpecResource schema: %v", err)
 		}
 		// map OAS resource model to CodeSpecModel
-		resource, err := apiSpecResourceToCodeSpecModel(oasResource, &resourceConfig, name)
+		resource, err := apiSpecResourceToCodeSpecModel(oasResource, &resourceConfig, &resourceOpts)
 		if err != nil {
 			return nil, fmt.Errorf("unable to map to code spec model for %s: %w", name, err)
 		}
 
 		// Generate DataSources only when datasources block is defined in config
 		if resourceConfig.DataSources != nil {
-			dataSources, err := apiSpecToDataSourcesModel(&apiSpec.Model, &resourceConfig)
+			dataSources, err := apiSpecToDataSourcesModel(&apiSpec.Model, &resourceConfig, &resourceOpts)
 			if err != nil {
 				return nil, fmt.Errorf("unable to map to data sources model for %s: %w", name, err)
 			}
@@ -125,14 +166,19 @@ func validateRequiredOperations(resourceConfigs map[string]config.Resource) erro
 	return nil
 }
 
-func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig *config.Resource, name string) (*Resource, error) {
+func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig *config.Resource, opts *conversionOptions) (*Resource, error) {
+	name := opts.ResourceName // set per-resource by ToCodeSpecModel
 	createOp := oasResource.CreateOp
 	updateOp := oasResource.UpdateOp
 	readOp := oasResource.ReadOp
 
 	var createPathParams Attributes
 	if createOp != nil {
-		createPathParams = pathParamsToAttributes(createOp)
+		var err error
+		createPathParams, err = pathParamsToAttributes(createOp, opts)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	var configuredVersion *string
@@ -145,24 +191,24 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	var err error
 
 	if resourceConfig.Create != nil && !resourceConfig.Create.SchemaIgnore && createOp != nil {
-		createRequestAttributes, requestDisc, err = opRequestToAttributes(createOp, configuredVersion)
+		createRequestAttributes, requestDisc, err = opRequestToAttributes(createOp, configuredVersion, opts)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create request attributes for %s: %w", name, err)
 		}
-		createResponseAttributes, _, err = opResponseToAttributes(createOp, configuredVersion)
+		createResponseAttributes, _, err = opResponseToAttributes(createOp, configuredVersion, opts)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create response attributes for %s: %w", name, err)
 		}
 	}
 
 	if resourceConfig.Update != nil && !resourceConfig.Update.SchemaIgnore {
-		updateRequestAttributes, _, err = opRequestToAttributes(updateOp, configuredVersion)
+		updateRequestAttributes, _, err = opRequestToAttributes(updateOp, configuredVersion, opts)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process update request attributes for %s: %w", name, err)
 		}
 	}
 	if resourceConfig.Read != nil && !resourceConfig.Read.SchemaIgnore && readOp != nil {
-		readResponseAttributes, responseDisc, err = opResponseToAttributes(readOp, configuredVersion)
+		readResponseAttributes, responseDisc, err = opResponseToAttributes(readOp, configuredVersion, opts)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process read response attributes for %s: %w", name, err)
 		}
@@ -267,7 +313,10 @@ func waitConfigToModel(waitConfig *config.Wait) *Wait {
 	}
 }
 
-func pathParamsToAttributes(createOp *high.Operation) Attributes {
+// pathParamsToAttributes converts path parameters to attributes. With the default target env
+// (prod), a path parameter hidden in prod cannot be dropped (the URL keeps `{param}`), so it fails
+// generation instead of being skipped. With a non-prod target env, the parameter is kept and logged.
+func pathParamsToAttributes(createOp *high.Operation, opts *conversionOptions) (Attributes, error) {
 	pathParams := createOp.Parameters
 
 	pathAttributes := Attributes{}
@@ -281,19 +330,31 @@ func pathParamsToAttributes(createOp *high.Operation) Attributes {
 			continue
 		}
 
+		// skips parameters hidden in the target environment by the upstream x-xgen-hidden-env
+		// environment filter, same rule as properties: both prod and internal resources are
+		// generated from the public prod spec.
+		if s.IsHiddenForEnv(opts.TargetEnv) {
+			return nil, fmt.Errorf("path parameter %q of resource %s is hidden in %q environment per %s extension and cannot be dropped from the URL", param.Name, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey)
+		}
+		// with a non-prod target environment, elements hidden in prod are included on purpose;
+		// log each one so it stays visible what is being generated beyond the public spec.
+		if opts.TargetEnv != DefaultTargetEnv && s.IsHiddenForEnv(DefaultTargetEnv) {
+			log.Printf("[INFO] Including path parameter %q of resource %s: hidden in prod environment but target environment is %q", param.Name, opts.ResourceName, opts.TargetEnv)
+		}
+
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false)
+		parameterAttribute, err := s.buildResourceAttr(opts, paramName, "", Required, false)
 		if err != nil {
 			log.Printf("[WARN] Path param %s could not be mapped: %s", paramName, err)
 			continue
 		}
 		pathAttributes = append(pathAttributes, *parameterAttribute)
 	}
-	return pathAttributes
+	return pathAttributes, nil
 }
 
-func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
+func queryParamsToAttributes(op *high.Operation, opts *conversionOptions) (Attributes, error) {
 	if op == nil {
 		return Attributes{}, nil
 	}
@@ -311,9 +372,22 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 			continue
 		}
 
+		// skips parameters hidden in the target environment by the upstream x-xgen-hidden-env
+		// environment filter, same rule as properties: both prod and internal resources are
+		// generated from the public prod spec.
+		if s.IsHiddenForEnv(opts.TargetEnv) {
+			log.Printf("[WARN] Ignoring query parameter %q of resource %s: hidden in %q environment per %s extension", param.Name, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey)
+			continue
+		}
+		// with a non-prod target environment, elements hidden in prod are included on purpose;
+		// log each one so it stays visible what is being generated beyond the public spec.
+		if opts.TargetEnv != DefaultTargetEnv && s.IsHiddenForEnv(DefaultTargetEnv) {
+			log.Printf("[INFO] Including query parameter %q of resource %s: hidden in prod environment but target environment is %q", param.Name, opts.ResourceName, opts.TargetEnv)
+		}
+
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false)
+		parameterAttribute, err := s.buildResourceAttr(opts, paramName, "", Optional, false)
 		if err != nil {
 			// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 			if errors.Is(err, ErrInvalidArraySemantic) {
@@ -335,7 +409,7 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 	return queryAttributes, nil
 }
 
-func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opRequestToAttributes(op *high.Operation, configuredVersion *string, opts *conversionOptions) (Attributes, *Discriminator, error) {
 	if op == nil {
 		return nil, nil, nil
 	}
@@ -344,15 +418,15 @@ func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attri
 		return nil, nil, fmt.Errorf("request schema could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	requestAttributes, err := buildResourceAttrs(requestSchema, "", true)
+	requestAttributes, err := buildResourceAttrs(requestSchema, opts, "", true)
 	if err != nil {
 		return nil, nil, fmt.Errorf("request attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	return requestAttributes, extractDiscriminator(requestSchema), nil
+	return requestAttributes, extractDiscriminator(opts, requestSchema), nil
 }
 
-func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opResponseToAttributes(op *high.Operation, configuredVersion *string, opts *conversionOptions) (Attributes, *Discriminator, error) {
 	responseSchema, err := buildSchemaFromResponse(op, configuredVersion)
 	if err != nil {
 		if errors.Is(err, errSchemaNotFound) {
@@ -362,7 +436,7 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attr
 		}
 		return nil, nil, nil
 	}
-	responseAttributes, err := buildResourceAttrs(responseSchema, "", false)
+	responseAttributes, err := buildResourceAttrs(responseSchema, opts, "", false)
 	if err != nil {
 		// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 		if errors.Is(err, ErrInvalidArraySemantic) {
@@ -371,28 +445,28 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attr
 		log.Printf("[WARN] Operation response body schema could not be mapped (OperationId: %s): %s", op.OperationId, err)
 		return nil, nil, nil
 	}
-	return responseAttributes, extractDiscriminator(responseSchema), nil
+	return responseAttributes, extractDiscriminator(opts, responseSchema), nil
 }
 
-func getAPISpecResource(spec *high.Document, resourceConfig *config.Resource, name string) (APISpecResource, error) {
+func getAPISpecResource(spec *high.Document, resourceConfig *config.Resource, opts *conversionOptions) (APISpecResource, error) {
 	var errResult error
 	var resourceDeprecationMsg *string
 
-	createOp, err := extractOp(spec.Paths, resourceConfig.Create)
+	createOp, err := extractOp(spec.Paths, resourceConfig.Create, opts)
 	if err != nil {
-		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.create' operation: %w", name, err))
+		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.create' operation: %w", opts.ResourceName, err))
 	}
-	readOp, err := extractOp(spec.Paths, resourceConfig.Read)
+	readOp, err := extractOp(spec.Paths, resourceConfig.Read, opts)
 	if err != nil {
-		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.read' operation: %w", name, err))
+		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.read' operation: %w", opts.ResourceName, err))
 	}
-	updateOp, err := extractOp(spec.Paths, resourceConfig.Update)
+	updateOp, err := extractOp(spec.Paths, resourceConfig.Update, opts)
 	if err != nil {
-		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.update' operation: %w", name, err))
+		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.update' operation: %w", opts.ResourceName, err))
 	}
-	deleteOp, err := extractOp(spec.Paths, resourceConfig.Delete)
+	deleteOp, err := extractOp(spec.Paths, resourceConfig.Delete, opts)
 	if err != nil {
-		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.delete' operation: %w", name, err))
+		errResult = errors.Join(errResult, fmt.Errorf("unable to extract '%s.delete' operation: %w", opts.ResourceName, err))
 	}
 
 	if readOp != nil && readOp.Deprecated != nil && *readOp.Deprecated {
@@ -411,7 +485,7 @@ func getAPISpecResource(spec *high.Document, resourceConfig *config.Resource, na
 	}, errResult
 }
 
-func extractOp(paths *high.Paths, apiOp *config.APIOperation) (*high.Operation, error) {
+func extractOp(paths *high.Paths, apiOp *config.APIOperation, opts *conversionOptions) (*high.Operation, error) {
 	if apiOp == nil {
 		return nil, nil
 	}
@@ -422,7 +496,57 @@ func extractOp(paths *high.Paths, apiOp *config.APIOperation) (*high.Operation, 
 
 	pathItem, _ := paths.PathItems.Get(apiOp.Path)
 
-	return extractOpFromPathItem(pathItem, apiOp)
+	op, err := extractOpFromPathItem(pathItem, apiOp)
+	if err != nil {
+		return nil, err
+	}
+
+	// an operation hidden in the target environment by the upstream x-xgen-hidden-env environment
+	// filter cannot be dropped (the resource needs it), so generation fails loudly instead of
+	// generating a resource that calls a non-public endpoint. Same rule for every resource tier:
+	// both prod and internal resources are generated from the public prod spec. With a non-prod
+	// target environment (early development against dev or MMS specs), operations hidden in prod
+	// are kept and logged instead.
+	if op != nil && operationIsHiddenInEnv(op, opts.TargetEnv) {
+		return nil, fmt.Errorf("operation %q of resource %s is hidden in %q environment per %s extension", op.OperationId, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey)
+	}
+	if op != nil && opts.TargetEnv != DefaultTargetEnv && operationIsHiddenInEnv(op, DefaultTargetEnv) {
+		log.Printf("[INFO] Including operation %q of resource %s: hidden in prod environment but target environment is %q", op.OperationId, opts.ResourceName, opts.TargetEnv)
+	}
+
+	return op, nil
+}
+
+// operationIsHiddenInEnv reports whether the operation is annotated with the
+// x-xgen-hidden-env extension hiding it in the given environment, using the same `{envs: ...}`
+// shape as the schema-level extension. Only operation-level markers are checked: path-item-level
+// markers are not inspected (no such markers exist in the upstream spec today).
+func operationIsHiddenInEnv(op *high.Operation, env string) bool {
+	if op.Extensions == nil {
+		return false
+	}
+	node, ok := op.Extensions.Get(hiddenEnvExtensionKey)
+	if !ok || node == nil {
+		return false
+	}
+	tokens, decodeOK := envTokensFromOperationNode(node)
+	if !decodeOK {
+		log.Printf("[WARN] Malformed %s extension on operation %q, treating it as hidden in %q (fail closed)", hiddenEnvExtensionKey, op.OperationId, env)
+		return true
+	}
+	return hiddenEnvTokensMatch(tokens, env)
+}
+
+// envTokensFromOperationNode decodes the x-xgen-hidden-env extension value on an operation.
+func envTokensFromOperationNode(node *yaml.Node) ([]string, bool) {
+	var ext struct {
+		Envs yaml.Node `yaml:"envs"`
+	}
+	if err := node.Decode(&ext); err != nil {
+		log.Printf("[WARN] Failed to decode %s extension: %s", hiddenEnvExtensionKey, err)
+		return nil, false
+	}
+	return envTokensFromNode(&ext.Envs)
 }
 
 func extractOpFromPathItem(pathItem *high.PathItem, apiOp *config.APIOperation) (*high.Operation, error) {
@@ -455,7 +579,7 @@ func getDescription(createOp *high.Operation) string {
 
 // apiSpecToDataSourcesModel creates a DataSources model from the API spec using the datasources config.
 // The data source has its own schema options (aliases, overrides, ignores) independent from the resource.
-func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resource) (*DataSources, error) {
+func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resource, opts *conversionOptions) (*DataSources, error) {
 	dsConfig := resourceConfig.DataSources
 	if dsConfig == nil {
 		return nil, nil // no data source to generate
@@ -478,16 +602,19 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 	}
 
 	if dsConfig.Read != nil {
-		oasReadOp, err := extractOp(spec.Paths, dsConfig.Read)
+		oasReadOp, err := extractOp(spec.Paths, dsConfig.Read, opts)
 		if err != nil {
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion)
+		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion, opts)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source read response attributes: %w", err)
 		}
-		pathParams := pathParamsToAttributes(oasReadOp)
+		pathParams, err := pathParamsToAttributes(oasReadOp, opts)
+		if err != nil {
+			return nil, fmt.Errorf("failed to process data source read path params: %w", err)
+		}
 		singularAttributes := mergeDataSourceAttributes(pathParams, readResponseAttributes, dsConfig.SchemaOptions.Aliases)
 
 		readOp = &APIOperation{
@@ -509,17 +636,20 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 	}
 
 	if dsConfig.List != nil {
-		oasListOp, err := extractOp(spec.Paths, dsConfig.List)
+		oasListOp, err := extractOp(spec.Paths, dsConfig.List, opts)
 		if err != nil {
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion)
+		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion, opts)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source list response attributes: %w", err)
 		}
-		params := pathParamsToAttributes(oasListOp)
-		queryParams, err := queryParamsToAttributes(oasListOp)
+		params, err := pathParamsToAttributes(oasListOp, opts)
+		if err != nil {
+			return nil, fmt.Errorf("failed to process data source list path params: %w", err)
+		}
+		queryParams, err := queryParamsToAttributes(oasListOp, opts)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source list query params: %w", err)
 		}
