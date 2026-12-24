@@ -2144,6 +2144,17 @@ func TestApplyTransformationsToResource_NestedDiscriminator(t *testing.T) {
 		assert.False(t, res.Schema.Discriminator.SkipValidation)
 	})
 
+	t.Run("ignore_validators discriminator on nested property skips nested validation only", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {IgnoreValidators: []string{"discriminator"}},
+		}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.True(t, nested(res).SkipValidation)
+		assert.False(t, res.Schema.Discriminator.SkipValidation)
+	})
+
 	t.Run("data source skips every level", func(t *testing.T) {
 		res := nestedDiscriminatorResource(codespec.Optional)
 		ds := &codespec.DataSources{Singular: res.Schema}

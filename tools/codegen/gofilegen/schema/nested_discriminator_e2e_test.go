@@ -1,0 +1,41 @@
+package schema_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
+
+	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/codespec"
+	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/gofilegen/schema"
+)
+
+// TestNestedDiscriminatorEndToEnd runs the fixture spec (codespec/testdata) through the same steps as the
+// codegen pipeline: spec -> codespec model -> yaml model file -> parsed back -> generated schema Go code.
+func TestNestedDiscriminatorEndToEnd(t *testing.T) {
+	resourceName := "test_nested_discriminator_resource"
+	model, err := codespec.ToCodeSpecModel("../../codespec/testdata/api-spec.yml", "../../codespec/testdata/config.yml", &resourceName, nil)
+	require.NoError(t, err)
+	require.Len(t, model.Resources, 1)
+
+	// The model is persisted as yaml (tools/codegen/models/*.yaml) and read back by the generation step.
+	modelYAML, err := yaml.Marshal(model.Resources[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(modelYAML), "OTEL:")
+	assert.Contains(t, string(modelYAML), "            OTEL:\n                discriminator:\n                    mapping:", "nested discriminator is nested under its parent variant")
+	assert.Contains(t, string(modelYAML), "                    property_name:\n                        api_name: authType")
+
+	var resource codespec.Resource
+	require.NoError(t, yaml.Unmarshal(modelYAML, &resource))
+	assert.Equal(t, model.Resources[0].Schema.Discriminator, resource.Schema.Discriminator, "yaml round trip must preserve nested discriminators")
+
+	code, err := schema.GenerateGoCode(&resource)
+	require.NoError(t, err)
+	squashed := strings.Join(strings.Fields(string(code)), "")
+	assert.Contains(t, squashed, `"OTEL":{Allowed:[]string{"auth_type","endpoint","headers","oauth_config"},Required:[]string{"endpoint"},Nested:&customvalidator.NestedDiscriminator{Property:"auth_type",`)
+	assert.Contains(t, squashed, `"HEADER":{Allowed:[]string{"headers"},Required:[]string{"headers"},}`)
+	assert.Contains(t, squashed, `"OAUTH2":{Allowed:[]string{"oauth_config"},Required:[]string{"oauth_config"},}`)
+	assert.Contains(t, squashed, `"S3":{Allowed:[]string{"bucket"},Required:[]string{"bucket"},}`)
+}

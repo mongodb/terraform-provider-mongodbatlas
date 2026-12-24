@@ -557,6 +557,9 @@ func applyIgnoreValidatorsToDiscriminator(disc *Discriminator, schemaOptions con
 	if disc == nil {
 		return
 	}
+	for _, variant := range disc.Mapping {
+		applyIgnoreValidatorsToDiscriminator(variant.Discriminator, schemaOptions, parentSchemaPath)
+	}
 	override, ok := schemaOptions.Overrides[buildPath(parentSchemaPath, disc.PropertyName.TFSchemaName)]
 	if !ok {
 		return
