@@ -105,9 +105,13 @@ type DiscriminatorAttrName struct {
 }
 
 type Discriminator struct {
-	Mapping        map[string]DiscriminatorType `yaml:"mapping"`
-	PropertyName   DiscriminatorAttrName        `yaml:"property_name"`
-	SkipValidation bool                         `yaml:"skip_validation,omitempty"`
+	Mapping      map[string]DiscriminatorType `yaml:"mapping"`
+	PropertyName DiscriminatorAttrName        `yaml:"property_name"`
+	// DefaultMapping optionally names a Mapping key whose variant applies when the selector attribute is
+	// omitted (null) instead of skipping the checks. It is validation-only: the selector attribute stays
+	// optional in the Terraform schema with no default.
+	DefaultMapping string `yaml:"default_mapping,omitempty"`
+	SkipValidation bool   `yaml:"skip_validation,omitempty"`
 }
 
 type DiscriminatorType struct {

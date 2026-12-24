@@ -1788,6 +1788,7 @@ components:
             required: [endpoint, headers]
             discriminator:
               propertyName: authType
+              defaultMapping: HEADER
               mapping:
                 HEADER:
                   properties: [headers, authType]

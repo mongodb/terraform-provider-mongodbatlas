@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log"
 	"slices"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/stringcase"
@@ -99,9 +100,20 @@ func buildDiscriminator(schema *APISpecSchema, xGenDisc *DiscriminatorExtension,
 		return nil, nil
 	}
 
+	// A default that names no mapping key would silently weaken or misapply validation, so it is
+	// dropped with a warning instead of failing generation (consistent with the other extension quirks).
+	defaultMapping := xGenDisc.DefaultMapping
+	if defaultMapping != "" {
+		if _, ok := mapping[defaultMapping]; !ok {
+			log.Printf("[WARN] %s declares defaultMapping %q which is not a mapping key, ignoring it", discriminatorExtensionKey, defaultMapping)
+			defaultMapping = ""
+		}
+	}
+
 	return &Discriminator{
-		PropertyName: propertyName,
-		Mapping:      mapping,
+		PropertyName:   propertyName,
+		Mapping:        mapping,
+		DefaultMapping: defaultMapping,
 	}, nil
 }
 
@@ -215,6 +227,15 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 		PropertyName: existing.PropertyName,
 		Mapping:      make(map[string]DiscriminatorType, len(existing.Mapping)),
 	}
+	// The request schema (existing) is authoritative for the default; a differing response default is a
+	// spec inconsistency and is warned about rather than overriding.
+	merged.DefaultMapping = existing.DefaultMapping
+	if merged.DefaultMapping == "" {
+		merged.DefaultMapping = incoming.DefaultMapping
+	} else if incoming.DefaultMapping != "" && incoming.DefaultMapping != existing.DefaultMapping {
+		log.Printf("[WARN] discriminator defaultMapping differs between request (%q) and response (%q), keeping the request value",
+			existing.DefaultMapping, incoming.DefaultMapping)
+	}
 
 	for key, variant := range existing.Mapping {
 		merged.Mapping[key] = DiscriminatorType{
@@ -270,6 +291,7 @@ func cloneDiscriminator(disc *Discriminator) *Discriminator {
 	return &Discriminator{
 		PropertyName:   disc.PropertyName,
 		Mapping:        mapping,
+		DefaultMapping: disc.DefaultMapping,
 		SkipValidation: disc.SkipValidation,
 	}
 }
@@ -300,8 +322,9 @@ func clearRequired(disc *Discriminator) *Discriminator {
 		return nil
 	}
 	result := &Discriminator{
-		PropertyName: disc.PropertyName,
-		Mapping:      make(map[string]DiscriminatorType, len(disc.Mapping)),
+		PropertyName:   disc.PropertyName,
+		Mapping:        make(map[string]DiscriminatorType, len(disc.Mapping)),
+		DefaultMapping: disc.DefaultMapping,
 	}
 	for key, variant := range disc.Mapping {
 		result.Mapping[key] = DiscriminatorType{
