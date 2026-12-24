@@ -11,6 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/customvalidator"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // nestedTestValues returns the value builders shared by the nested-discriminator validator tests.
@@ -169,4 +171,100 @@ func TestValidateDiscriminator_NestedThreeLevels(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidateDiscriminator_DefaultVariant(t *testing.T) {
+	// Same shape as TestValidateDiscriminator_Nested but the nested discriminator declares HEADER as
+	// its default, so an omitted (null) auth_type validates against the HEADER variant.
+	nestedDefWithDefault := customvalidator.DiscriminatorDefinition{
+		Mapping: map[string]customvalidator.VariantDefinition{
+			"HEADER": {Allowed: []string{"headers"}, Required: []string{"headers"}},
+			"OAUTH2": {Allowed: []string{"token_url"}, Required: []string{"token_url"}},
+		},
+		DefaultVariant: "HEADER",
+	}
+	str, null, unknown, obj := nestedTestValues()
+
+	defWithNestedDefault := customvalidator.DiscriminatorDefinition{Mapping: map[string]customvalidator.VariantDefinition{
+		"S3": {Allowed: []string{"bucket"}, Required: []string{"bucket"}},
+		"OTEL": {
+			Allowed:  []string{"endpoint", "auth_type", "headers", "token_url"},
+			Required: []string{"endpoint"},
+			Nested:   &customvalidator.NestedDiscriminator{Property: "auth_type", Definition: nestedDefWithDefault},
+		},
+	}}
+
+	t.Run("null nested selector applies the default variant's required checks", func(t *testing.T) {
+		raw := obj(str("OTEL"), null, str("e"), null, null, null)
+		resp := &schemavalidator.StringResponse{Diagnostics: diag.Diagnostics{}}
+		customvalidator.ValidateDiscriminator(defWithNestedDefault).ValidateString(t.Context(), schemavalidator.StringRequest{
+			ConfigValue: types.StringValue("OTEL"), Path: path.Root("type"), Config: tfsdk.Config{Raw: raw},
+		}, resp)
+
+		errs := resp.Diagnostics.Errors()
+		require.Len(t, errs, 1)
+		assert.Contains(t, errs[0].Detail(), `"headers" must be set when type is "OTEL" and auth_type is "HEADER" or omitted`)
+	})
+
+	t.Run("null nested selector applies the default variant's allowed checks", func(t *testing.T) {
+		raw := obj(str("OTEL"), null, str("e"), null, str("h"), str("u"))
+		resp := &schemavalidator.StringResponse{Diagnostics: diag.Diagnostics{}}
+		customvalidator.ValidateDiscriminator(defWithNestedDefault).ValidateString(t.Context(), schemavalidator.StringRequest{
+			ConfigValue: types.StringValue("OTEL"), Path: path.Root("type"), Config: tfsdk.Config{Raw: raw},
+		}, resp)
+
+		errs := resp.Diagnostics.Errors()
+		require.Len(t, errs, 1)
+		assert.Contains(t, errs[0].Detail(), `"token_url" is not allowed when type is "OTEL" and auth_type is "HEADER" or omitted`)
+	})
+
+	t.Run("null nested selector with a config valid for the default variant passes", func(t *testing.T) {
+		raw := obj(str("OTEL"), null, str("e"), null, str("h"), null)
+		resp := &schemavalidator.StringResponse{Diagnostics: diag.Diagnostics{}}
+		customvalidator.ValidateDiscriminator(defWithNestedDefault).ValidateString(t.Context(), schemavalidator.StringRequest{
+			ConfigValue: types.StringValue("OTEL"), Path: path.Root("type"), Config: tfsdk.Config{Raw: raw},
+		}, resp)
+
+		assert.False(t, resp.Diagnostics.HasError())
+	})
+
+	t.Run("unknown nested selector still skips nested checks with a default declared", func(t *testing.T) {
+		raw := obj(str("OTEL"), null, str("e"), unknown, null, str("u"))
+		resp := &schemavalidator.StringResponse{Diagnostics: diag.Diagnostics{}}
+		customvalidator.ValidateDiscriminator(defWithNestedDefault).ValidateString(t.Context(), schemavalidator.StringRequest{
+			ConfigValue: types.StringValue("OTEL"), Path: path.Root("type"), Config: tfsdk.Config{Raw: raw},
+		}, resp)
+
+		assert.False(t, resp.Diagnostics.HasError())
+	})
+
+	t.Run("null top-level selector skips without a top-level default", func(t *testing.T) {
+		raw := obj(null, null, null, null, str("h"), null)
+		resp := &schemavalidator.StringResponse{Diagnostics: diag.Diagnostics{}}
+		customvalidator.ValidateDiscriminator(defWithNestedDefault).ValidateString(t.Context(), schemavalidator.StringRequest{
+			ConfigValue: types.StringNull(), Path: path.Root("type"), Config: tfsdk.Config{Raw: raw},
+		}, resp)
+
+		assert.False(t, resp.Diagnostics.HasError())
+	})
+
+	t.Run("null top-level selector applies a top-level default", func(t *testing.T) {
+		def := customvalidator.DiscriminatorDefinition{
+			Mapping: map[string]customvalidator.VariantDefinition{
+				"S3":   {Allowed: []string{"bucket"}, Required: []string{"bucket"}},
+				"OTEL": {Allowed: []string{"endpoint"}, Required: []string{"endpoint"}},
+			},
+			DefaultVariant: "S3",
+		}
+		raw := obj(null, null, str("e"), null, null, null)
+		resp := &schemavalidator.StringResponse{Diagnostics: diag.Diagnostics{}}
+		customvalidator.ValidateDiscriminator(def).ValidateString(t.Context(), schemavalidator.StringRequest{
+			ConfigValue: types.StringNull(), Path: path.Root("type"), Config: tfsdk.Config{Raw: raw},
+		}, resp)
+
+		errs := resp.Diagnostics.Errors()
+		require.Len(t, errs, 2)
+		assert.Contains(t, errs[0].Detail(), `"bucket" must be set when type is "S3" or omitted`)
+		assert.Contains(t, errs[1].Detail(), `"endpoint" is not allowed when type is "S3" or omitted`)
+	})
 }
