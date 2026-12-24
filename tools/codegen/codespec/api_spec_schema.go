@@ -44,6 +44,9 @@ const yamlStrTag = "!!str"
 type DiscriminatorExtension struct {
 	Mapping      map[string]DiscriminatorExtensionType `yaml:"mapping"`
 	PropertyName string                                `yaml:"propertyName"`
+	// DefaultMapping optionally names a Mapping key applied when the selector property is omitted (null),
+	// declared as x-xgen-discriminator.defaultMapping in the spec.
+	DefaultMapping string `yaml:"defaultMapping,omitempty"`
 }
 
 type DiscriminatorExtensionType struct {

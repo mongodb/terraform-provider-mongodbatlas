@@ -81,17 +81,22 @@ type SchemaOptions struct {
 }
 
 type Override struct {
-	Computability      *Computability `yaml:"computability,omitempty"`
-	Sensitive          *bool          `yaml:"sensitive"`
-	RequestBodyUsage   *ReqBodyUsage  `yaml:"request_body_usage,omitempty"`
-	SkipStateListMerge *bool          `yaml:"skip_state_list_merge"`
-	ImmutableComputed  *bool          `yaml:"immutable_computed"` // Generates UseStateForUnknown() plan modifier; only meaningful for computed/computed_optional attributes on resource schemas (not data sources).
-	RequiresReplace    *bool          `yaml:"requires_replace"`   // Generates RequiresReplace() plan modifier (RequiresReplaceIfConfigured() for computed_optional) instead of CreateOnly(); not allowed on computed attributes; resource schemas only (not data sources).
-	Type               *Type          `yaml:"type"`
-	Description        string         `yaml:"description"`
-	PlanModifiers      []PlanModifier `yaml:"plan_modifiers"`
-	Validators         []Validator    `yaml:"validators"`
-	IgnoreValidators   []string       `yaml:"ignore_validators"`
+	Computability    *Computability `yaml:"computability,omitempty"`
+	Sensitive        *bool          `yaml:"sensitive"`
+	RequestBodyUsage *ReqBodyUsage  `yaml:"request_body_usage,omitempty"`
+	// DiscriminatorDefault optionally declares, on the selector attribute, the discriminator variant applied
+	// when the attribute is omitted (null). The config value wins over a spec-declared defaultMapping
+	// (a differing value logs a warning during generation so the override stays visible); generation still
+	// fails when the value names no mapping key. Resources only: data sources emit no discriminator validation.
+	DiscriminatorDefault string         `yaml:"discriminator_default,omitempty"`
+	SkipStateListMerge   *bool          `yaml:"skip_state_list_merge"`
+	ImmutableComputed    *bool          `yaml:"immutable_computed"` // Generates UseStateForUnknown() plan modifier; only meaningful for computed/computed_optional attributes on resource schemas (not data sources).
+	RequiresReplace      *bool          `yaml:"requires_replace"`   // Generates RequiresReplace() plan modifier (RequiresReplaceIfConfigured() for computed_optional) instead of CreateOnly(); not allowed on computed attributes; resource schemas only (not data sources).
+	Type                 *Type          `yaml:"type"`
+	Description          string         `yaml:"description"`
+	PlanModifiers        []PlanModifier `yaml:"plan_modifiers"`
+	Validators           []Validator    `yaml:"validators"`
+	IgnoreValidators     []string       `yaml:"ignore_validators"`
 }
 
 type PlanModifier struct {
