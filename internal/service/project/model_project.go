@@ -440,6 +440,6 @@ func setOperationsContacts(ctx context.Context, plan types.Set, settings *admin.
 		return
 	}
 	var contacts []string
-	_ = plan.ElementsAs(ctx, &contacts, false) // set of strings, cannot fail
+	_ = plan.ElementsAs(ctx, &contacts, false) // nulls are rejected by the schema validator
 	settings.SetOperationsContacts(contacts)
 }

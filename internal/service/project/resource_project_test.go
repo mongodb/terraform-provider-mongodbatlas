@@ -1530,6 +1530,8 @@ func TestAccProject_operationsContacts(t *testing.T) {
 		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
 		CheckDestroy:             acc.CheckDestroyProject,
 		Steps: []resource.TestStep{
+			// A null element would otherwise be sent as an explicit null, clearing all contacts.
+			{Config: cfg(`operations_contacts = ["a@example.com", null]`), PlanOnly: true, ExpectError: regexp.MustCompile("Null Set Value")},
 			step(`operations_contacts = ["a@example.com"]
 				operations_contact_alerts_enabled = true`, "true", "a@example.com"),
 			step(`operations_contacts = ["a@example.com", "b@example.com"]

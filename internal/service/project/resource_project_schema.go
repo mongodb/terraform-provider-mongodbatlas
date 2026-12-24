@@ -144,7 +144,7 @@ func ResourceSchema() schema.Schema {
 			"operations_contacts": schema.SetAttribute{
 				ElementType: types.StringType,
 				Optional:    true,
-				Validators:  []validator.Set{setvalidator.SizeBetween(1, 100)},
+				Validators:  []validator.Set{setvalidator.SizeBetween(1, 100), setvalidator.NoNullValues()},
 			},
 			"operations_contact_alerts_enabled": schema.BoolAttribute{
 				Computed: true,
