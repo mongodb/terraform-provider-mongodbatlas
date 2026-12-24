@@ -77,3 +77,19 @@ func TestDiscriminator_DefaultMappingYamlRoundTrip(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal(data, &parsed))
 	assert.Equal(t, "HEADER", parsed.DefaultMapping)
 }
+
+func TestCloneDiscriminator_DefaultMappingDeepCopy(t *testing.T) {
+	disc := &codespec.Discriminator{
+		PropertyName:   codespec.NewDiscriminatorAttrName("authType"),
+		DefaultMapping: "HEADER",
+		SkipValidation: true,
+		Mapping: map[string]codespec.DiscriminatorType{
+			"HEADER": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")}},
+		},
+	}
+
+	got := codespec.CloneDiscriminatorForTest(disc)
+	assert.Equal(t, *disc, *got, "clone must copy every field at every level")
+	got.DefaultMapping = "OAUTH2"
+	assert.Equal(t, "HEADER", disc.DefaultMapping, "the default must not be shared")
+}

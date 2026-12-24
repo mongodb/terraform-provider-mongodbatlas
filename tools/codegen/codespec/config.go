@@ -645,7 +645,12 @@ func applyDiscriminatorDefault(disc *Discriminator, overrides map[string]config.
 	}
 	defaultValue := override.DiscriminatorDefault
 	if _, ok := disc.Mapping[defaultValue]; !ok {
-		return fmt.Errorf("discriminator_default %q on %q is not a mapping key of its discriminator", defaultValue, disc.PropertyName.TFSchemaName)
+		selector := buildPath(parentSchemaPath, disc.PropertyName.TFSchemaName)
+		if resourceName != "" {
+			selector = resourceName + ": " + selector
+		}
+		knownKeys := maps.Keys(disc.Mapping)
+		return fmt.Errorf("discriminator_default %q on %q is not a mapping key (known: %s)", defaultValue, selector, strings.Join(slices.Sorted(knownKeys), ", "))
 	}
 	if disc.DefaultMapping != "" && disc.DefaultMapping != defaultValue {
 		selector := buildPath(parentSchemaPath, disc.PropertyName.TFSchemaName)
