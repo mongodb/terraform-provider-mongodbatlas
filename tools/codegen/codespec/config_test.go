@@ -255,6 +255,125 @@ func TestApplyTransformationsToResource_SpecDefaultWithOptionalOverride(t *testi
 	}
 }
 
+func TestApplyTransformationsToResource_RequiresReplaceOverride(t *testing.T) {
+	tests := map[string]struct {
+		requiresReplace         *bool
+		expectedErr             string
+		computability           codespec.ComputedOptionalRequired
+		reqBodyUsage            codespec.AttributeReqBodyUsage
+		expectedRequiresReplace bool
+		expectedCreateOnly      bool
+	}{
+		"Without the override a create-only attribute keeps CreateOnly": {
+			computability:      codespec.Required,
+			reqBodyUsage:       codespec.OmitInUpdateBody,
+			expectedCreateOnly: true,
+		},
+		"Override set to false keeps CreateOnly": {
+			requiresReplace:    new(false),
+			computability:      codespec.Required,
+			reqBodyUsage:       codespec.OmitInUpdateBody,
+			expectedCreateOnly: true,
+		},
+		"Override replaces CreateOnly on a required attribute": {
+			requiresReplace:         new(true),
+			computability:           codespec.Required,
+			reqBodyUsage:            codespec.OmitInUpdateBody,
+			expectedRequiresReplace: true,
+		},
+		"Override applies to an updatable optional attribute": {
+			requiresReplace:         new(true),
+			computability:           codespec.Optional,
+			reqBodyUsage:            codespec.AllRequestBodies,
+			expectedRequiresReplace: true,
+		},
+		"Override applies to an optional computed attribute": {
+			requiresReplace:         new(true),
+			computability:           codespec.ComputedOptional,
+			reqBodyUsage:            codespec.OmitInUpdateBody,
+			expectedRequiresReplace: true,
+		},
+		"Override on a computed attribute fails": {
+			requiresReplace: new(true),
+			computability:   codespec.Computed,
+			reqBodyUsage:    codespec.OmitAlways,
+			expectedErr:     `requires_replace is not allowed on computed attribute "nested.attr"`,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			resource := &codespec.Resource{
+				Name: "test_resource",
+				Schema: &codespec.Schema{
+					Attributes: codespec.Attributes{
+						{
+							TFSchemaName:             "nested",
+							TFModelName:              "Nested",
+							ComputedOptionalRequired: codespec.Required,
+							SingleNested: &codespec.SingleNestedAttribute{
+								NestedObject: codespec.NestedAttributeObject{
+									Attributes: codespec.Attributes{
+										{
+											TFSchemaName:             "attr",
+											TFModelName:              "Attr",
+											String:                   &codespec.StringAttribute{},
+											ComputedOptionalRequired: tc.computability,
+											ReqBodyUsage:             tc.reqBodyUsage,
+											PresentInAnyResponse:     true, // keeps RequestOnlyRequiredOnCreate out of the cases
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+				Operations: codespec.APIOperations{
+					Create: &codespec.APIOperation{},
+					Read:   &codespec.APIOperation{},
+				},
+			}
+			resourceConfig := &config.Resource{
+				SchemaOptions: config.SchemaOptions{
+					Overrides: map[string]config.Override{"nested.attr": {RequiresReplace: tc.requiresReplace}},
+				},
+			}
+			err := codespec.ApplyTransformationsToResource(resourceConfig, resource)
+			if tc.expectedErr != "" {
+				require.ErrorContains(t, err, tc.expectedErr)
+				return
+			}
+			require.NoError(t, err)
+			attr := resource.Schema.Attributes[0].SingleNested.NestedObject.Attributes[0]
+			assert.Equal(t, tc.expectedRequiresReplace, attr.RequiresReplace)
+			assert.Equal(t, tc.expectedCreateOnly, attr.CreateOnly)
+		})
+	}
+}
+
+func TestApplyTransformationsToDataSources_RequiresReplaceOverrideIgnored(t *testing.T) {
+	ds := &codespec.DataSources{
+		Singular: &codespec.Schema{
+			Attributes: codespec.Attributes{
+				{
+					TFSchemaName:             "name",
+					TFModelName:              "Name",
+					String:                   &codespec.StringAttribute{},
+					ComputedOptionalRequired: codespec.Computed,
+					ReqBodyUsage:             codespec.OmitAlways,
+				},
+			},
+		},
+	}
+	dsConfig := &config.DataSources{
+		SchemaOptions: config.SchemaOptions{
+			Overrides: map[string]config.Override{"name": {RequiresReplace: new(true)}},
+		},
+	}
+	require.NoError(t, codespec.ApplyTransformationsToDataSources(dsConfig, ds))
+	assert.False(t, ds.Singular.Attributes[0].RequiresReplace)
+}
+
 func TestApplyTransformationsToResource_AliasAttributeTransformation(t *testing.T) {
 	tests := map[string]struct {
 		inputResource      *codespec.Resource

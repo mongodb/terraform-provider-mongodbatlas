@@ -332,6 +332,90 @@ func TestGenerateSchemaAttributes_ImmutableComputed(t *testing.T) {
 	}
 }
 
+func TestGenerateSchemaAttributes_RequiresReplace(t *testing.T) {
+	tests := map[string]struct {
+		expectedPlanModifier string
+		attribute            codespec.Attribute
+	}{
+		"Required string uses RequiresReplace": {
+			attribute: codespec.Attribute{
+				TFSchemaName:             "test_string",
+				TFModelName:              "TestString",
+				String:                   &codespec.StringAttribute{},
+				ComputedOptionalRequired: codespec.Required,
+				RequiresReplace:          true,
+			},
+			expectedPlanModifier: "PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}",
+		},
+		"Optional bool uses RequiresReplace": {
+			attribute: codespec.Attribute{
+				TFSchemaName:             "test_bool",
+				TFModelName:              "TestBool",
+				Bool:                     &codespec.BoolAttribute{},
+				ComputedOptionalRequired: codespec.Optional,
+				RequiresReplace:          true,
+			},
+			expectedPlanModifier: "PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}",
+		},
+		"Optional+Computed string uses RequiresReplaceIfConfigured": {
+			attribute: codespec.Attribute{
+				TFSchemaName:             "test_string",
+				TFModelName:              "TestString",
+				String:                   &codespec.StringAttribute{},
+				ComputedOptionalRequired: codespec.ComputedOptional,
+				RequiresReplace:          true,
+			},
+			expectedPlanModifier: "PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()}",
+		},
+		"Optional+Computed with ImmutableComputed keeps both modifiers": {
+			attribute: codespec.Attribute{
+				TFSchemaName:             "test_int",
+				TFModelName:              "TestInt",
+				Int64:                    &codespec.Int64Attribute{},
+				ComputedOptionalRequired: codespec.ComputedOptional,
+				RequiresReplace:          true,
+				ImmutableComputed:        true,
+			},
+			expectedPlanModifier: "PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplaceIfConfigured(), int64planmodifier.UseStateForUnknown()}",
+		},
+		"Required set uses RequiresReplace": {
+			attribute: codespec.Attribute{
+				TFSchemaName:             "test_set",
+				TFModelName:              "TestSet",
+				Set:                      &codespec.SetAttribute{ElementType: codespec.String},
+				ComputedOptionalRequired: codespec.Required,
+				RequiresReplace:          true,
+			},
+			expectedPlanModifier: "PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()}",
+		},
+		"SingleNested attribute uses RequiresReplace": {
+			attribute: codespec.Attribute{
+				TFSchemaName: "test_single_nested",
+				TFModelName:  "TestSingleNested",
+				SingleNested: &codespec.SingleNestedAttribute{
+					NestedObject: codespec.NestedAttributeObject{
+						Attributes: codespec.Attributes{
+							{TFSchemaName: "inner", TFModelName: "Inner", String: &codespec.StringAttribute{}, ComputedOptionalRequired: codespec.Required},
+						},
+					},
+				},
+				ComputedOptionalRequired: codespec.Required,
+				RequiresReplace:          true,
+			},
+			expectedPlanModifier: "PlanModifiers: []planmodifier.Object{objectplanmodifier.RequiresReplace()}",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			result, err := schema.GenerateSchemaAttributes([]codespec.Attribute{tc.attribute}, nil)
+			require.NoError(t, err)
+			assert.Contains(t, result.Code, tc.expectedPlanModifier)
+			assert.NotContains(t, result.Code, "customplanmodifier.CreateOnly()")
+		})
+	}
+}
+
 func TestGenerateSchemaAttributes_RequestOnlyRequiredOnCreate(t *testing.T) {
 	tests := map[string]struct {
 		attribute       codespec.Attribute
