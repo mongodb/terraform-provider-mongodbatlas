@@ -142,7 +142,7 @@ func TestValidateDiscriminator_DefaultVariant(t *testing.T) {
 
 		errs := resp.Diagnostics.Errors()
 		require.Len(t, errs, 1)
-		assert.Contains(t, errs[0].Detail(), `"headers" must be set when type is "OTEL" and auth_type is "HEADER" or omitted`)
+		assert.Contains(t, errs[0].Detail(), `"headers" must be set when type is "OTEL" and auth_type is "HEADER" (or omitted)`)
 	})
 
 	t.Run("null nested selector applies the default variant's allowed checks", func(t *testing.T) {
@@ -154,7 +154,7 @@ func TestValidateDiscriminator_DefaultVariant(t *testing.T) {
 
 		errs := resp.Diagnostics.Errors()
 		require.Len(t, errs, 1)
-		assert.Contains(t, errs[0].Detail(), `"token_url" is not allowed when type is "OTEL" and auth_type is "HEADER" or omitted`)
+		assert.Contains(t, errs[0].Detail(), `"token_url" is not allowed when type is "OTEL" and auth_type is "HEADER" (or omitted)`)
 	})
 
 	t.Run("null nested selector with a config valid for the default variant passes", func(t *testing.T) {
@@ -203,7 +203,7 @@ func TestValidateDiscriminator_DefaultVariant(t *testing.T) {
 
 		errs := resp.Diagnostics.Errors()
 		require.Len(t, errs, 2)
-		assert.Contains(t, errs[0].Detail(), `"bucket" must be set when type is "S3" or omitted`)
-		assert.Contains(t, errs[1].Detail(), `"endpoint" is not allowed when type is "S3" or omitted`)
+		assert.Contains(t, errs[0].Detail(), `"bucket" must be set when type is "S3" (or omitted)`)
+		assert.Contains(t, errs[1].Detail(), `"endpoint" is not allowed when type is "S3" (or omitted)`)
 	})
 }

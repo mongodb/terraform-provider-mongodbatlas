@@ -82,7 +82,7 @@ func (v discriminatorValidator) ValidateString(ctx context.Context, req schemava
 			return
 		}
 		variant = vv
-		condition = fmt.Sprintf("%s is %q or omitted", discriminatorName, v.def.DefaultVariant)
+		condition = fmt.Sprintf("%s is %q (or omitted)", discriminatorName, v.def.DefaultVariant)
 	} else {
 		discriminatorValue := req.ConfigValue.ValueString()
 		vv, ok := v.def.Mapping[discriminatorValue]
@@ -159,7 +159,7 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 			return
 		}
 		validateVariant(ctx, nestedDef, nestedVariant, attrPath.ParentPath().AtName(variant.Nested.Property),
-			fmt.Sprintf("%s and %s is %q or omitted", condition, variant.Nested.Property, nestedDef.DefaultVariant), siblingAttrs, resp)
+			fmt.Sprintf("%s and %s is %q (or omitted)", condition, variant.Nested.Property, nestedDef.DefaultVariant), siblingAttrs, resp)
 		return
 	}
 	var nestedValue string

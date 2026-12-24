@@ -109,7 +109,8 @@ type Discriminator struct {
 	PropertyName DiscriminatorAttrName        `yaml:"property_name"`
 	// DefaultMapping optionally names a Mapping key whose variant applies when the selector attribute is
 	// omitted (null) instead of skipping the checks. It is validation-only: the selector attribute stays
-	// optional in the Terraform schema with no default.
+	// optional in the Terraform schema with no default. Emitted as DefaultVariant in the generated runtime
+	// DiscriminatorDefinition (spec name vs runtime name).
 	DefaultMapping string `yaml:"default_mapping,omitempty"`
 	SkipValidation bool   `yaml:"skip_validation,omitempty"`
 }
