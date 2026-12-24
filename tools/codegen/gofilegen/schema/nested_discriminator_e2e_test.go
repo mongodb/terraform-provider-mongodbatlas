@@ -27,7 +27,6 @@ func TestNestedDiscriminatorEndToEnd(t *testing.T) {
 	assert.Contains(t, string(modelYAML), "            OTEL:\n                discriminator:\n                    mapping:", "nested discriminator is nested under its parent variant")
 	assert.Contains(t, string(modelYAML), "                    property_name:\n                        api_name: authType")
 	assert.Contains(t, string(modelYAML), "default_mapping: HEADER", "the nested default mapping round trips through the model yaml")
-
 	var resource codespec.Resource
 	require.NoError(t, yaml.Unmarshal(modelYAML, &resource))
 	assert.Equal(t, model.Resources[0].Schema.Discriminator, resource.Schema.Discriminator, "yaml round trip must preserve nested discriminators")
@@ -36,6 +35,7 @@ func TestNestedDiscriminatorEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	squashed := strings.Join(strings.Fields(string(code)), "")
 	assert.Contains(t, squashed, `"OTEL":{Allowed:[]string{"auth_type","endpoint","headers","oauth_config"},Required:[]string{"endpoint"},Nested:&customvalidator.NestedDiscriminator{Property:"auth_type",`)
+	assert.Contains(t, squashed, `DefaultVariant:"HEADER",`, "the nested default variant is emitted for the generated validator")
 	assert.Contains(t, squashed, `"HEADER":{Allowed:[]string{"headers"},Required:[]string{"headers"},}`)
 	assert.Contains(t, squashed, `"OAUTH2":{Allowed:[]string{"oauth_config"},Required:[]string{"oauth_config"},}`)
 	assert.Contains(t, squashed, `"S3":{Allowed:[]string{"bucket"},Required:[]string{"bucket"},}`)
