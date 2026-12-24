@@ -77,14 +77,42 @@ func buildDiscriminator(opts *conversionOptions, schema *APISpecSchema, xGenDisc
 
 		nested := extractNestedDiscriminator(opts, schema, xGenDisc, discriminatorValue, variantType)
 		if nested != nil {
-			// Attributes that only apply to some nested variant are conditional on the nested value,
-			// so they can't be unconditionally required by the parent variant. They must stay allowed
-			// for the parent value (and thereby forbidden for the other parent values).
-			conditional := nestedAttrNames(nested)
+			// Attributes allowed by some but not all nested variants are conditional on the nested value,
+			// so they can't be unconditionally required by the parent variant. Attributes allowed by every
+			// nested variant (or by none, i.e. not nested-scoped at all) stay unconditionally required.
+			nestedUnion := nestedAttrNames(nested)
+			conditional := map[string]bool{}
+			for _, n := range nestedUnion {
+				allowedByEveryVariant := true
+				for _, variant := range nested.Mapping {
+					if !slices.ContainsFunc(variant.Allowed, func(a DiscriminatorAttrName) bool { return a.APIName == n.APIName }) {
+						allowedByEveryVariant = false
+						break
+					}
+				}
+				if !allowedByEveryVariant {
+					conditional[n.APIName] = true
+				}
+			}
+			requiredByNestedVariant := func(apiName string) bool {
+				for _, variant := range nested.Mapping {
+					if slices.ContainsFunc(variant.Required, func(r DiscriminatorAttrName) bool { return r.APIName == apiName }) {
+						return true
+					}
+				}
+				return false
+			}
 			required = slices.DeleteFunc(required, func(n DiscriminatorAttrName) bool {
-				return slices.ContainsFunc(conditional, func(c DiscriminatorAttrName) bool { return c.APIName == n.APIName })
+				if !conditional[n.APIName] {
+					return false
+				}
+				if !requiredByNestedVariant(n.APIName) {
+					log.Printf("[WARN] Dropping %q from the required list of variant %q of discriminator %q of resource %s: conditional on the nested %q value but required by no nested variant",
+						n.APIName, discriminatorValue, xGenDisc.PropertyName, opts.ResourceName, nested.PropertyName.APIName)
+				}
+				return true
 			})
-			allowed = unionDiscriminatorAttrNames(allowed, conditional)
+			allowed = unionDiscriminatorAttrNames(allowed, nestedUnion)
 		}
 
 		sortDiscriminatorAttrNames(allowed)
@@ -214,8 +242,9 @@ func cloneDiscriminator(disc *Discriminator) *Discriminator {
 		}
 	}
 	return &Discriminator{
-		PropertyName: disc.PropertyName,
-		Mapping:      mapping,
+		PropertyName:   disc.PropertyName,
+		Mapping:        mapping,
+		SkipValidation: disc.SkipValidation,
 	}
 }
 
