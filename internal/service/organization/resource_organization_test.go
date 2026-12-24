@@ -2,7 +2,9 @@ package organization_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"strconv"
@@ -12,7 +14,12 @@ import (
 
 	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 
+	"github.com/hashicorp/go-cty/cty"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	terraformsdk "github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 
@@ -179,6 +186,50 @@ func TestAccConfigRSOrganization_Settings_OperationsContact(t *testing.T) {
 	})
 }
 
+func TestAccConfigRSOrganization_Settings_OperationsContacts(t *testing.T) {
+	acc.SkipTestForCI(t) // affects the org
+
+	var (
+		orgOwnerID     = os.Getenv("MONGODB_ATLAS_ORG_OWNER_ID")
+		name           = acc.RandomName()
+		description    = "test Key for Acceptance tests"
+		roleName       = "ORG_OWNER"
+		alertsDisabled = withOperationsContacts(defaultSettings, new(false))
+		scalarOnly     = withOperationsContact(alertsDisabled, "test@mongodb.com")
+		oneContact     = withOperationsContacts(defaultSettings, new(true), "test@mongodb.com")
+		twoContacts    = withOperationsContacts(defaultSettings, new(true), "test@mongodb.com", "test2@mongodb.com")
+		alertsOnly     = withOperationsContacts(defaultSettings, new(true))
+	)
+
+	step := func(settings *admin.OrganizationSettings) resource.TestStep {
+		return resource.TestStep{
+			PreConfig: sleepForSettingsRateLimit,
+			Config:    configWithSettings(orgOwnerID, name, description, roleName, settings),
+			Check:     checkAggr(orgOwnerID, name, description, settings),
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			step(alertsDisabled), // Flag set without contacts must converge.
+			step(scalarOnly),
+			step(oneContact), // Migrates from operations_contact to operations_contacts.
+			step(twoContacts),
+			step(alertsOnly), // Clearing the contacts must keep the alerts preference.
+			step(twoContacts),
+			{
+				// Removing both attributes clears the contacts and keeps the alerts preference.
+				PreConfig: sleepForSettingsRateLimit,
+				Config:    configWithSettings(orgOwnerID, name, description, roleName, defaultSettings),
+				Check:     checkAggr(orgOwnerID, name, description, alertsOnly),
+			},
+		},
+	})
+}
+
 func TestAccConfigRSOrganization_Settings_Timeouts(t *testing.T) {
 	acc.SkipTestForCI(t) // affects the org
 
@@ -313,15 +364,20 @@ func TestAccConfigDSOrganization_noAccessShouldFail(t *testing.T) {
 func TestAccConfigDSOrganization_basic(t *testing.T) {
 	acc.SkipInUnitTest(t)
 	orgID := os.Getenv("MONGODB_ATLAS_ORG_ID")
-	const operationsContact = "test@mongodb.com"
+	const (
+		operationsContact  = "test@mongodb.com"
+		operationsContacts = "test-list@mongodb.com"
+	)
 
 	t.Cleanup(func() {
 		settings := &admin.OrganizationSettings{}
 		settings.SetOperationsContactNil()
+		settings.SetOperationsContactsNil()
+		settings.SetOperationsContactAlertsEnabledNil()
 		_, _, _ = acc.ConnV2().OrganizationsAPI.UpdateOrgSettings(context.Background(), orgID, settings).Execute()
 	})
 
-	// Serial test: the second step mutates operations_contact on the shared
+	// Serial test: the second step mutates the operations contact settings on the shared
 	// test org via a direct SDK call. The value is set via the SDK rather than through the
 	// resource because a paying org's key can't read an org it just created.
 	resource.Test(t, resource.TestCase{
@@ -330,34 +386,48 @@ func TestAccConfigDSOrganization_basic(t *testing.T) {
 			{
 				Config: configWithPluralDS(orgID),
 				Check: checkAggrDS(resource.TestCheckResourceAttr(datasourceName, "gen_ai_features_enabled", "true"),
-					resource.TestCheckResourceAttr(pluralDSName, "results.0.gen_ai_features_enabled", "true"),
 					resource.TestCheckResourceAttrSet(datasourceName, "users.#"),
 					resource.TestCheckResourceAttrSet(datasourceName, "users.0.id")),
+				ConfigStateChecks: []statecheck.StateCheck{
+					// The plural data source is unfiltered; find the test org by id instead of assuming results.0.
+					acc.PluralResultCheck(pluralDSName, "id", knownvalue.StringExact(orgID), map[string]knownvalue.Check{
+						"gen_ai_features_enabled": knownvalue.Bool(true),
+					}),
+				},
 			},
 			{
 				PreConfig: func() {
 					sleepForSettingsRateLimit()
-					setOrgOperationsContact(t, orgID, operationsContact)()
+					setOrgOperationsContacts(t, orgID, operationsContact, operationsContacts)
 				},
 				Config: configWithPluralDS(orgID),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(datasourceName, "operations_contact", operationsContact),
-					resource.TestCheckResourceAttr(pluralDSName, "results.0.operations_contact", operationsContact),
+					resource.TestCheckResourceAttr(datasourceName, "operations_contacts.#", "1"),
+					resource.TestCheckTypeSetElemAttr(datasourceName, "operations_contacts.*", operationsContacts),
+					resource.TestCheckResourceAttr(datasourceName, "operations_contact_alerts_enabled", "true"),
 				),
+				ConfigStateChecks: []statecheck.StateCheck{
+					acc.PluralResultCheck(pluralDSName, "id", knownvalue.StringExact(orgID), map[string]knownvalue.Check{
+						"operations_contact":                knownvalue.StringExact(operationsContact),
+						"operations_contacts":               knownvalue.SetExact([]knownvalue.Check{knownvalue.StringExact(operationsContacts)}),
+						"operations_contact_alerts_enabled": knownvalue.Bool(true),
+					}),
+				},
 			},
 		},
 	})
 }
 
-func setOrgOperationsContact(t *testing.T, orgID, value string) func() {
+func setOrgOperationsContacts(t *testing.T, orgID, contact string, contacts ...string) {
 	t.Helper()
-	return func() {
-		_, _, err := acc.ConnV2().OrganizationsAPI.UpdateOrgSettings(context.Background(), orgID, &admin.OrganizationSettings{
-			OperationsContact: conversion.StringPtr(value),
-		}).Execute()
-		if err != nil {
-			t.Fatalf("PreConfig: error setting operations_contact for org %s: %s", orgID, err)
-		}
+	_, _, err := acc.ConnV2().OrganizationsAPI.UpdateOrgSettings(context.Background(), orgID, &admin.OrganizationSettings{
+		OperationsContact:              &contact,
+		OperationsContacts:             &contacts,
+		OperationsContactAlertsEnabled: new(true),
+	}).Execute()
+	if err != nil {
+		t.Fatalf("PreConfig: error setting operations contacts for org %s: %s", orgID, err)
 	}
 }
 
@@ -593,6 +663,17 @@ func withOperationsContact(settings *admin.OrganizationSettings, operationsConta
 	return &updated
 }
 
+// withOperationsContacts returns settings with different operations contacts and alerts preference.
+func withOperationsContacts(settings *admin.OrganizationSettings, alertsEnabled *bool, contacts ...string) *admin.OrganizationSettings {
+	updated := *settings
+	updated.OperationsContactAlertsEnabled = alertsEnabled
+	updated.OperationsContacts = nil
+	if len(contacts) > 0 {
+		updated.OperationsContacts = &contacts
+	}
+	return &updated
+}
+
 // withTimeouts returns settings with the custom session timeouts block replaced, so a test step
 // only changes those two attributes.
 func withTimeouts(settings *admin.OrganizationSettings, absolute, idle *int) *admin.OrganizationSettings {
@@ -624,6 +705,12 @@ func getSettingsConfig(settings *admin.OrganizationSettings) string {
 	}
 	if settings.OperationsContact != nil {
 		configs = append(configs, fmt.Sprintf("operations_contact = %q", *settings.OperationsContact))
+	}
+	if settings.OperationsContacts != nil {
+		configs = append(configs, fmt.Sprintf("operations_contacts = [%s]", acc.JoinQuotedStrings(*settings.OperationsContacts)))
+	}
+	if settings.OperationsContactAlertsEnabled != nil {
+		configs = append(configs, fmt.Sprintf("operations_contact_alerts_enabled = %t", *settings.OperationsContactAlertsEnabled))
 	}
 	if settings.CustomSessionTimeouts != nil {
 		var fields []string
@@ -715,37 +802,155 @@ func TestValidateAPIKeyIsOrgOwner(t *testing.T) {
 	}
 }
 
+func TestNewOrganizationSettings_OperationsContacts(t *testing.T) {
+	tests := map[string]struct {
+		state   map[string]cty.Value
+		config  map[string]cty.Value
+		want    map[string]any // Expected operations contact keys in the PATCH body, nil is an explicit null.
+		ignored []string       // Attributes whose diff entries are dropped, simulating lifecycle.ignore_changes.
+	}{
+		"never set": {
+			want: map[string]any{},
+		},
+		"contacts set": {
+			config: map[string]cty.Value{"operations_contacts": ctySet("a@mongodb.com")},
+			want:   map[string]any{"operationsContacts": []any{"a@mongodb.com"}},
+		},
+		"contacts removed": {
+			state: map[string]cty.Value{"operations_contacts": ctySet("a@mongodb.com")},
+			want:  map[string]any{"operationsContacts": nil},
+		},
+		"contacts unknown": {
+			state:  map[string]cty.Value{"operations_contacts": ctySet("a@mongodb.com")},
+			config: map[string]cty.Value{"operations_contacts": cty.UnknownVal(cty.Set(cty.String))},
+			want:   map[string]any{},
+		},
+		"moved from operations_contact": {
+			state:  map[string]cty.Value{"operations_contact": cty.StringVal("a@mongodb.com")},
+			config: map[string]cty.Value{"operations_contacts": ctySet("a@mongodb.com")},
+			want:   map[string]any{"operationsContact": nil, "operationsContacts": []any{"a@mongodb.com"}},
+		},
+		"alerts enabled": {
+			config: map[string]cty.Value{"operations_contact_alerts_enabled": cty.True},
+			want:   map[string]any{"operationsContactAlertsEnabled": true},
+		},
+		"alerts disabled": {
+			state:  map[string]cty.Value{"operations_contact_alerts_enabled": cty.True},
+			config: map[string]cty.Value{"operations_contact_alerts_enabled": cty.False},
+			want:   map[string]any{"operationsContactAlertsEnabled": false},
+		},
+		"alerts omitted keeps the server value": {
+			state: map[string]cty.Value{"operations_contact_alerts_enabled": cty.True},
+			want:  map[string]any{},
+		},
+		"alerts ignored keeps the server value": {
+			state:   map[string]cty.Value{"operations_contact_alerts_enabled": cty.True},
+			config:  map[string]cty.Value{"operations_contact_alerts_enabled": cty.False},
+			ignored: []string{"operations_contact_alerts_enabled"},
+			want:    map[string]any{"operationsContactAlertsEnabled": true},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			body, err := json.Marshal(organization.NewOrganizationSettingsForTest(resourceData(t, tc.state, tc.config, tc.ignored...)))
+			require.NoError(t, err)
+			var got map[string]any
+			require.NoError(t, json.Unmarshal(body, &got))
+			maps.DeleteFunc(got, func(key string, _ any) bool { return !strings.HasPrefix(key, "operationsContact") })
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestOrganizationSchema_OperationsContactsEmpty(t *testing.T) {
+	diags := organization.Resource().Validate(terraformsdk.NewResourceConfigRaw(map[string]any{
+		"name":                "org",
+		"operations_contacts": []any{},
+	}))
+	require.Len(t, diags, 1)
+	require.Contains(t, diags[0].Summary+diags[0].Detail, "operations_contacts")
+}
+
+func ctySet(values ...string) cty.Value {
+	elems := make([]cty.Value, len(values))
+	for i, v := range values {
+		elems[i] = cty.StringVal(v)
+	}
+	return cty.SetVal(elems)
+}
+
+// resourceData builds the ResourceData an apply receives when moving from state to config, raw config
+// included. Ignored keys simulate lifecycle.ignore_changes: their diff entries are dropped, so Get and
+// HasChange fall back to the state value while raw config still shows the HCL value.
+func resourceData(t *testing.T, stateValues, configValues map[string]cty.Value, ignored ...string) *schema.ResourceData {
+	t.Helper()
+	res := organization.Resource()
+	ty := res.CoreConfigSchema().ImpliedType()
+	object := func(values map[string]cty.Value) cty.Value {
+		attrs := map[string]cty.Value{}
+		for name, attrType := range ty.AttributeTypes() {
+			attrs[name] = cty.NullVal(attrType)
+		}
+		attrs["id"] = cty.StringVal("id") // Without an ID the SDK drops the whole state.
+		attrs["name"] = cty.StringVal("org")
+		maps.Copy(attrs, values)
+		return cty.ObjectVal(attrs)
+	}
+	instanceState, err := res.ShimInstanceStateFromValue(object(stateValues))
+	require.NoError(t, err)
+	rawConfig := object(configValues)
+	diff, err := res.SimpleDiff(t.Context(), instanceState, terraformsdk.NewResourceConfigShimmed(rawConfig, res.CoreConfigSchema()), nil)
+	require.NoError(t, err)
+	if diff == nil {
+		diff = terraformsdk.NewInstanceDiff()
+	}
+	for _, k := range ignored {
+		delete(diff.Attributes, k)
+	}
+	diff.RawConfig = rawConfig
+	d, err := schema.InternalMap(res.Schema).Data(instanceState, diff)
+	require.NoError(t, err)
+	return d
+}
+
 func checkAggr(orgOwnerID, name, description string, settings *admin.OrganizationSettings, extra ...resource.TestCheckFunc) resource.TestCheckFunc {
 	attributes := map[string]string{
-		"name":                       name,
-		"org_owner_id":               orgOwnerID,
-		"description":                description,
-		"api_access_list_required":   strconv.FormatBool(settings.GetApiAccessListRequired()),
-		"multi_factor_auth_required": strconv.FormatBool(settings.GetMultiFactorAuthRequired()),
-		"restrict_employee_access":   strconv.FormatBool(settings.GetRestrictEmployeeAccess()),
-		"gen_ai_features_enabled":    strconv.FormatBool(settings.GetGenAIFeaturesEnabled()),
-		"security_contact":           settings.GetSecurityContact(),
-		"operations_contact":         settings.GetOperationsContact(),
+		"name":                              name,
+		"org_owner_id":                      orgOwnerID,
+		"description":                       description,
+		"api_access_list_required":          strconv.FormatBool(settings.GetApiAccessListRequired()),
+		"multi_factor_auth_required":        strconv.FormatBool(settings.GetMultiFactorAuthRequired()),
+		"restrict_employee_access":          strconv.FormatBool(settings.GetRestrictEmployeeAccess()),
+		"gen_ai_features_enabled":           strconv.FormatBool(settings.GetGenAIFeaturesEnabled()),
+		"security_contact":                  settings.GetSecurityContact(),
+		"operations_contact":                settings.GetOperationsContact(),
+		"operations_contacts.#":             strconv.Itoa(len(settings.GetOperationsContacts())),
+		"operations_contact_alerts_enabled": strconv.FormatBool(settings.GetOperationsContactAlertsEnabled()),
 	}
 	checks := []resource.TestCheckFunc{
 		checkExists(resourceName),
 	}
 	checks = acc.AddAttrChecks(resourceName, checks, attributes)
 	checks = acc.AddAttrSetChecks(resourceName, checks, "role_names.#", "public_key", "private_key")
+	for _, contact := range settings.GetOperationsContacts() {
+		checks = append(checks, resource.TestCheckTypeSetElemAttr(resourceName, "operations_contacts.*", contact))
+	}
 	checks = append(checks, extra...)
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
 
 func checkAggrSA(orgOwnerID, name string, settings *admin.OrganizationSettings, extra ...resource.TestCheckFunc) resource.TestCheckFunc {
 	attributes := map[string]string{
-		"name":                       name,
-		"org_owner_id":               orgOwnerID,
-		"api_access_list_required":   strconv.FormatBool(settings.GetApiAccessListRequired()),
-		"multi_factor_auth_required": strconv.FormatBool(settings.GetMultiFactorAuthRequired()),
-		"restrict_employee_access":   strconv.FormatBool(settings.GetRestrictEmployeeAccess()),
-		"gen_ai_features_enabled":    strconv.FormatBool(settings.GetGenAIFeaturesEnabled()),
-		"security_contact":           settings.GetSecurityContact(),
-		"operations_contact":         settings.GetOperationsContact(),
+		"name":                              name,
+		"org_owner_id":                      orgOwnerID,
+		"api_access_list_required":          strconv.FormatBool(settings.GetApiAccessListRequired()),
+		"multi_factor_auth_required":        strconv.FormatBool(settings.GetMultiFactorAuthRequired()),
+		"restrict_employee_access":          strconv.FormatBool(settings.GetRestrictEmployeeAccess()),
+		"gen_ai_features_enabled":           strconv.FormatBool(settings.GetGenAIFeaturesEnabled()),
+		"security_contact":                  settings.GetSecurityContact(),
+		"operations_contact":                settings.GetOperationsContact(),
+		"operations_contacts.#":             strconv.Itoa(len(settings.GetOperationsContacts())),
+		"operations_contact_alerts_enabled": strconv.FormatBool(settings.GetOperationsContactAlertsEnabled()),
 	}
 	checks := []resource.TestCheckFunc{
 		checkExists(resourceName),

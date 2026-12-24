@@ -106,8 +106,23 @@ func Resource() *schema.Resource {
 				Optional: true,
 			},
 			"operations_contact": {
-				Type:     schema.TypeString,
+				Type:       schema.TypeString,
+				Optional:   true,
+				Deprecated: fmt.Sprintf(constant.DeprecationParamWithReplacement, "`operations_contacts`"),
+			},
+			"operations_contacts": {
+				Type:     schema.TypeSet,
 				Optional: true,
+				MinItems: 1,
+				MaxItems: 100,
+				Elem: &schema.Schema{
+					Type: schema.TypeString,
+				},
+			},
+			"operations_contact_alerts_enabled": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
 			},
 			"custom_session_timeouts": {
 				Type:             schema.TypeList,
@@ -300,6 +315,13 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 	if err := d.Set("operations_contact", settings.OperationsContact); err != nil {
 		return diag.Errorf("error setting `operations_contact` for organization (%s): %s", orgID, err)
 	}
+	if err := d.Set("operations_contacts", settings.GetOperationsContacts()); err != nil {
+		return diag.Errorf("error setting `operations_contacts` for organization (%s): %s", orgID, err)
+	}
+	// Atlas omits the flag when there are no contacts and no saved preference, which means disabled.
+	if err := d.Set("operations_contact_alerts_enabled", settings.GetOperationsContactAlertsEnabled()); err != nil {
+		return diag.Errorf("error setting `operations_contact_alerts_enabled` for organization (%s): %s", orgID, err)
+	}
 	if err := d.Set("custom_session_timeouts", flattenCustomSessionTimeouts(settings.CustomSessionTimeouts)); err != nil {
 		return diag.Errorf("error setting `custom_session_timeouts` for organization (%s): %s", orgID, err)
 	}
@@ -332,6 +354,8 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		d.HasChange("gen_ai_features_enabled") ||
 		d.HasChange("security_contact") ||
 		d.HasChange("operations_contact") ||
+		d.HasChange("operations_contacts") ||
+		d.HasChange("operations_contact_alerts_enabled") ||
 		d.HasChange("custom_session_timeouts") {
 		if _, _, err := conn.OrganizationsAPI.UpdateOrgSettings(ctx, orgID, newOrganizationSettings(d)).Execute(); err != nil {
 			return diag.FromErr(fmt.Errorf("error updating Organization settings: %s", err))
@@ -418,6 +442,19 @@ func newOrganizationSettings(d *schema.ResourceData) *admin.OrganizationSettings
 		settings.SetOperationsContactNil()
 	case contact.Set():
 		settings.SetOperationsContact(contact.ValueString())
+	}
+	contacts := d.GetRawConfig().GetAttr("operations_contacts")
+	switch {
+	case !contacts.IsWhollyKnown(): // Leave the server value untouched.
+	case !contacts.IsNull() && contacts.LengthInt() > 0:
+		settings.SetOperationsContacts(conversion.ExpandStringList(d.Get("operations_contacts").(*schema.Set).List()))
+	case d.HasChange("operations_contacts"):
+		settings.SetOperationsContactsNil()
+	}
+	// Sent only when set in config, so a value saved outside Terraform is kept. The value is
+	// the planned one from Get, so lifecycle.ignore_changes is honored.
+	if sdkv2config.Bool(d, "operations_contact_alerts_enabled").Set() {
+		settings.SetOperationsContactAlertsEnabled(d.Get("operations_contact_alerts_enabled").(bool))
 	}
 	raw := d.GetRawConfig().GetAttr("custom_session_timeouts")
 	switch {
