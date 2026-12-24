@@ -220,6 +220,7 @@ Notifications to send when an alert condition is detected.
     - `VICTOR_OPS`
     - `WEBHOOK`
     - `MICROSOFT_TEAMS`
+    - `OPERATIONS_CONTACT`
 
 * `integration_id` - The ID of the associated integration, the credentials of which to use for requests.
 * `notifier_id` - The notifier ID is a system-generated unique identifier assigned to each notification method. This is needed when updating third-party notifications without requiring explicit authentication credentials.

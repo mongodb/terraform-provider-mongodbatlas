@@ -213,6 +213,49 @@ func TestAccConfigRSAlertConfiguration_withNotifications(t *testing.T) {
 	})
 }
 
+func TestAccConfigRSAlertConfiguration_withOperationsContact(t *testing.T) {
+	var (
+		projectID = acc.ProjectIDExecution(t)
+		delayMin  = 5
+	)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy(),
+		Steps: []resource.TestStep{
+			{
+				// interval_min is always set because Atlas rejects this alert without it.
+				Config: configWithOperationsContact(projectID, nil, 5),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkExists(resourceName),
+					resource.TestCheckResourceAttr(resourceName, "notification.#", "2"),
+					resource.TestCheckResourceAttr(resourceName, "notification.0.type_name", "GROUP"),
+					resource.TestCheckResourceAttr(resourceName, "notification.1.type_name", "OPERATIONS_CONTACT"),
+					resource.TestCheckResourceAttr(resourceName, "notification.1.interval_min", "5"),
+				),
+			},
+			{
+				Config: configWithOperationsContact(projectID, &delayMin, 10),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkExists(resourceName),
+					resource.TestCheckResourceAttr(resourceName, "notification.#", "2"),
+					resource.TestCheckResourceAttr(resourceName, "notification.1.type_name", "OPERATIONS_CONTACT"),
+					resource.TestCheckResourceAttr(resourceName, "notification.1.delay_min", "5"),
+					resource.TestCheckResourceAttr(resourceName, "notification.1.interval_min", "10"),
+				),
+			},
+			{
+				ResourceName:            resourceName,
+				ImportStateIdFunc:       importStateProjectIDFunc(resourceName),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"updated"},
+			},
+		},
+	})
+}
+
 func TestAccConfigRSAlertConfiguration_withMatchers(t *testing.T) {
 	var (
 		projectID = acc.ProjectIDExecution(t)
@@ -995,6 +1038,50 @@ func configWithNotifications(projectID string, enabled, smsEnabled, emailEnabled
 			}
 		}
 	`, projectID, enabled, smsEnabled, emailEnabled)
+}
+
+// configWithOperationsContact returns a stateful alert with an ordinary GROUP notification next to an
+// OPERATIONS_CONTACT one. A nil delayMin omits delay_min from the OPERATIONS_CONTACT block.
+func configWithOperationsContact(projectID string, delayMin *int, intervalMin int) string {
+	var delayMinString string
+	if delayMin != nil {
+		delayMinString = fmt.Sprintf("delay_min = %d", *delayMin)
+	}
+	return fmt.Sprintf(`
+		resource "mongodbatlas_alert_configuration" "test" {
+			project_id = %[1]q
+			enabled    = true
+			event_type = "OUTSIDE_METRIC_THRESHOLD"
+
+			notification {
+				type_name     = "GROUP"
+				interval_min  = 5
+				delay_min     = 0
+				sms_enabled   = false
+				email_enabled = true
+			}
+
+			notification {
+				type_name    = "OPERATIONS_CONTACT"
+				interval_min = %[2]d
+				%[3]s
+			}
+
+			matcher {
+				field_name = "HOSTNAME_AND_PORT"
+				operator   = "EQUALS"
+				value      = "SECONDARY"
+			}
+
+			metric_threshold_config {
+				metric_name = "ASSERT_REGULAR"
+				operator    = "LESS_THAN"
+				threshold   = 99.0
+				units       = "RAW"
+				mode        = "AVERAGE"
+			}
+		}
+	`, projectID, intervalMin, delayMinString)
 }
 
 func configWithMatchers(projectID string, enabled, smsEnabled, emailEnabled bool, m1, m2 map[string]any) string {

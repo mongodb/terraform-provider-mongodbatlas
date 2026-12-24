@@ -259,6 +259,9 @@ List of notifications to send when an alert condition is detected.
     - `VICTOR_OPS`
     - `WEBHOOK`
     - `MICROSOFT_TEAMS`
+    - `OPERATIONS_CONTACT`
+
+  An `OPERATIONS_CONTACT` notification has no address or integration. It only overrides how often Atlas notifies the project's operations contacts, through `delay_min` and `interval_min`. Set `interval_min` explicitly (minimum 5), because Atlas rejects most alert configurations without it. It doesn't turn on delivery, which requires enabling operations contact alerts in the project settings.
 
 * `integration_id` - The ID of the associated integration, the credentials of which to use for requests.
 * `notifier_id` - The notifier ID is a system-generated unique identifier assigned to each notification method. This is needed when updating third-party notifications without requiring explicit authentication credentials.
