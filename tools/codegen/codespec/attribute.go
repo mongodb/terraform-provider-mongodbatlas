@@ -35,16 +35,6 @@ func buildResourceAttrs(s *APISpecSchema, opts *conversionOptions, ancestorsName
 			log.Printf("[WARN] Ignoring property %q of resource %s: hidden in %q environment per %s extension%s", qualifiedName, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey, hiddenNote)
 			continue
 		}
-		// with a non-prod target environment, elements hidden in prod are included on purpose;
-		// log each one so it stays visible what is being generated beyond the public spec.
-		if opts.TargetEnv != prodEnvironment && proxyIsHiddenForEnv(proxy, prodEnvironment) {
-			qualifiedName := name
-			if ancestorsName != "" {
-				qualifiedName = ancestorsName + "." + name
-			}
-			log.Printf("[INFO] Including property %q of resource %s: hidden in prod environment but target environment is %q", qualifiedName, opts.ResourceName, opts.TargetEnv)
-		}
-
 		schema, err := BuildSchema(proxy)
 		if err != nil {
 			return nil, err
@@ -53,6 +43,17 @@ func buildResourceAttrs(s *APISpecSchema, opts *conversionOptions, ancestorsName
 		// ignores properties defined in request which are defined with readOnly (common in Atlas API Spec)
 		if schema.Schema.ReadOnly != nil && *schema.Schema.ReadOnly && isFromRequest {
 			continue
+		}
+
+		// with a non-prod target environment, elements hidden in prod are included on purpose;
+		// log each one so it stays visible what is being generated beyond the public spec. Kept
+		// after the skip checks above so the log only names properties that are actually generated.
+		if opts.TargetEnv != DefaultTargetEnv && proxyIsHiddenForEnv(proxy, DefaultTargetEnv) {
+			qualifiedName := name
+			if ancestorsName != "" {
+				qualifiedName = ancestorsName + "." + name
+			}
+			log.Printf("[INFO] Including property %q of resource %s: hidden in prod environment but target environment is %q", qualifiedName, opts.ResourceName, opts.TargetEnv)
 		}
 
 		computability := s.GetComputability(name)

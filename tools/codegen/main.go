@@ -23,9 +23,6 @@ const (
 
 	StepModelGen = "model-gen"
 	StepCodeGen  = "code-gen"
-
-	// prodEnvDefault is the default target environment for x-xgen-hidden-env filtering.
-	prodEnvDefault = "prod"
 )
 
 func main() {
@@ -42,7 +39,7 @@ func main() {
 	if step != nil {
 		log.Printf("Executing individual step: %s", *step)
 	}
-	if targetEnv != prodEnvDefault {
+	if targetEnv != codespec.DefaultTargetEnv {
 		log.Printf("Target environment: %s", targetEnv)
 	}
 
@@ -56,16 +53,11 @@ func getArgs() (resourceName *string, resourceTier *codespec.ResourceTier, step 
 	var resourceTierFlag string
 	var stepFlag string
 	var envFlag string
-	var includeHiddenInProdFlag bool
 	flag.StringVar(&resourceNameFlag, "resource-name", "", "Generate models only for the specified resource name")
 	flag.StringVar(&resourceTierFlag, "resource-tier", "", "Generate models only for resources in the specified tier (prod|internal)")
 	flag.StringVar(&stepFlag, "step", "", "Run only one step: model-gen or code-gen (default runs both)")
-	flag.StringVar(&envFlag, "env", prodEnvDefault, "Environment generation targets for x-xgen-hidden-env filtering (default: prod). A non-prod value (e.g. dev, for early development against the cloud-dev spec or unfiltered MMS specs) includes elements hidden for prod; never use for released resources")
-	flag.BoolVar(&includeHiddenInProdFlag, "include-hidden-in-prod", false, "Deprecated alias for --env dev")
+	flag.StringVar(&envFlag, "env", codespec.DefaultTargetEnv, "Environment generation targets for x-xgen-hidden-env filtering (default: prod). A non-prod value (e.g. dev, for early development against the cloud-dev spec or unfiltered MMS specs) includes elements hidden for prod; never use for released resources")
 	flag.Parse()
-	if includeHiddenInProdFlag {
-		envFlag = "dev" // temporary alias, removed once the Makefile/docs move to --env
-	}
 
 	step, err = parseStep(stepFlag)
 	if err != nil {
@@ -104,7 +96,7 @@ func runSteps(step, resourceName *string, resourceTier *codespec.ResourceTier, t
 
 func writeResourceModels(resourceName *string, resourceTier *codespec.ResourceTier, targetEnv string) error {
 	var opts []codespec.Option
-	if targetEnv != prodEnvDefault {
+	if targetEnv != codespec.DefaultTargetEnv {
 		opts = append(opts, codespec.WithTargetEnv(targetEnv))
 	}
 	model, err := codespec.ToCodeSpecModel(SpecFilePath, ConfigPath, resourceName, resourceTier, opts...)

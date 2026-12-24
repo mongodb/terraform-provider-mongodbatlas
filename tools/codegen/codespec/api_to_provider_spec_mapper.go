@@ -46,12 +46,12 @@ func ToCodeSpecModel(atlasAdminAPISpecFilePath, configPath string, resourceName 
 	// the single defaulting point for the target environment: an empty value (unset or set
 	// explicitly) means the default "prod" behavior, never a partial silent hide.
 	if conversionOpts.TargetEnv == "" {
-		conversionOpts.TargetEnv = prodEnvironment
+		conversionOpts.TargetEnv = DefaultTargetEnv
 	}
 	if resourceName != nil {
 		conversionOpts.ResourceName = *resourceName
 	}
-	if conversionOpts.TargetEnv != prodEnvironment {
+	if conversionOpts.TargetEnv != DefaultTargetEnv {
 		log.Printf("[WARN] Target environment is %q: elements hidden in prod are included in the generated models; never use these models for released resources", conversionOpts.TargetEnv)
 	}
 
@@ -313,9 +313,9 @@ func waitConfigToModel(waitConfig *config.Wait) *Wait {
 	}
 }
 
-// pathParamsToAttributes converts path parameters to attributes. With the safeguard on (default),
-// a path parameter hidden in prod cannot be dropped (the URL keeps `{param}`), so generation fails.
-// With include-hidden-in-prod enabled, the parameter is kept and logged.
+// pathParamsToAttributes converts path parameters to attributes. With the default target env
+// (prod), a path parameter hidden in prod cannot be dropped (the URL keeps `{param}`), so it fails
+// generation instead of being skipped. With a non-prod target env, the parameter is kept and logged.
 func pathParamsToAttributes(createOp *high.Operation, opts *conversionOptions) (Attributes, error) {
 	pathParams := createOp.Parameters
 
@@ -338,7 +338,7 @@ func pathParamsToAttributes(createOp *high.Operation, opts *conversionOptions) (
 		}
 		// with a non-prod target environment, elements hidden in prod are included on purpose;
 		// log each one so it stays visible what is being generated beyond the public spec.
-		if opts.TargetEnv != prodEnvironment && s.IsHiddenForEnv(prodEnvironment) {
+		if opts.TargetEnv != DefaultTargetEnv && s.IsHiddenForEnv(DefaultTargetEnv) {
 			log.Printf("[INFO] Including path parameter %q of resource %s: hidden in prod environment but target environment is %q", param.Name, opts.ResourceName, opts.TargetEnv)
 		}
 
@@ -381,7 +381,7 @@ func queryParamsToAttributes(op *high.Operation, opts *conversionOptions) (Attri
 		}
 		// with a non-prod target environment, elements hidden in prod are included on purpose;
 		// log each one so it stays visible what is being generated beyond the public spec.
-		if opts.TargetEnv != prodEnvironment && s.IsHiddenForEnv(prodEnvironment) {
+		if opts.TargetEnv != DefaultTargetEnv && s.IsHiddenForEnv(DefaultTargetEnv) {
 			log.Printf("[INFO] Including query parameter %q of resource %s: hidden in prod environment but target environment is %q", param.Name, opts.ResourceName, opts.TargetEnv)
 		}
 
@@ -510,7 +510,7 @@ func extractOp(paths *high.Paths, apiOp *config.APIOperation, opts *conversionOp
 	if op != nil && operationIsHiddenInEnv(op, opts.TargetEnv) {
 		return nil, fmt.Errorf("operation %q of resource %s is hidden in %q environment per %s extension", op.OperationId, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey)
 	}
-	if op != nil && opts.TargetEnv != prodEnvironment && operationIsHiddenInEnv(op, prodEnvironment) {
+	if op != nil && opts.TargetEnv != DefaultTargetEnv && operationIsHiddenInEnv(op, DefaultTargetEnv) {
 		log.Printf("[INFO] Including operation %q of resource %s: hidden in prod environment but target environment is %q", op.OperationId, opts.ResourceName, opts.TargetEnv)
 	}
 

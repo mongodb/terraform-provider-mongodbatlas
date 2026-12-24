@@ -32,8 +32,10 @@ const hiddenEnvExtensionKey = "x-xgen-hidden-env"
 // xgenExtensionPrefix matches every x-xgen-* vendor extension key.
 const xgenExtensionPrefix = "x-xgen-"
 
-// prodEnvironment is the environment name whose hidden properties must not leak into the provider.
-const prodEnvironment = "prod"
+// DefaultTargetEnv is the environment the Terraform provider targets and the default of the
+// codegen target-env option: elements hidden in this environment per x-xgen-hidden-env are not
+// generated, and generation fails for elements that cannot be dropped (path params, operations).
+const DefaultTargetEnv = "prod"
 
 // yamlStrTag is the YAML tag of string scalars, used to reject non-string envs values.
 const yamlStrTag = "!!str"
