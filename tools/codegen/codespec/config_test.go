@@ -2216,13 +2216,14 @@ func TestApplyTransformationsToResource_DiscriminatorDefault(t *testing.T) {
 
 	t.Run("config fallback naming a missing mapping key fails generation", func(t *testing.T) {
 		res := nestedDiscriminatorResource(codespec.Optional)
+		res.Name = "nested_default_test"
 		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
 			"auth_type": {DiscriminatorDefault: "MISSING"},
 		}}}
 		err := codespec.ApplyTransformationsToResource(cfg, res)
 
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "is not a mapping key")
+		assert.Contains(t, err.Error(), `discriminator_default "MISSING" on "nested_default_test: auth_type" is not a mapping key (known: HEADER, OAUTH2)`)
 	})
 
 	t.Run("pruning the default variant drops the spec default", func(t *testing.T) {
