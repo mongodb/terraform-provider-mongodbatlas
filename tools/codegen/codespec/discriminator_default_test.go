@@ -24,18 +24,18 @@ func TestBuildDiscriminator_DefaultMapping(t *testing.T) {
 	}
 
 	t.Run("valid default is kept", func(t *testing.T) {
-		disc := buildDiscriminator(nil, nil, discExtension("authType", "HEADER", mapping))
+		disc := buildDiscriminator(testConversionOpts(), nil, discExtension("authType", "HEADER", mapping))
 		assert.Equal(t, "HEADER", disc.DefaultMapping)
 	})
 
 	t.Run("default naming no mapping key is dropped", func(t *testing.T) {
-		disc := buildDiscriminator(nil, nil, discExtension("authType", "MISSING", mapping))
+		disc := buildDiscriminator(testConversionOpts(), nil, discExtension("authType", "MISSING", mapping))
 		assert.Empty(t, disc.DefaultMapping)
 		assert.Len(t, disc.Mapping, 2, "the mapping itself is unaffected")
 	})
 
 	t.Run("no default stays empty", func(t *testing.T) {
-		disc := buildDiscriminator(nil, nil, discExtension("authType", "", mapping))
+		disc := buildDiscriminator(testConversionOpts(), nil, discExtension("authType", "", mapping))
 		assert.Empty(t, disc.DefaultMapping)
 	})
 
@@ -51,7 +51,7 @@ func TestBuildDiscriminator_DefaultMapping(t *testing.T) {
 			},
 			"S3": {Properties: []string{"bucket", "type"}, Required: []string{"bucket"}},
 		})
-		disc := buildDiscriminator(nil, nil, parent)
+		disc := buildDiscriminator(testConversionOpts(), nil, parent)
 		assert.Empty(t, disc.DefaultMapping, "root has no default")
 		nested := disc.Mapping["OTEL"].Discriminator
 		assert.NotNil(t, nested)

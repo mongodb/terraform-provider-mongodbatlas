@@ -220,8 +220,8 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 		updateRequest:    updateRequestAttributes,
 		createResponse:   createResponseAttributes,
 		readResponse:     readResponseAttributes,
-	})
-	rootDiscriminator := MergeDiscriminators(requestDisc, responseDisc, true)
+	}, name)
+	rootDiscriminator := MergeDiscriminators(requestDisc, responseDisc, true, name)
 
 	var schema *Schema
 	if createOp != nil || readOp != nil || updateOp != nil {

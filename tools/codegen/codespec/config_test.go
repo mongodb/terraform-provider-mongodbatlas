@@ -2246,4 +2246,62 @@ func TestApplyTransformationsToResource_DiscriminatorDefault(t *testing.T) {
 
 		assert.Empty(t, ds.Singular.Discriminator.Mapping["OTEL"].Discriminator.DefaultMapping)
 	})
+
+	t.Run("override on a path that is no discriminator selector fails generation", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		res.Name = "nested_default_test"
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"typo_type": {DiscriminatorDefault: "HEADER"},
+		}}}
+		err := codespec.ApplyTransformationsToResource(cfg, res)
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `nested_default_test: discriminator_default set on "typo_type", which is not a discriminator selector`)
+	})
+
+	t.Run("override on a valid selector does not fail generation", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"auth_type": {DiscriminatorDefault: "HEADER"},
+		}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+	})
+
+	t.Run("override on a nested-object selector matches by its full path", func(t *testing.T) {
+		strAttr := func(api string) codespec.Attribute {
+			return codespec.Attribute{
+				TFSchemaName: stringcase.ToSnakeCase(api), TFModelName: stringcase.Capitalize(api), APIName: api,
+				ComputedOptionalRequired: codespec.Optional, String: &codespec.StringAttribute{},
+			}
+		}
+		res := &codespec.Resource{
+			Schema: &codespec.Schema{
+				Attributes: codespec.Attributes{
+					{
+						TFSchemaName: "config", TFModelName: "Config", APIName: "config",
+						ComputedOptionalRequired: codespec.Optional,
+						SingleNested: &codespec.SingleNestedAttribute{
+							NestedObject: codespec.NestedAttributeObject{
+								Discriminator: &codespec.Discriminator{
+									PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+									Mapping: map[string]codespec.DiscriminatorType{
+										"HEADER": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")}},
+										"OAUTH2": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("tokenUrl")}},
+									},
+								},
+								Attributes: codespec.Attributes{strAttr("authType"), strAttr("headers")},
+							},
+						},
+					},
+				},
+			},
+			Operations: codespec.APIOperations{Create: &codespec.APIOperation{}, Read: &codespec.APIOperation{}},
+		}
+		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
+			"config.auth_type": {DiscriminatorDefault: "HEADER"},
+		}}}
+		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+
+		assert.Equal(t, "HEADER", res.Schema.Attributes[0].SingleNested.NestedObject.Discriminator.DefaultMapping)
+	})
 }
