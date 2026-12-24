@@ -5,6 +5,7 @@ import (
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/codespec"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestShouldSkipDiscriminator(t *testing.T) {
@@ -171,4 +172,61 @@ func TestMergeDiscriminators_NewVariantFromResponse(t *testing.T) {
 	assert.Equal(t, []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("attrA")}, result.Mapping["TypeA"].Required)
 	assert.Equal(t, []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("attrB")}, result.Mapping["TypeB"].Allowed)
 	assert.Empty(t, result.Mapping["TypeB"].Required)
+}
+
+func nestedDisc(propertyName string, mapping map[string]codespec.DiscriminatorType) *codespec.Discriminator {
+	return &codespec.Discriminator{PropertyName: codespec.NewDiscriminatorAttrName(propertyName), Mapping: mapping}
+}
+
+func attrs(names ...string) []codespec.DiscriminatorAttrName {
+	out := make([]codespec.DiscriminatorAttrName, len(names))
+	for i, n := range names {
+		out[i] = codespec.NewDiscriminatorAttrName(n)
+	}
+	return out
+}
+
+func TestMergeDiscriminators_Nested(t *testing.T) {
+	request := nestedDisc("type", map[string]codespec.DiscriminatorType{
+		"OTEL": {
+			Allowed: attrs("authType", "headers"),
+			Discriminator: nestedDisc("authType", map[string]codespec.DiscriminatorType{
+				"HEADER": {Allowed: attrs("headers"), Required: attrs("headers")},
+				"OAUTH2": {Allowed: attrs("oauthConfig"), Required: attrs("oauthConfig")},
+			}),
+		},
+	})
+	response := nestedDisc("type", map[string]codespec.DiscriminatorType{
+		"OTEL": {
+			Allowed: attrs("authType", "headers", "readOnlyAttr"),
+			Discriminator: nestedDisc("authType", map[string]codespec.DiscriminatorType{
+				"HEADER": {Allowed: attrs("headers", "headersSetAt")},
+				"OAUTH2": {Allowed: attrs("oauthConfig")},
+			}),
+		},
+	})
+
+	t.Run("request then response: allowed union, required from request only", func(t *testing.T) {
+		got := codespec.MergeDiscriminators(request, response, true).Mapping["OTEL"].Discriminator
+		require.NotNil(t, got)
+		assert.Equal(t, attrs("headers", "headersSetAt"), got.Mapping["HEADER"].Allowed)
+		assert.Equal(t, attrs("headers"), got.Mapping["HEADER"].Required)
+		assert.Equal(t, attrs("oauthConfig"), got.Mapping["OAUTH2"].Required)
+	})
+
+	t.Run("response only: nested required cleared", func(t *testing.T) {
+		got := codespec.MergeDiscriminators(nil, request, true).Mapping["OTEL"].Discriminator
+		require.NotNil(t, got)
+		assert.Equal(t, attrs("headers"), got.Mapping["HEADER"].Allowed)
+		assert.Empty(t, got.Mapping["HEADER"].Required)
+	})
+
+	t.Run("nested only on one side is kept", func(t *testing.T) {
+		noNested := nestedDisc("type", map[string]codespec.DiscriminatorType{"OTEL": {Allowed: attrs("authType")}})
+		got := codespec.MergeDiscriminators(noNested, request, false).Mapping["OTEL"].Discriminator
+		require.NotNil(t, got)
+		assert.Equal(t, attrs("oauthConfig"), got.Mapping["OAUTH2"].Required)
+		got = codespec.MergeDiscriminators(request, noNested, true).Mapping["OTEL"].Discriminator
+		require.NotNil(t, got)
+	})
 }

@@ -47,8 +47,12 @@ type DiscriminatorExtension struct {
 }
 
 type DiscriminatorExtensionType struct {
-	Properties []string `yaml:"properties,omitempty"`
-	Required   []string `yaml:"required,omitempty"`
+	// Discriminator is an optional nested discriminator scoped to this variant, declared as
+	// x-xgen-discriminator.mapping.<value>.discriminator in the spec. Its propertyName must be
+	// one of Properties because it discriminates a sibling attribute of the same object.
+	Discriminator *DiscriminatorExtension `yaml:"discriminator,omitempty"`
+	Properties    []string                `yaml:"properties,omitempty"`
+	Required      []string                `yaml:"required,omitempty"`
 }
 
 type APISpecSchema struct {
