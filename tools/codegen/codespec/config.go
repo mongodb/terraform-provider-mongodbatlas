@@ -52,16 +52,40 @@ func ApplyTransformationsToDataSources(dsConfig *config.DataSources, ds *DataSou
 	if ds == nil {
 		return nil
 	}
+	if err := rejectDiscriminatorDefaultOverrides(dsConfig.SchemaOptions.Overrides, "singular"); err != nil {
+		return err
+	}
 	if err := applyDSSchemaTransformations(dsConfig.SchemaOptions, ds.Singular); err != nil {
 		return fmt.Errorf("failed to apply transformations for singular data source: %w", err)
 	}
 	pluralOptions := dsConfig.SchemaOptions
 	pluralOptions.Overrides = pluralOverrides(dsConfig.SchemaOptions.Overrides, dsConfig.PluralOverrides)
+	if err := rejectDiscriminatorDefaultOverrides(pluralOptions.Overrides, "plural"); err != nil {
+		return err
+	}
 	if err := applyDSSchemaTransformations(pluralOptions, ds.Plural); err != nil {
 		return fmt.Errorf("failed to apply transformations for plural data source: %w", err)
 	}
 	applyAliasToPathParams(&ds.Operations, dsConfig.SchemaOptions.Aliases)
 	return nil
+}
+
+// rejectDiscriminatorDefaultOverrides fails generation when a data source override sets
+// discriminator_default: data sources emit no discriminator validation, so the option (which applies
+// to resources only) would silently do nothing, and a config override that does nothing must be loud.
+func rejectDiscriminatorDefaultOverrides(overrides map[string]config.Override, surface string) error {
+	var paths []string
+	for path := range overrides {
+		if overrides[path].DiscriminatorDefault != "" {
+			paths = append(paths, path)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	slices.Sort(paths)
+	return fmt.Errorf("discriminator_default set on %q in the %s data source overrides: the option applies to resources only (data sources emit no discriminator validation)",
+		strings.Join(paths, ", "), surface)
 }
 
 func applyDSSchemaTransformations(schemaOptions config.SchemaOptions, schema *Schema) error {

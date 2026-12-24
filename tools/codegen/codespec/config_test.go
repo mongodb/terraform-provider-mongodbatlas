@@ -2236,15 +2236,17 @@ func TestApplyTransformationsToResource_DiscriminatorDefault(t *testing.T) {
 		assert.NotContains(t, res.Schema.Discriminator.Mapping, "OTEL")
 	})
 
-	t.Run("data sources are unaffected", func(t *testing.T) {
+	t.Run("data sources fail generation on discriminator_default", func(t *testing.T) {
 		res := nestedDiscriminatorResource(codespec.Optional)
 		ds := &codespec.DataSources{Singular: res.Schema}
 		cfg := &config.DataSources{SchemaOptions: config.SchemaOptions{Overrides: map[string]config.Override{
 			"auth_type": {DiscriminatorDefault: "HEADER"},
 		}}}
-		require.NoError(t, codespec.ApplyTransformationsToDataSources(cfg, ds))
+		err := codespec.ApplyTransformationsToDataSources(cfg, ds)
 
-		assert.Empty(t, ds.Singular.Discriminator.Mapping["OTEL"].Discriminator.DefaultMapping)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `discriminator_default set on "auth_type" in the singular data source overrides`)
+		assert.Contains(t, err.Error(), "applies to resources only")
 	})
 
 	t.Run("override on a path that is no discriminator selector fails generation", func(t *testing.T) {
