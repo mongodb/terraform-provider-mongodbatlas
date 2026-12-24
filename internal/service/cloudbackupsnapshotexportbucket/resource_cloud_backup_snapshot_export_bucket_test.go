@@ -195,70 +195,10 @@ func importStateIDFunc(resourceName string) resource.ImportStateIdFunc {
 }
 
 func configAWSBasic(projectID, bucketName, policyName, roleName string) string {
-	return acc.ConfigAWSProviderWithTags() + fmt.Sprintf(`
-    resource "aws_iam_role_policy" "test_policy" {
-        name = %[3]q
-        role = aws_iam_role.test_role.id
-
-        policy = <<-EOF
-        {
-            "Version": "2012-10-17",
-            "Statement": [
-            {
-                "Effect": "Allow",
-                "Action": "s3:GetBucketLocation",
-                "Resource": "arn:aws:s3:::%[2]s"
-            },
-            {
-                "Effect": "Allow",
-                "Action": "s3:PutObject",
-                "Resource": "arn:aws:s3:::%[2]s/*"
-            }]
-        }
-        EOF
-      }
-
-      resource "aws_iam_role" "test_role" {
-        name = %[4]q
-
-        assume_role_policy = <<EOF
-      {
-        "Version": "2012-10-17",
-        "Statement": [
-          {
-            "Effect": "Allow",
-            "Principal": {
-              "AWS": "${mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_aws_account_arn}"
-            },
-            "Action": "sts:AssumeRole",
-            "Condition": {
-              "StringEquals": {
-                "sts:ExternalId": "${mongodbatlas_cloud_provider_access_setup.setup_only.aws_config[0].atlas_assumed_role_external_id}"
-              }
-            }
-          }
-        ]
-      }
-      EOF
-      }
-
-      resource "mongodbatlas_cloud_provider_access_setup" "setup_only" {
-        project_id    = %[1]q
-        provider_name = "AWS"
-      }
-
-      resource "mongodbatlas_cloud_provider_access_authorization" "auth_role" {
-       project_id = %[1]q
-       role_id    = mongodbatlas_cloud_provider_access_setup.setup_only.role_id
-
-       aws {
-         iam_assumed_role_arn = aws_iam_role.test_role.arn
-       }
-      }
-
-
+	projectIDExpr := fmt.Sprintf("%q", projectID)
+	return acc.ConfigAWSProviderWithTags() + acc.ConfigAWSExportBucketAccess(projectIDExpr, bucketName, roleName, policyName) + fmt.Sprintf(`
         resource "mongodbatlas_cloud_backup_snapshot_export_bucket" "test" {
-            project_id     = %[1]q
+            project_id     = %[1]s
             iam_role_id    = mongodbatlas_cloud_provider_access_authorization.auth_role.role_id
             bucket_name    = %[2]q
             cloud_provider = "AWS"
@@ -272,7 +212,7 @@ func configAWSBasic(projectID, bucketName, policyName, roleName string) string {
         data "mongodbatlas_cloud_backup_snapshot_export_buckets" "test" {
             project_id   =  mongodbatlas_cloud_backup_snapshot_export_bucket.test.project_id
         }
-    `, projectID, bucketName, policyName, roleName)
+    `, projectIDExpr, bucketName)
 }
 
 func configAzureBasic(projectID, atlasAzureAppID, servicePrincipalID, tenantID, bucketName, serviceURL string) string {
