@@ -2816,4 +2816,10 @@ func TestConvertToProviderSpec_nestedDiscriminator(t *testing.T) {
 	// lists the same way it is dropped from the parent-level lists and from the schema attributes.
 	assert.NotContains(t, names(otel.Allowed), "debug_headers")
 	assert.NotContains(t, names(nested.Mapping["HEADER"].Allowed), "debug_headers")
+
+	// logstash_type is hidden in prod, so the nested discriminator declared on it is dropped
+	// entirely: the generated schema would not contain the selector attribute.
+	logstash := disc.Mapping["LOGSTASH"]
+	assert.Nil(t, logstash.Discriminator)
+	assert.Equal(t, []string{"host"}, names(logstash.Allowed))
 }

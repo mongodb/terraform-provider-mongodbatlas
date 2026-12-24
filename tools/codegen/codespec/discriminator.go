@@ -75,7 +75,7 @@ func buildDiscriminator(opts *conversionOptions, schema *APISpecSchema, xGenDisc
 			required = append(required, NewDiscriminatorAttrName(prop))
 		}
 
-		nested := extractNestedDiscriminator(opts, schema, variantType)
+		nested := extractNestedDiscriminator(opts, schema, xGenDisc, discriminatorValue, variantType)
 		if nested != nil {
 			// Attributes that only apply to some nested variant are conditional on the nested value,
 			// so they can't be unconditionally required by the parent variant. They must stay allowed
@@ -108,14 +108,23 @@ func buildDiscriminator(opts *conversionOptions, schema *APISpecSchema, xGenDisc
 }
 
 // extractNestedDiscriminator builds the discriminator scoped to one variant of a parent discriminator.
-// The nested property must be one of the variant's properties (it is a sibling attribute of the same object),
-// otherwise the nested declaration is ignored with a warning. Returns nil when it is not actionable.
-func extractNestedDiscriminator(opts *conversionOptions, schema *APISpecSchema, variant DiscriminatorExtensionType) *Discriminator {
+// The nested property must be one of the variant's properties (it is a sibling attribute of the same
+// object) and must not be hidden in the target environment (x-xgen-hidden-env), otherwise the nested
+// declaration is ignored with a warning: the validator and generated schema must never reference an
+// attribute that is not generated. Returns nil when it is not actionable.
+func extractNestedDiscriminator(opts *conversionOptions, schema *APISpecSchema, parent *DiscriminatorExtension, discriminatorValue string, variant DiscriminatorExtensionType) *Discriminator {
 	if variant.Discriminator == nil {
 		return nil
 	}
-	if !slices.Contains(variant.Properties, variant.Discriminator.PropertyName) {
-		log.Printf("[WARN] nested discriminator property %q is not among the variant properties, ignoring it", variant.Discriminator.PropertyName)
+	propertyName := variant.Discriminator.PropertyName
+	if isPropertyHiddenForEnv(opts, schema, propertyName) {
+		log.Printf("[WARN] Ignoring nested discriminator %q of resource %s: property hidden in the %q environment per %s (variant %q of discriminator %q)",
+			propertyName, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey, discriminatorValue, parent.PropertyName)
+		return nil
+	}
+	if !slices.Contains(variant.Properties, propertyName) {
+		log.Printf("[WARN] Ignoring nested discriminator %q of resource %s: property is not among the properties of variant %q of discriminator %q",
+			propertyName, opts.ResourceName, discriminatorValue, parent.PropertyName)
 		return nil
 	}
 	return buildDiscriminator(opts, schema, variant.Discriminator)
@@ -157,7 +166,7 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 		merged.Mapping[key] = DiscriminatorType{
 			Allowed:       slices.Clone(variant.Allowed),
 			Required:      slices.Clone(variant.Required),
-			Discriminator: variant.Discriminator,
+			Discriminator: cloneDiscriminator(variant.Discriminator),
 		}
 	}
 
@@ -188,6 +197,26 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 	}
 
 	return merged
+}
+
+// cloneDiscriminator returns a deep copy of disc, so later in-place mutations of the merged model
+// (e.g. applyAliasesToDiscriminator) cannot leak into the source discriminators.
+func cloneDiscriminator(disc *Discriminator) *Discriminator {
+	if disc == nil {
+		return nil
+	}
+	mapping := make(map[string]DiscriminatorType, len(disc.Mapping))
+	for key, variant := range disc.Mapping {
+		mapping[key] = DiscriminatorType{
+			Allowed:       slices.Clone(variant.Allowed),
+			Required:      slices.Clone(variant.Required),
+			Discriminator: cloneDiscriminator(variant.Discriminator),
+		}
+	}
+	return &Discriminator{
+		PropertyName: disc.PropertyName,
+		Mapping:      mapping,
+	}
 }
 
 // isReadOnlyProperty checks whether a property (by its camelCase API name) is readOnly in the schema.

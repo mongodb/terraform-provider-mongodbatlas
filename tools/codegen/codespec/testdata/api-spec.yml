@@ -1889,6 +1889,13 @@ components:
           enum: [HEADER, OAUTH2]
         headers:
           type: string
+        host:
+          type: string
+        logstashType:
+          # hidden in prod: its nested discriminator must be dropped along with it
+          type: string
+          x-xgen-hidden-env:
+            envs: prod
         debugHeaders:
           # hidden in prod: must be dropped from the parent and nested discriminator lists
           type: string
@@ -1919,6 +1926,14 @@ components:
                 OAUTH2:
                   properties: [oauthConfig, authType]
                   required: [oauthConfig]
+          LOGSTASH:
+            properties: [host, logstashType, type]
+            discriminator:
+              propertyName: logstashType
+              mapping:
+                TCP:
+                  properties: [host, logstashType]
+                  required: [host]
     LogSinkResponse:
       type: object
       description: Log sink with a nested discriminator
@@ -1935,6 +1950,13 @@ components:
           enum: [HEADER, OAUTH2]
         headers:
           type: string
+        host:
+          type: string
+        logstashType:
+          # hidden in prod: its nested discriminator must be dropped along with it
+          type: string
+          x-xgen-hidden-env:
+            envs: prod
         debugHeaders:
           # hidden in prod: must be dropped from the parent and nested discriminator lists
           type: string
@@ -1965,6 +1987,14 @@ components:
                 OAUTH2:
                   properties: [oauthConfig, authType]
                   required: [oauthConfig]
+          LOGSTASH:
+            properties: [host, logstashType, type]
+            discriminator:
+              propertyName: logstashType
+              mapping:
+                TCP:
+                  properties: [host, logstashType]
+                  required: [host]
     TagsAndLabels:
       type: object
       properties:
