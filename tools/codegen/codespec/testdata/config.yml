@@ -319,6 +319,20 @@ resources:
     move_state:
       source_resources: ["test_resource"]
 
+  test_nested_discriminator_resource:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: POST
+    update:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: PATCH
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/logSink
+      method: DELETE
+
   test_resource_deprecated:
     deprecation_message: "This resource is deprecated. Please use test_resource_new resource instead."
     read:
