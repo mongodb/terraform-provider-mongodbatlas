@@ -35,7 +35,7 @@ jobs:
                 }
               ]
             }
-      - uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c
+      - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe
         with:
           header: pr-title-slack-doc
           append: true
