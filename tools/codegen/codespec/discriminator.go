@@ -22,7 +22,7 @@ func NewDiscriminatorAttrName(apiName string) DiscriminatorAttrName {
 // It converts API property names (camelCase) to TF schema names (snake_case),
 // excludes the discriminator property itself from variant mappings,
 // filters readOnly properties from the required list (keeping them in allowed),
-// and excludes properties hidden in prod (x-xgen-hidden-env) from both lists.
+// and excludes properties hidden in the target environment (x-xgen-hidden-env, default prod) from both lists.
 //
 // Returns nil when the discriminator does not provide actionable per-variant metadata
 // for Terraform. This includes cases where all variant mappings have empty allowed
@@ -51,7 +51,7 @@ func extractDiscriminator(opts *conversionOptions, schema *APISpecSchema) *Discr
 			if prop == xGenDisc.PropertyName {
 				continue
 			}
-			if isPropertyHiddenInProd(opts, schema, prop) {
+			if isPropertyHiddenForEnv(opts, schema, prop) {
 				continue
 			}
 			allowed = append(allowed, NewDiscriminatorAttrName(prop))
@@ -61,7 +61,7 @@ func extractDiscriminator(opts *conversionOptions, schema *APISpecSchema) *Discr
 			if prop == xGenDisc.PropertyName {
 				continue
 			}
-			if isPropertyHiddenInProd(opts, schema, prop) {
+			if isPropertyHiddenForEnv(opts, schema, prop) {
 				continue
 			}
 			if isReadOnlyProperty(schema, prop) {
@@ -165,15 +165,11 @@ func isReadOnlyProperty(schema *APISpecSchema, apiPropertyName string) bool {
 	return false
 }
 
-// isPropertyHiddenInProd checks whether a property (by its camelCase API name) is hidden in prod
-// per the x-xgen-hidden-env extension, so discriminator mapping lists stay consistent with the
-// attributes actually generated. Properties that cannot be resolved are treated as visible.
-// With include-hidden-in-prod enabled, nothing is pruned since hidden properties are generated.
-func isPropertyHiddenInProd(opts *conversionOptions, schema *APISpecSchema, apiPropertyName string) bool {
-	if opts.IncludeHiddenInProd {
-		return false
-	}
-
+// isPropertyHiddenForEnv checks whether a property (by its camelCase API name) is hidden in the
+// environment generation targets for (default "prod") per the x-xgen-hidden-env extension, so
+// discriminator mapping lists stay consistent with the attributes actually generated. Properties
+// that cannot be resolved are treated as visible.
+func isPropertyHiddenForEnv(opts *conversionOptions, schema *APISpecSchema, apiPropertyName string) bool {
 	if schema == nil || schema.Schema == nil || schema.Schema.Properties == nil {
 		return false
 	}
@@ -182,7 +178,7 @@ func isPropertyHiddenInProd(opts *conversionOptions, schema *APISpecSchema, apiP
 	if !ok {
 		return false
 	}
-	return proxyIsHiddenInProd(proxy)
+	return proxyIsHiddenForEnv(proxy, opts.TargetEnv)
 }
 
 // clearRequired returns a copy of the discriminator with all required lists emptied.

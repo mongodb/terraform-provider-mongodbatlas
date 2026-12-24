@@ -23,10 +23,13 @@ const (
 
 	StepModelGen = "model-gen"
 	StepCodeGen  = "code-gen"
+
+	// prodEnvDefault is the default target environment for x-xgen-hidden-env filtering.
+	prodEnvDefault = "prod"
 )
 
 func main() {
-	resourceName, resourceTier, step, includeHiddenInProd, err := getArgs()
+	resourceName, resourceTier, step, targetEnv, err := getArgs()
 	if err != nil {
 		log.Fatalf("[ERROR] Invalid arguments: %v", err)
 	}
@@ -39,31 +42,40 @@ func main() {
 	if step != nil {
 		log.Printf("Executing individual step: %s", *step)
 	}
+	if targetEnv != prodEnvDefault {
+		log.Printf("Target environment: %s", targetEnv)
+	}
 
-	if err := runSteps(step, resourceName, resourceTier, includeHiddenInProd); err != nil {
+	if err := runSteps(step, resourceName, resourceTier, targetEnv); err != nil {
 		log.Fatalf("[ERROR] Code generation failed: %v", err)
 	}
 }
 
-func getArgs() (resourceName *string, resourceTier *codespec.ResourceTier, step *string, includeHiddenInProd bool, err error) {
+func getArgs() (resourceName *string, resourceTier *codespec.ResourceTier, step *string, targetEnv string, err error) {
 	var resourceNameFlag string
 	var resourceTierFlag string
 	var stepFlag string
+	var envFlag string
+	var includeHiddenInProdFlag bool
 	flag.StringVar(&resourceNameFlag, "resource-name", "", "Generate models only for the specified resource name")
 	flag.StringVar(&resourceTierFlag, "resource-tier", "", "Generate models only for resources in the specified tier (prod|internal)")
 	flag.StringVar(&stepFlag, "step", "", "Run only one step: model-gen or code-gen (default runs both)")
-	flag.BoolVar(&includeHiddenInProd, "include-hidden-in-prod", false, "Generate schemas, properties, parameters and operations marked x-xgen-hidden-env for prod (for early development against dev or MMS specs; never use for released resources)")
+	flag.StringVar(&envFlag, "env", prodEnvDefault, "Environment generation targets for x-xgen-hidden-env filtering (default: prod). A non-prod value (e.g. dev, for early development against the cloud-dev spec or unfiltered MMS specs) includes elements hidden for prod; never use for released resources")
+	flag.BoolVar(&includeHiddenInProdFlag, "include-hidden-in-prod", false, "Deprecated alias for --env dev")
 	flag.Parse()
+	if includeHiddenInProdFlag {
+		envFlag = "dev" // temporary alias, removed once the Makefile/docs move to --env
+	}
 
 	step, err = parseStep(stepFlag)
 	if err != nil {
-		return nil, nil, nil, false, err
+		return nil, nil, nil, "", err
 	}
 	resourceTier, err = codespec.ParseResourceTier(resourceTierFlag)
 	if err != nil {
-		return nil, nil, nil, false, err
+		return nil, nil, nil, "", err
 	}
-	return conversion.StringPtr(resourceNameFlag), resourceTier, step, includeHiddenInProd, nil
+	return conversion.StringPtr(resourceNameFlag), resourceTier, step, envFlag, nil
 }
 
 func parseStep(step string) (*string, error) {
@@ -78,9 +90,9 @@ func parseStep(step string) (*string, error) {
 	}
 }
 
-func runSteps(step, resourceName *string, resourceTier *codespec.ResourceTier, includeHiddenInProd bool) error {
+func runSteps(step, resourceName *string, resourceTier *codespec.ResourceTier, targetEnv string) error {
 	if step == nil || *step == StepModelGen {
-		if err := writeResourceModels(resourceName, resourceTier, includeHiddenInProd); err != nil {
+		if err := writeResourceModels(resourceName, resourceTier, targetEnv); err != nil {
 			return err
 		}
 	}
@@ -90,10 +102,10 @@ func runSteps(step, resourceName *string, resourceTier *codespec.ResourceTier, i
 	return nil
 }
 
-func writeResourceModels(resourceName *string, resourceTier *codespec.ResourceTier, includeHiddenInProd bool) error {
+func writeResourceModels(resourceName *string, resourceTier *codespec.ResourceTier, targetEnv string) error {
 	var opts []codespec.Option
-	if includeHiddenInProd {
-		opts = append(opts, codespec.WithIncludeHiddenInProd())
+	if targetEnv != prodEnvDefault {
+		opts = append(opts, codespec.WithTargetEnv(targetEnv))
 	}
 	model, err := codespec.ToCodeSpecModel(SpecFilePath, ConfigPath, resourceName, resourceTier, opts...)
 	if err != nil {

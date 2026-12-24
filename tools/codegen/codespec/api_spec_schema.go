@@ -254,6 +254,13 @@ func splitEnvTokens(value string) []string {
 // matches by substring containment: tokens equal to the environment hide silently, tokens that
 // only contain it (e.g. a future `prod-eu`) hide with a [WARN] about the inexact match.
 func hiddenEnvTokensMatch(tokens []string, env string) bool {
+	// defensive guard: strings.Contains(x, "") is always true, so an empty env would hide every
+	// element that carries any marker — a silent partial hide. The target env is defaulted to
+	// "prod" in ToCodeSpecModel (the only defaulting point); reaching the matcher empty is a bug
+	// and must fail loudly instead.
+	if env == "" {
+		panic(fmt.Sprintf("empty environment passed to the %s matcher", hiddenEnvExtensionKey))
+	}
 	for _, token := range tokens {
 		if token == env {
 			return true
@@ -270,7 +277,8 @@ func hiddenEnvTokensMatch(tokens []string, env string) bool {
 // x-xgen-hidden-env extension. The marker can sit on the property itself or on any schema reached
 // through an allOf/oneOf/anyOf composition branch (e.g. a `$ref` wrapper annotated by the upstream
 // environment filter), so composition branches are inspected too. A malformed marker fails closed:
-// the schema is treated as hidden and a [WARN] is logged.
+// the schema is treated as hidden and a [WARN] is logged. Callers pass the environment being
+// generated for (the default target is "prod").
 func (s *APISpecSchema) IsHiddenForEnv(env string) bool {
 	return schemaIsHiddenForEnv(s.Schema, env, map[*base.Schema]bool{})
 }
@@ -304,19 +312,13 @@ func schemaIsHiddenForEnv(schema *base.Schema, env string, visited map[*base.Sch
 	return false
 }
 
-// IsHiddenInProd reports whether the property is hidden in the production environment, the
-// environment the Terraform provider targets.
-func (s *APISpecSchema) IsHiddenInProd() bool {
-	return s.IsHiddenForEnv(prodEnvironment)
-}
-
-// proxyIsHiddenInProd evaluates hidden-ness on the raw schema proxy, before BuildSchema runs, so a
+// proxyIsHiddenForEnv evaluates hidden-ness on the raw schema proxy, before BuildSchema runs, so a
 // hidden property whose shape BuildSchema cannot infer is skipped instead of aborting generation.
 // A proxy that cannot be resolved at all returns false: BuildSchema surfaces the real error then.
-func proxyIsHiddenInProd(proxy *base.SchemaProxy) bool {
+func proxyIsHiddenForEnv(proxy *base.SchemaProxy, env string) bool {
 	raw, err := proxy.BuildSchema()
 	if err != nil {
 		return false
 	}
-	return schemaIsHiddenForEnv(raw, prodEnvironment, map[*base.Schema]bool{})
+	return schemaIsHiddenForEnv(raw, env, map[*base.Schema]bool{})
 }

@@ -266,12 +266,12 @@ components:
 
 	hiddenResult, err := codespec.BuildSchema(hiddenProp)
 	require.NoError(t, err)
-	assert.True(t, hiddenResult.IsHiddenInProd())
+	assert.True(t, hiddenResult.IsHiddenForEnv("prod"))
 
 	plainResult, err := codespec.BuildSchema(plainProp)
 	require.NoError(t, err)
 	assert.Equal(t, "string", plainResult.Type)
-	assert.False(t, plainResult.IsHiddenInProd(), "extension from hiddenWrapper must not leak into plainRef via the shared referenced schema")
+	assert.False(t, plainResult.IsHiddenForEnv("prod"), "extension from hiddenWrapper must not leak into plainRef via the shared referenced schema")
 }
 
 func TestGetXGenArraySemantic(t *testing.T) {

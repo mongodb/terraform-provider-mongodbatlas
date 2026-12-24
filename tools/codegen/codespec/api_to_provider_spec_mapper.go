@@ -19,20 +19,22 @@ const InternalResourceSuffix = "_api"
 
 // conversionOptions carries the settings threaded through the spec-to-codespec conversion.
 type conversionOptions struct {
-	ResourceName        string
-	IncludeHiddenInProd bool
+	ResourceName string
+	// TargetEnv is the environment generation targets for x-xgen-hidden-env filtering.
+	// Defaults to "prod"; any other value is an escape hatch for early development.
+	TargetEnv string
 }
 
 // Option customizes the behavior of ToCodeSpecModel.
 type Option func(*conversionOptions)
 
-// WithIncludeHiddenInProd keeps schemas, properties, parameters and operations annotated with
-// x-xgen-hidden-env for prod instead of dropping them or failing generation. Intended only for
-// early development against the cloud-dev spec or unfiltered MMS branch/PR specs; the default
-// (OFF) keeps the safeguard that keeps prod-hidden elements out of the provider.
-func WithIncludeHiddenInProd() Option {
+// WithTargetEnv sets the environment generation targets for the x-xgen-hidden-env filter, instead
+// of the default "prod". A non-prod value (e.g. `dev` for early development against the cloud-dev
+// spec or unfiltered MMS branch/PR specs) keeps elements hidden for prod; elements hidden for the
+// target environment are still dropped. Never use for released resources.
+func WithTargetEnv(env string) Option {
 	return func(o *conversionOptions) {
-		o.IncludeHiddenInProd = true
+		o.TargetEnv = env
 	}
 }
 
@@ -41,11 +43,16 @@ func ToCodeSpecModel(atlasAdminAPISpecFilePath, configPath string, resourceName 
 	for _, opt := range opts {
 		opt(conversionOpts)
 	}
+	// the single defaulting point for the target environment: an empty value (unset or set
+	// explicitly) means the default "prod" behavior, never a partial silent hide.
+	if conversionOpts.TargetEnv == "" {
+		conversionOpts.TargetEnv = prodEnvironment
+	}
 	if resourceName != nil {
 		conversionOpts.ResourceName = *resourceName
 	}
-	if conversionOpts.IncludeHiddenInProd {
-		log.Printf("[WARN] include-hidden-in-prod is enabled: schemas, properties, parameters and operations marked x-xgen-hidden-env for prod are being generated; never use for released resources")
+	if conversionOpts.TargetEnv != prodEnvironment {
+		log.Printf("[WARN] Target environment is %q: elements hidden in prod are included in the generated models; never use these models for released resources", conversionOpts.TargetEnv)
 	}
 
 	apiSpec, err := openapi.ParseAtlasAdminAPI(atlasAdminAPISpecFilePath)
@@ -323,15 +330,16 @@ func pathParamsToAttributes(createOp *high.Operation, opts *conversionOptions) (
 			continue
 		}
 
-		// skips parameters hidden in prod by the upstream x-xgen-hidden-env environment filter,
-		// same rule as properties: both prod and internal resources are generated from the
-		// public prod spec.
-		if s.IsHiddenInProd() {
-			if opts.IncludeHiddenInProd {
-				log.Printf("[INFO] Including path parameter %q of resource %s: hidden in prod environment per %s extension (include-hidden-in-prod enabled)", param.Name, opts.ResourceName, hiddenEnvExtensionKey)
-			} else {
-				return nil, fmt.Errorf("path parameter %q of resource %s is hidden in prod per %s extension and cannot be dropped from the URL", param.Name, opts.ResourceName, hiddenEnvExtensionKey)
-			}
+		// skips parameters hidden in the target environment by the upstream x-xgen-hidden-env
+		// environment filter, same rule as properties: both prod and internal resources are
+		// generated from the public prod spec.
+		if s.IsHiddenForEnv(opts.TargetEnv) {
+			return nil, fmt.Errorf("path parameter %q of resource %s is hidden in %q environment per %s extension and cannot be dropped from the URL", param.Name, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey)
+		}
+		// with a non-prod target environment, elements hidden in prod are included on purpose;
+		// log each one so it stays visible what is being generated beyond the public spec.
+		if opts.TargetEnv != prodEnvironment && s.IsHiddenForEnv(prodEnvironment) {
+			log.Printf("[INFO] Including path parameter %q of resource %s: hidden in prod environment but target environment is %q", param.Name, opts.ResourceName, opts.TargetEnv)
 		}
 
 		paramName := param.Name
@@ -364,16 +372,17 @@ func queryParamsToAttributes(op *high.Operation, opts *conversionOptions) (Attri
 			continue
 		}
 
-		// skips parameters hidden in prod by the upstream x-xgen-hidden-env environment filter,
-		// same rule as properties: both prod and internal resources are generated from the
-		// public prod spec.
-		if s.IsHiddenInProd() {
-			if opts.IncludeHiddenInProd {
-				log.Printf("[INFO] Including query parameter %q of resource %s: hidden in prod environment per %s extension (include-hidden-in-prod enabled)", param.Name, opts.ResourceName, hiddenEnvExtensionKey)
-			} else {
-				log.Printf("[WARN] Ignoring query parameter %q of resource %s: hidden in prod environment per %s extension", param.Name, opts.ResourceName, hiddenEnvExtensionKey)
-				continue
-			}
+		// skips parameters hidden in the target environment by the upstream x-xgen-hidden-env
+		// environment filter, same rule as properties: both prod and internal resources are
+		// generated from the public prod spec.
+		if s.IsHiddenForEnv(opts.TargetEnv) {
+			log.Printf("[WARN] Ignoring query parameter %q of resource %s: hidden in %q environment per %s extension", param.Name, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey)
+			continue
+		}
+		// with a non-prod target environment, elements hidden in prod are included on purpose;
+		// log each one so it stays visible what is being generated beyond the public spec.
+		if opts.TargetEnv != prodEnvironment && s.IsHiddenForEnv(prodEnvironment) {
+			log.Printf("[INFO] Including query parameter %q of resource %s: hidden in prod environment but target environment is %q", param.Name, opts.ResourceName, opts.TargetEnv)
 		}
 
 		paramName := param.Name
@@ -492,27 +501,27 @@ func extractOp(paths *high.Paths, apiOp *config.APIOperation, opts *conversionOp
 		return nil, err
 	}
 
-	// an operation hidden in prod by the upstream x-xgen-hidden-env environment filter cannot be
-	// dropped either (the resource needs it), so generation fails loudly instead of generating a
-	// resource that calls a non-public endpoint. Same rule for every resource tier: both prod and
-	// internal resources are generated from the public prod spec. With include-hidden-in-prod
-	// enabled (early development against dev or MMS specs), the operation is kept and logged.
-	if op != nil && operationIsHiddenInProd(op) {
-		if opts.IncludeHiddenInProd {
-			log.Printf("[INFO] Including operation %q of resource %s: hidden in prod environment per %s extension (include-hidden-in-prod enabled)", op.OperationId, opts.ResourceName, hiddenEnvExtensionKey)
-		} else {
-			return nil, fmt.Errorf("operation %q of resource %s is hidden in prod per %s extension", op.OperationId, opts.ResourceName, hiddenEnvExtensionKey)
-		}
+	// an operation hidden in the target environment by the upstream x-xgen-hidden-env environment
+	// filter cannot be dropped (the resource needs it), so generation fails loudly instead of
+	// generating a resource that calls a non-public endpoint. Same rule for every resource tier:
+	// both prod and internal resources are generated from the public prod spec. With a non-prod
+	// target environment (early development against dev or MMS specs), operations hidden in prod
+	// are kept and logged instead.
+	if op != nil && operationIsHiddenInEnv(op, opts.TargetEnv) {
+		return nil, fmt.Errorf("operation %q of resource %s is hidden in %q environment per %s extension", op.OperationId, opts.ResourceName, opts.TargetEnv, hiddenEnvExtensionKey)
+	}
+	if op != nil && opts.TargetEnv != prodEnvironment && operationIsHiddenInEnv(op, prodEnvironment) {
+		log.Printf("[INFO] Including operation %q of resource %s: hidden in prod environment but target environment is %q", op.OperationId, opts.ResourceName, opts.TargetEnv)
 	}
 
 	return op, nil
 }
 
-// operationIsHiddenInProd reports whether the operation is annotated with the
-// x-xgen-hidden-env extension hiding it in the prod environment, using the same `{envs: ...}`
+// operationIsHiddenInEnv reports whether the operation is annotated with the
+// x-xgen-hidden-env extension hiding it in the given environment, using the same `{envs: ...}`
 // shape as the schema-level extension. Only operation-level markers are checked: path-item-level
 // markers are not inspected (no such markers exist in the upstream spec today).
-func operationIsHiddenInProd(op *high.Operation) bool {
+func operationIsHiddenInEnv(op *high.Operation, env string) bool {
 	if op.Extensions == nil {
 		return false
 	}
@@ -522,10 +531,10 @@ func operationIsHiddenInProd(op *high.Operation) bool {
 	}
 	tokens, decodeOK := envTokensFromOperationNode(node)
 	if !decodeOK {
-		log.Printf("[WARN] Malformed %s extension on operation %q, treating it as hidden in prod (fail closed)", hiddenEnvExtensionKey, op.OperationId)
+		log.Printf("[WARN] Malformed %s extension on operation %q, treating it as hidden in %q (fail closed)", hiddenEnvExtensionKey, op.OperationId, env)
 		return true
 	}
-	return hiddenEnvTokensMatch(tokens, prodEnvironment)
+	return hiddenEnvTokensMatch(tokens, env)
 }
 
 // envTokensFromOperationNode decodes the x-xgen-hidden-env extension value on an operation.
