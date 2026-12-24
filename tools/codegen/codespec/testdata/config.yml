@@ -323,7 +323,17 @@ resources:
     schema:
       overrides:
         auth_type:
+          # Config override for the omitted-selector default; it wins over the spec's defaultMapping
+          # (same value here, so the effective default is HEADER either way). The `Defaults to
+          # "HEADER" when omitted.` wording on this attribute is generated from the model.
           discriminator_default: HEADER
+        # Described so each attribute renders as its own doc line and receives its true root
+        # prefix; undescribed lines following a described one are parsed as continuations by the
+        # doc post-processor and would inherit the previous attribute's grouping.
+        bucket:
+          description: "Name of the bucket to store log files."
+        endpoint:
+          description: "OpenTelemetry collector endpoint URL."
     read:
       path: /api/atlas/v2/groups/{groupId}/logSink
       method: GET
