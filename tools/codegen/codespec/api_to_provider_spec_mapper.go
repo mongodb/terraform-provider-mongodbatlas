@@ -174,12 +174,12 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 		updateRequest:    updateRequestAttributes,
 		createResponse:   createResponseAttributes,
 		readResponse:     readResponseAttributes,
-	})
+	}, name)
 	// The root discriminator merges the same sources in the same order as the attributes: request
 	// sources contribute required attributes, response sources only allowed ones.
-	rootDiscriminator := MergeDiscriminators(createRequestDisc, updateRequestDisc, false)
-	rootDiscriminator = MergeDiscriminators(rootDiscriminator, createResponseDisc, true)
-	rootDiscriminator = MergeDiscriminators(rootDiscriminator, readResponseDisc, true)
+	rootDiscriminator := MergeDiscriminators(createRequestDisc, updateRequestDisc, false, name)
+	rootDiscriminator = MergeDiscriminators(rootDiscriminator, createResponseDisc, true, name)
+	rootDiscriminator = MergeDiscriminators(rootDiscriminator, readResponseDisc, true, name)
 
 	var schema *Schema
 	if createOp != nil || readOp != nil || updateOp != nil {
