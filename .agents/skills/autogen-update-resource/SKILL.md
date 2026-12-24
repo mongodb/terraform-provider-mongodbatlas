@@ -24,7 +24,7 @@ Orchestrates incorporating an API spec change into an existing autogen resource:
    ```bash
    make autogen-update-api-spec              # prod
    make autogen-update-api-spec spec_source=<url-or-file>
-   - Run generation: `make autogen-generate-resources resource_name=<name>`. By default, fields marked `x-xgen-hidden-env` for prod are dropped; only for early development against dev or unfiltered MMS specs, add `include_hidden_in_prod=true` (never for released resources).
+   - Run generation: `make autogen-generate-resources resource_name=<name>`
    go build ./...
    ```
    Verify the diff only touches the expected generated files (schemas, model yaml, spec SHA), then run the post-generation schema review in `autogen-config` on the changed attributes.

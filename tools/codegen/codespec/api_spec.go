@@ -265,6 +265,17 @@ func getSchemaName(proxy *base.SchemaProxy, schema *base.Schema) string {
 
 // mergeExtensions copies the x-xgen-* (and other) extension entries from src onto dst so
 // annotations declared on an allOf wrapper survive the unwrap done by BuildSchema.
+//
+// Precedence for the same extension key: the wrapper (the reference site) wins over the referenced
+// component. This wrapper is the OpenAPI 3.0 `$ref`-sibling override idiom (single-ref `allOf`
+// wrapper), not `allOf` composition, so it must follow the same precedence already implemented for
+// the `description`/`nullable`/`readOnly` siblings in BuildSchema (outer overrides inner) —
+// otherwise one wrapper would be governed by two different rules. This does not affect the
+// x-xgen-hidden-env decision: hiding is evaluated on the RAW proxy before the unwrap
+// (proxyIsHiddenForEnv), which walks the allOf/oneOf/anyOf branches and sees both the wrapper and
+// the component markers regardless of merge order. Precedence only matters for the other x-xgen-*
+// annotations (e.g. x-xgen-array-semantic), and is pinned by TestBuildSchema_extensionMergePrecedence.
+//
 // The entries are collected into a fresh map: dst may share the referenced component schema's
 // extension map, and mutating it would leak the wrapper's extensions onto every other property
 // referencing the same component.

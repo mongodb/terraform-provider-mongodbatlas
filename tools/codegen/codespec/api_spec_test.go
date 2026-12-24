@@ -191,6 +191,47 @@ func TestBuildSchema(t *testing.T) {
 	}
 }
 
+func TestBuildSchema_extensionMergePrecedence(t *testing.T) {
+	// Pins the mergeExtensions precedence: for the same extension key, the wrapper (reference
+	// site) wins over the referenced component, matching how the description/nullable/readOnly
+	// siblings already override the referenced schema in the same unwrap.
+	openAPIDoc := `openapi: 3.0.0
+info:
+  title: Test API
+  version: 1.0.0
+components:
+  schemas:
+    ComponentWithListSemantic:
+      type: array
+      x-xgen-array-semantic: list
+      items:
+        type: string
+    Holder:
+      type: object
+      properties:
+        overriddenSemantic:
+          allOf:
+            - $ref: '#/components/schemas/ComponentWithListSemantic'
+          x-xgen-array-semantic: set
+`
+	doc, err := libopenapi.NewDocument([]byte(openAPIDoc))
+	require.NoError(t, err)
+	model, err := doc.BuildV3Model()
+	require.NoError(t, err)
+
+	holderSchema, err := model.Model.Components.Schemas.GetOrZero("Holder").BuildSchema()
+	require.NoError(t, err)
+	wrapper := holderSchema.Properties.GetOrZero("overriddenSemantic")
+
+	result, err := codespec.BuildSchema(wrapper)
+	require.NoError(t, err)
+	assert.Equal(t, "array", result.Type)
+	semantic, err := result.GetXGenArraySemantic()
+	require.NoError(t, err)
+	require.NotNil(t, semantic)
+	assert.Equal(t, "set", *semantic, "wrapper (reference site) extension must win over the referenced component")
+}
+
 func TestBuildSchema_extensionMergeDoesNotLeak(t *testing.T) {
 	// A wrapper carrying x-xgen-hidden-env must not leak its extensions into the shared
 	// referenced component: plainRef resolves to the same Referenced schema and must stay visible.
