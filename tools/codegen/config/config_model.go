@@ -70,6 +70,10 @@ type SchemaOptions struct {
 	// values (an unrelated nested discriminator whose universe is a superset of the listed types would
 	// also be pruned). Discriminators that don't contain all listed types are left untouched.
 	//
+	// It only prunes discriminators at the object level (root and nested objects); a discriminator that is
+	// scoped to one variant of another discriminator (DiscriminatorType.Discriminator) is never matched
+	// directly, it is only dropped together with a pruned parent variant.
+	//
 	// This is a stopgap for downstream schemas that over-broadly reuse a shared type; prefer fixing the
 	// source spec to expose only the supported types, and remove this option once no schema needs it.
 	DiscriminatorTypes []string `yaml:"discriminator_types,omitempty"`

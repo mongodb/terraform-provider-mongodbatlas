@@ -259,7 +259,7 @@ func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability
 		}
 
 		nestedObject := NestedAttributeObject{
-			Discriminator: extractDiscriminator(itemSchema),
+			Discriminator: extractDiscriminator(itemSchema, ""),
 			Attributes:    objectAttributes,
 		}
 		if len(nestedObject.Attributes) == 0 {
@@ -322,7 +322,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 			result.CustomType = NewCustomNestedMapType(fullName)
 			result.MapNested = &MapNestedAttribute{
 				NestedObject: NestedAttributeObject{
-					Discriminator: extractDiscriminator(mapSchema),
+					Discriminator: extractDiscriminator(mapSchema, ""),
 					Attributes:    mapAttributes,
 				},
 			}
@@ -360,7 +360,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, comput
 		attr.CustomType = NewCustomObjectType(fullName)
 		attr.SingleNested = &SingleNestedAttribute{
 			NestedObject: NestedAttributeObject{
-				Discriminator: extractDiscriminator(s),
+				Discriminator: extractDiscriminator(s, ""),
 				Attributes:    objectAttributes,
 			},
 		}

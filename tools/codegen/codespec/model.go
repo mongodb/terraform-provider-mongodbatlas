@@ -111,6 +111,11 @@ type Discriminator struct {
 }
 
 type DiscriminatorType struct {
+	// Discriminator is an optional nested discriminator that only applies when the parent discriminator
+	// has this value. It discriminates a sibling attribute (listed in Allowed) of the same object, e.g.
+	// type=OTEL_LOG_EXPORT -> authType=HEADER|OAUTH2. Attributes of the nested variants are always also
+	// part of Allowed (and so forbidden for the other parent values).
+	Discriminator *Discriminator `yaml:"discriminator,omitempty"`
 	// Allowed enumerates every sub-type specific attributes valid for this discriminator value.
 	Allowed []DiscriminatorAttrName `yaml:"allowed"`
 	// Required is a subset of Allowed that the user must explicitly set in their configuration.

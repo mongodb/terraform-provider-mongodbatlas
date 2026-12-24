@@ -3,6 +3,7 @@ package codespec
 import (
 	"cmp"
 	"context"
+	"log"
 	"slices"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/stringcase"
@@ -29,12 +30,16 @@ func NewDiscriminatorAttrName(apiName string) DiscriminatorAttrName {
 // property like `units`, rather than structural differences), or when the mapping has
 // fewer than two variants (0 or 1 entry), so there is effectively no meaningful
 // polymorphism to capture.
-func extractDiscriminator(schema *APISpecSchema) *Discriminator {
+func extractDiscriminator(schema *APISpecSchema, resourceName string) *Discriminator {
 	if schema == nil {
 		return nil
 	}
+	return buildDiscriminator(schema, schema.GetXGenDiscriminator(), resourceName)
+}
 
-	xGenDisc := schema.GetXGenDiscriminator()
+// buildDiscriminator converts a raw extension into a model Discriminator, recursing into
+// variant-scoped nested discriminators (see extractNestedDiscriminator).
+func buildDiscriminator(schema *APISpecSchema, xGenDisc *DiscriminatorExtension, resourceName string) *Discriminator {
 	if xGenDisc == nil {
 		return nil
 	}
@@ -63,12 +68,53 @@ func extractDiscriminator(schema *APISpecSchema) *Discriminator {
 			required = append(required, NewDiscriminatorAttrName(prop))
 		}
 
+		nested := extractNestedDiscriminator(schema, xGenDisc, discriminatorValue, variantType, resourceName)
+		if nested != nil {
+			// Attributes allowed by some but not all nested variants are conditional on the nested value,
+			// so they can't be unconditionally required by the parent variant. Attributes allowed by every
+			// nested variant (or by none, i.e. not nested-scoped at all) stay unconditionally required.
+			nestedUnion := nestedAttrNames(nested)
+			conditional := map[string]bool{}
+			for _, n := range nestedUnion {
+				allowedByEveryVariant := true
+				for _, variant := range nested.Mapping {
+					if !slices.ContainsFunc(variant.Allowed, func(a DiscriminatorAttrName) bool { return a.APIName == n.APIName }) {
+						allowedByEveryVariant = false
+						break
+					}
+				}
+				if !allowedByEveryVariant {
+					conditional[n.APIName] = true
+				}
+			}
+			requiredByNestedVariant := func(apiName string) bool {
+				for _, variant := range nested.Mapping {
+					if slices.ContainsFunc(variant.Required, func(r DiscriminatorAttrName) bool { return r.APIName == apiName }) {
+						return true
+					}
+				}
+				return false
+			}
+			required = slices.DeleteFunc(required, func(n DiscriminatorAttrName) bool {
+				if !conditional[n.APIName] {
+					return false
+				}
+				if !requiredByNestedVariant(n.APIName) {
+					log.Printf("[WARN] Dropping %q from the required list of variant %q of discriminator %q%s: conditional on the nested %q value but required by no nested variant",
+						n.APIName, discriminatorValue, xGenDisc.PropertyName, resourceLogSuffix(resourceName), nested.PropertyName.APIName)
+				}
+				return true
+			})
+			allowed = unionDiscriminatorAttrNames(allowed, nestedUnion)
+		}
+
 		sortDiscriminatorAttrNames(allowed)
 		sortDiscriminatorAttrNames(required)
 
 		mapping[discriminatorValue] = DiscriminatorType{
-			Allowed:  allowed,
-			Required: required,
+			Allowed:       allowed,
+			Required:      required,
+			Discriminator: nested,
 		}
 	}
 
@@ -80,6 +126,39 @@ func extractDiscriminator(schema *APISpecSchema) *Discriminator {
 		PropertyName: propertyName,
 		Mapping:      mapping,
 	}
+}
+
+// extractNestedDiscriminator builds the discriminator scoped to one variant of a parent discriminator.
+// The nested property must be one of the variant's properties (it is a sibling attribute of the same
+// object), otherwise the nested declaration is ignored with a warning. Returns nil when it is not actionable.
+func extractNestedDiscriminator(schema *APISpecSchema, parent *DiscriminatorExtension, discriminatorValue string, variant DiscriminatorExtensionType, resourceName string) *Discriminator {
+	if variant.Discriminator == nil {
+		return nil
+	}
+	if !slices.Contains(variant.Properties, variant.Discriminator.PropertyName) {
+		log.Printf("[WARN] Ignoring nested discriminator %q%s: property is not among the properties of variant %q of discriminator %q",
+			variant.Discriminator.PropertyName, resourceLogSuffix(resourceName), discriminatorValue, parent.PropertyName)
+		return nil
+	}
+	return buildDiscriminator(schema, variant.Discriminator, resourceName)
+}
+
+// resourceLogSuffix attributes a warning to a resource when the name is known; parse-time code deep in
+// nested objects may not have it.
+func resourceLogSuffix(resourceName string) string {
+	if resourceName == "" {
+		return ""
+	}
+	return " of resource " + resourceName
+}
+
+// nestedAttrNames returns every attribute allowed by any variant of the discriminator, including deeper levels.
+func nestedAttrNames(disc *Discriminator) []DiscriminatorAttrName {
+	var result []DiscriminatorAttrName
+	for _, variant := range disc.Mapping {
+		result = unionDiscriminatorAttrNames(result, variant.Allowed)
+	}
+	return result
 }
 
 // MergeDiscriminators merges discriminator data from two sources (typically request and response schemas).
@@ -107,8 +186,9 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 
 	for key, variant := range existing.Mapping {
 		merged.Mapping[key] = DiscriminatorType{
-			Allowed:  slices.Clone(variant.Allowed),
-			Required: slices.Clone(variant.Required),
+			Allowed:       slices.Clone(variant.Allowed),
+			Required:      slices.Clone(variant.Required),
+			Discriminator: cloneDiscriminator(variant.Discriminator),
 		}
 	}
 
@@ -122,12 +202,14 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 			}
 
 			merged.Mapping[key] = DiscriminatorType{
-				Allowed:  mergedAllowed,
-				Required: mergedRequired,
+				Allowed:       mergedAllowed,
+				Required:      mergedRequired,
+				Discriminator: MergeDiscriminators(existingVariant.Discriminator, incomingVariant.Discriminator, incomingIsFromResponse),
 			}
 		} else {
 			newVariant := DiscriminatorType{
-				Allowed: slices.Clone(incomingVariant.Allowed),
+				Allowed:       slices.Clone(incomingVariant.Allowed),
+				Discriminator: MergeDiscriminators(nil, incomingVariant.Discriminator, incomingIsFromResponse),
 			}
 			if !incomingIsFromResponse {
 				newVariant.Required = slices.Clone(incomingVariant.Required)
@@ -137,6 +219,27 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 	}
 
 	return merged
+}
+
+// cloneDiscriminator returns a deep copy of disc, so later in-place mutations of the merged model
+// (e.g. applyAliasesToDiscriminator) cannot leak into the source discriminators.
+func cloneDiscriminator(disc *Discriminator) *Discriminator {
+	if disc == nil {
+		return nil
+	}
+	mapping := make(map[string]DiscriminatorType, len(disc.Mapping))
+	for key, variant := range disc.Mapping {
+		mapping[key] = DiscriminatorType{
+			Allowed:       slices.Clone(variant.Allowed),
+			Required:      slices.Clone(variant.Required),
+			Discriminator: cloneDiscriminator(variant.Discriminator),
+		}
+	}
+	return &Discriminator{
+		PropertyName:   disc.PropertyName,
+		Mapping:        mapping,
+		SkipValidation: disc.SkipValidation,
+	}
 }
 
 // isReadOnlyProperty checks whether a property (by its camelCase API name) is readOnly in the schema.
@@ -170,7 +273,8 @@ func clearRequired(disc *Discriminator) *Discriminator {
 	}
 	for key, variant := range disc.Mapping {
 		result.Mapping[key] = DiscriminatorType{
-			Allowed: slices.Clone(variant.Allowed),
+			Allowed:       slices.Clone(variant.Allowed),
+			Discriminator: clearRequired(variant.Discriminator),
 		}
 	}
 	return result
