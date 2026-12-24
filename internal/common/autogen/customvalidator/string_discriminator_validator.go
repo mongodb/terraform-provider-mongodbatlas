@@ -128,7 +128,7 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 	nestedVariant, ok := variant.Nested.Definition.Mapping[nestedValue]
 	if !ok {
 		tflog.Warn(ctx, "Nested discriminator validation skipped: no mapping found for discriminator value",
-			map[string]any{"path": attrPath.String(), "property": variant.Nested.Property, "value": nestedValue})
+			map[string]any{"path": attrPath.ParentPath().AtName(variant.Nested.Property).String(), "property": variant.Nested.Property, "value": nestedValue})
 		return
 	}
 	validateVariant(ctx, variant.Nested.Definition, nestedVariant, attrPath.ParentPath().AtName(variant.Nested.Property),
