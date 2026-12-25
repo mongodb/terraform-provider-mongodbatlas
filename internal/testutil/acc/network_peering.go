@@ -14,7 +14,7 @@ func CheckDestroyNetworkPeering(s *terraform.State) error {
 			continue
 		}
 		ids := conversion.DecodeStateID(rs.Primary.ID)
-		_, _, err := Conn().Peers.Get(context.Background(), ids["project_id"], ids["peer_id"])
+		_, _, err := ConnV2().NetworkPeeringAPI.GetGroupPeer(context.Background(), ids["project_id"], ids["peer_id"]).Execute()
 		if err == nil {
 			return fmt.Errorf("peer (%s) still exists", ids["peer_id"])
 		}

@@ -1,0 +1,3 @@
+```release-note:bug
+resource/mongodbatlas_third_party_integration: Fixes delete failing with 404 when the integration is already gone from Atlas
+```

@@ -6,6 +6,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/mig"
@@ -86,6 +87,31 @@ func TestConvertToMigration(t *testing.T) {
 		})
 		defaultAssertions(test)
 	})
+	t.Run("import verify steps go between step 1 and the empty plan step", func(t *testing.T) {
+		slashIDFunc := func(*terraform.State) (string, error) { return "project/id", nil }
+		legacyIDFunc := func(*terraform.State) (string, error) { return "project-id", nil }
+		test := mig.CreateTestWithImportVerify(t, &resource.TestCase{
+			PreCheck: preCheck,
+			Steps:    []resource.TestStep{firstStep},
+		}, "dummy.this", slashIDFunc, legacyIDFunc)
+		asserter.Len(test.Steps, 4, "Expected step 1, 2 import steps and the empty plan step")
+		asserter.Equal(config, test.Steps[0].Config)
+		asserter.Equal("1.2.3", test.Steps[0].ExternalProviders["mongodbatlas"].VersionConstraint)
+		for i, expectedID := range []string{"project/id", "project-id"} {
+			step := test.Steps[1+i]
+			asserter.Equal("dummy.this", step.ResourceName)
+			asserter.True(step.ImportState)
+			asserter.True(step.ImportStateVerify)
+			asserter.False(step.ImportStatePersist)
+			asserter.NotNil(step.ProtoV6ProviderFactories)
+			asserter.Nil(step.ExternalProviders)
+			id, err := step.ImportStateIdFunc(nil)
+			require.NoError(t, err)
+			asserter.Equal(expectedID, id)
+		}
+		asserter.Equal(mig.TestStepCheckEmptyPlan(config), test.Steps[3])
+	})
+
 	// ConvertToMigrationTestUseExternalProvider
 
 	t.Run("explicit ExternalProvider version an no additional providers", func(t *testing.T) {

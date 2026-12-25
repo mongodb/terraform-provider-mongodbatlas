@@ -59,8 +59,9 @@ func hasErrorCode(err error, errorCode string) bool {
 	return json.Unmarshal(errBody.Body(), &apiError) == nil && apiError.ErrorCode == errorCode
 }
 
-// IsNotFoundLegacy is the equivalent of IsNotFound for legacy SDKs (go.mongodb.org/atlas and
-// go.mongodb.org/realm) whose calls return a wrapper instead of the raw *http.Response.
+// IsNotFoundLegacy is the equivalent of IsNotFound for legacy SDKs (go.mongodb.org/atlas and the
+// App Services client, whose Response is an alias of the go.mongodb.org/atlas one) whose calls
+// return a wrapper instead of the raw *http.Response.
 // The wrapper can be nil when the request fails before a response exists (e.g. a transport
 // failure), in which case the error is not treated as not-found.
 func IsNotFoundLegacy(ctx context.Context, resp *mongodbatlas.Response, err error) bool {

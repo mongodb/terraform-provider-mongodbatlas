@@ -8,8 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/id"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
+	"github.com/mongodb-labs/go-client-mongodb-atlas-app-services/appservices"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
-	"go.mongodb.org/realm/realm"
 )
 
 func PluralDataSource() *schema.Resource {
@@ -170,7 +170,7 @@ func dataSourceMongoDBAtlasEventTriggersRead(ctx context.Context, d *schema.Reso
 	return nil
 }
 
-func flattenEventTriggers(eventTriggers []realm.EventTrigger) []map[string]any {
+func flattenEventTriggers(eventTriggers []appservices.EventTrigger) []map[string]any {
 	var triggersMap []map[string]any
 
 	if len(eventTriggers) > 0 {
