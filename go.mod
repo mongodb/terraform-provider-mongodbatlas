@@ -28,6 +28,7 @@ require (
 	github.com/hashicorp/terraform-plugin-testing v1.16.0
 	github.com/jarcoal/httpmock v1.4.2
 	github.com/mongodb-forks/digest v1.2.1
+	github.com/mongodb-labs/go-client-mongodb-atlas-app-services v1.0.0
 	github.com/mongodb/atlas-sdk-go v1.0.1-0.20261214083924-3e577d353278
 	github.com/pb33f/libopenapi v0.45.5
 	github.com/sebdah/goldie/v2 v2.8.0
@@ -39,7 +40,6 @@ require (
 	go.mongodb.org/atlas-sdk/v20240530005 v20240530005.0.0
 	go.mongodb.org/atlas-sdk/v20241113005 v20241113005.0.0
 	go.mongodb.org/atlas-sdk/v20250312029 v20250312029.0.0
-	go.mongodb.org/realm v0.1.0
 	golang.org/x/oauth2 v0.38.0
 	gopkg.in/yaml.v3 v3.0.1
 )

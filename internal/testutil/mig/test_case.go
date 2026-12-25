@@ -58,6 +58,36 @@ func CreateTest(t *testing.T, test *resource.TestCase, shouldUseClusterTpfForEmp
 	return newTest
 }
 
+// CreateAndRunTestWithImportVerify runs CreateTestWithImportVerify in parallel.
+func CreateAndRunTestWithImportVerify(t *testing.T, test *resource.TestCase, resourceName string, importStateIDFuncs ...resource.ImportStateIdFunc) {
+	t.Helper()
+	acc.SkipInUnitTest(t) // Migration tests create external resources and use MONGODB_ATLAS_LAST_VERSION env-var.
+	resource.ParallelTest(t, CreateTestWithImportVerify(t, test, resourceName, importStateIDFuncs...))
+}
+
+// CreateTestWithImportVerify returns the CreateTest TestCase with one import step per importStateIDFunc between step 1
+// and the empty plan step. Each import step uses the local provider and verifies the imported resource, attribute by
+// attribute, against the state the last released provider wrote in step 1. Import steps don't persist state, so the
+// empty plan step still runs against that state.
+// Requires: `MONGODB_ATLAS_LAST_VERSION` to be present.
+func CreateTestWithImportVerify(t *testing.T, test *resource.TestCase, resourceName string, importStateIDFuncs ...resource.ImportStateIdFunc) resource.TestCase {
+	t.Helper()
+	require.NotEmpty(t, importStateIDFuncs, "At least one import state ID function is required.")
+	newTest := CreateTest(t, test)
+	steps := []resource.TestStep{newTest.Steps[0]}
+	for _, importStateIDFunc := range importStateIDFuncs {
+		steps = append(steps, resource.TestStep{
+			ResourceName:             resourceName,
+			ImportStateIdFunc:        importStateIDFunc,
+			ImportState:              true,
+			ImportStateVerify:        true,
+			ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		})
+	}
+	newTest.Steps = append(steps, newTest.Steps[1:]...)
+	return newTest
+}
+
 // CreateTestUseExternalProvider returns a new TestCase that reuses step 1 and adds a TestStepCheckEmptyPlan with the additionalProviders.
 // Requires: `MONGODB_ATLAS_LAST_VERSION` to be present.
 // externalProviders: e.g., ExternalProvidersWithAWS() or ExternalProviders("specific_sem_ver").
