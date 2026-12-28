@@ -128,6 +128,17 @@ func TestBuildSchema(t *testing.T) {
       x-xgen-server-computed-when-client-omitted: true`,
 			errorContains: "type cannot be inferred",
 		},
+		"Single-ref allOf with x-xgen-hidden-env sibling is unwrapped": {
+			// Shape of a property that leaked into the public spec while hidden in prod; it must parse so `ignores` can drop it.
+			schemaDefinition: `      allOf:
+        - $ref: '#/components/schemas/Referenced'
+      description: override description
+      nullable: true
+      x-xgen-hidden-env:
+        envs: prod`,
+			expectedType:        "string",
+			expectedDescription: "override description",
+		},
 		"$ref with extension sibling is not unwrapped": {
 			schemaDefinition: `      $ref: '#/components/schemas/Referenced'
       description: override description

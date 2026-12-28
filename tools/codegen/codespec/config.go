@@ -3,6 +3,7 @@ package codespec
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/stringcase"
@@ -28,6 +29,7 @@ func ApplyTransformationsToResource(resourceConfig *config.Resource, resource *R
 		return fmt.Errorf("failed to apply attribute transformations: %w", err)
 	}
 	applyAliasToDiscriminator(resourceConfig.SchemaOptions.Aliases, resource.Schema.Discriminator, &resource.Schema.Attributes)
+	pruneIgnoredFromDiscriminators(resource.Schema.Discriminator, resource.Schema.Attributes, resourceConfig.SchemaOptions.Ignores)
 	if err := pruneDiscriminatorTypes(resource.Schema.Attributes, resource.Schema.Discriminator, resourceConfig.SchemaOptions.DiscriminatorTypes); err != nil {
 		return err
 	}
@@ -68,6 +70,7 @@ func applyDSSchemaTransformations(schemaOptions config.SchemaOptions, schema *Sc
 		return err
 	}
 	applyAliasToDiscriminator(schemaOptions.Aliases, schema.Discriminator, &schema.Attributes)
+	pruneIgnoredFromDiscriminators(schema.Discriminator, schema.Attributes, schemaOptions.Ignores)
 	if err := pruneDiscriminatorTypes(schema.Attributes, schema.Discriminator, schemaOptions.DiscriminatorTypes); err != nil {
 		return err
 	}
@@ -562,6 +565,41 @@ func applyIgnoreValidatorsToDiscriminator(disc *Discriminator, schemaOptions con
 	for _, v := range override.IgnoreValidators {
 		if v == "discriminator" {
 			disc.SkipValidation = true
+		}
+	}
+}
+
+// pruneIgnoredFromDiscriminators removes attributes dropped by `ignores` from the discriminator variants,
+// so the generated validator and docs never reference an attribute that is not in the schema.
+// Runs after aliases are applied to the discriminator, as ignores match aliased TF schema paths.
+func pruneIgnoredFromDiscriminators(rootDisc *Discriminator, attrs Attributes, ignores []string) {
+	ignoredAttrs := getIgnoredAttributesMap(append(slices.Clone(ignores), commonIgnoredAttributes...))
+	pruneIgnoredFromDiscriminator(rootDisc, ignoredAttrs, "")
+	pruneIgnoredFromNestedDiscriminators(attrs, ignoredAttrs, "")
+}
+
+func pruneIgnoredFromDiscriminator(disc *Discriminator, ignoredAttrs map[string]bool, parentSchemaPath string) {
+	if disc == nil {
+		return
+	}
+	isIgnored := func(name DiscriminatorAttrName) bool {
+		return shouldIgnoreAttribute(buildPath(parentSchemaPath, name.TFSchemaName), ignoredAttrs)
+	}
+	for key, variant := range disc.Mapping {
+		variant.Allowed = slices.DeleteFunc(variant.Allowed, isIgnored)
+		variant.Required = slices.DeleteFunc(variant.Required, isIgnored)
+		disc.Mapping[key] = variant
+	}
+}
+
+func pruneIgnoredFromNestedDiscriminators(attributes Attributes, ignoredAttrs map[string]bool, parentSchemaPath string) {
+	for i := range attributes {
+		attr := &attributes[i]
+		schemaPath := buildPath(parentSchemaPath, attr.TFSchemaName)
+
+		if nested := attr.NestedObject(); nested != nil {
+			pruneIgnoredFromDiscriminator(nested.Discriminator, ignoredAttrs, schemaPath)
+			pruneIgnoredFromNestedDiscriminators(nested.Attributes, ignoredAttrs, schemaPath)
 		}
 	}
 }

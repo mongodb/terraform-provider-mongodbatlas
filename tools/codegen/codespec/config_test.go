@@ -2072,3 +2072,92 @@ func TestApplyTransformationsToResource_DiscriminatorTypesPrune(t *testing.T) {
 		assert.Contains(t, err.Error(), "Nope")
 	})
 }
+
+func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) {
+	names := func(attrNames []codespec.DiscriminatorAttrName) []string {
+		result := make([]string, 0, len(attrNames))
+		for _, n := range attrNames {
+			result = append(result, n.TFSchemaName)
+		}
+		return result
+	}
+	newResource := func() *codespec.Resource {
+		return &codespec.Resource{
+			Schema: &codespec.Schema{
+				Discriminator: &codespec.Discriminator{
+					PropertyName: codespec.NewDiscriminatorAttrName("type"),
+					Mapping: map[string]codespec.DiscriminatorType{
+						"S3": {
+							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucketName"), codespec.NewDiscriminatorAttrName("eventBackfill")},
+							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucketName"), codespec.NewDiscriminatorAttrName("eventBackfill")},
+						},
+					},
+				},
+				Attributes: codespec.Attributes{
+					{TFSchemaName: "type"},
+					{TFSchemaName: "bucket_name"},
+					{TFSchemaName: "event_backfill"},
+					{
+						TFSchemaName: "authentication",
+						SingleNested: &codespec.SingleNestedAttribute{
+							NestedObject: codespec.NestedAttributeObject{
+								Discriminator: &codespec.Discriminator{
+									PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+									Mapping: map[string]codespec.DiscriminatorType{
+										"OAUTH": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("clientId"), codespec.NewDiscriminatorAttrName("clientSecret")}},
+									},
+								},
+								Attributes: codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "client_id"}, {TFSchemaName: "client_secret"}},
+							},
+						},
+					},
+				},
+			},
+			Operations: codespec.APIOperations{Create: &codespec.APIOperation{}, Read: &codespec.APIOperation{}},
+		}
+	}
+
+	tests := map[string]struct {
+		ignores               []string
+		expectedRootAllowed   []string
+		expectedRootRequired  []string
+		expectedNestedAllowed []string
+	}{
+		"root ignore pruned from allowed and required": {
+			ignores:               []string{"event_backfill"},
+			expectedRootAllowed:   []string{"bucket_name"},
+			expectedRootRequired:  []string{"bucket_name"},
+			expectedNestedAllowed: []string{"client_id", "client_secret"},
+		},
+		"nested ignore pruned from nested discriminator": {
+			ignores:               []string{"authentication.client_secret"},
+			expectedRootAllowed:   []string{"bucket_name", "event_backfill"},
+			expectedRootRequired:  []string{"bucket_name", "event_backfill"},
+			expectedNestedAllowed: []string{"client_id"},
+		},
+		"nested name at root path is not pruned": {
+			ignores:               []string{"client_secret"},
+			expectedRootAllowed:   []string{"bucket_name", "event_backfill"},
+			expectedRootRequired:  []string{"bucket_name", "event_backfill"},
+			expectedNestedAllowed: []string{"client_id", "client_secret"},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			resource := newResource()
+			cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Ignores: tc.ignores}}
+			require.NoError(t, codespec.ApplyTransformationsToResource(cfg, resource))
+			s3 := resource.Schema.Discriminator.Mapping["S3"]
+			assert.Equal(t, tc.expectedRootAllowed, names(s3.Allowed))
+			assert.Equal(t, tc.expectedRootRequired, names(s3.Required))
+			var nested *codespec.SingleNestedAttribute
+			for i := range resource.Schema.Attributes {
+				if resource.Schema.Attributes[i].TFSchemaName == "authentication" {
+					nested = resource.Schema.Attributes[i].SingleNested
+				}
+			}
+			require.NotNil(t, nested)
+			assert.Equal(t, tc.expectedNestedAllowed, names(nested.NestedObject.Discriminator.Mapping["OAUTH"].Allowed))
+		})
+	}
+}
