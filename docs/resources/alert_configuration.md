@@ -145,11 +145,24 @@ resource "mongodbatlas_alert_configuration" "test" {
   notification {
     type_name                = "WEBHOOK"
     webhook_url              = "https://example.com/webhook"
+    # $${field} stops Terraform from interpolating the placeholder; Atlas receives ${field}.
     webhook_body_template    = jsonencode({ alert = "$${eventType}", project = "$${groupId}" })
     webhook_headers_template = jsonencode({ "X-Custom-Header" = "static-value" })
   }
 }
 ```
+
+### Webhook template syntax
+
+Templates support the following:
+
+- **`${field}`**: Replaced with the value of a top-level alert field, for example `${eventType}`, `${groupId}`, or `${clusterName}`.
+- **`${field!default}`**: Replaced with `default` when the field is missing. The text after `!` is used as written, so `${clusterName!'Unknown'}` renders `'Unknown'`.
+- **Escaping**: Substituted values are JSON-escaped.
+
+When you create an alert configuration or change a template, unknown fields, nested paths such as `${currentValue.number}`, and functions such as `${clusterName?upper_case}` return HTTP 400 `INTEGRATION_INVALID`. Directives such as `<#if>` are sent as literal text.
+
+In HCL strings, escape each placeholder as `$${field}`, as shown in the [webhook example](#create-a-webhook-notification-with-a-custom-json-body-and-headers).
 
 ### Further Examples
 - [Alert Configuration](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_alert_configuration)
@@ -267,8 +280,8 @@ List of notifications to send when an alert condition is detected.
 * `victor_ops_routing_key` - VictorOps routing key. Optional for the `VICTOR_OPS` notifications type. If the key later becomes invalid, Atlas sends an email to the project owner and eventually removes the key.
 * `webhook_secret` - Optional authentication secret for the `WEBHOOK` notifications type.
 * `webhook_url` - Target URL  for the `WEBHOOK` notifications type.
-* `webhook_body_template` - Template, using `${field}` interpolation, that renders the HTTP body MongoDB Cloud sends with each webhook notification. Must render valid JSON. When unset, MongoDB Cloud sends its default JSON payload.
-* `webhook_headers_template` - Template, using `${field}` interpolation, that renders the HTTP headers MongoDB Cloud sends with each webhook notification. Must render a JSON object mapping header name to header value. The webhook secret and the signature header are NOT exposed to templates.
+* `webhook_body_template` - Template, using `${field}` interpolation, that renders the HTTP body MongoDB Cloud sends with each webhook notification. Must render valid JSON. When unset, MongoDB Cloud sends its default JSON payload. See [Webhook template syntax](#webhook-template-syntax).
+* `webhook_headers_template` - Template, using `${field}` interpolation, that renders the HTTP headers MongoDB Cloud sends with each webhook notification. Must render a JSON object mapping header name to header value. The webhook secret and the signature header are NOT exposed to templates. See [Webhook template syntax](#webhook-template-syntax).
 * `microsoft_teams_webhook_url` - Microsoft Teams Webhook Uniform Resource Locator (URL) that MongoDB Cloud needs to send this notification via Microsoft Teams. Required if `type_name` is `MICROSOFT_TEAMS`. If the URL later becomes invalid, MongoDB Cloud sends an email to the project owners. If the key remains invalid, MongoDB Cloud removes it.
 * `roles` - Optional. One or more roles that receive the configured alert. If you include this field, Atlas sends alerts only to users assigned the roles you specify in the array. If you omit this field, Atlas sends alerts to users assigned any role. This parameter is only valid if `type_name` is set to `ORG`, `GROUP`, or `USER`.
   Accepted values are:

@@ -1,0 +1,3 @@
+```release-note:note
+resource/mongodbatlas_alert_configuration: Documents the webhook template syntax Atlas accepts when you create an alert configuration or change a template: `${field}` and `${field!default}` placeholders, with substituted values JSON-escaped
+```
