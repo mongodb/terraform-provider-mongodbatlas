@@ -5,6 +5,12 @@ ENHANCEMENTS:
 * data-source/mongodbatlas_search_deployment: Adds `auto_scaling` and `effective_specs` (sizes currently running) attributes ([#4939](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4939))
 * resource/mongodbatlas_search_deployment: Adds `auto_scaling` to let Atlas change the Search Node tier on its own. ([#4939](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4939))
 
+BUG FIXES:
+
+* data-source/mongodbatlas_alert_configuration: Fixes error messages showing a literal `%s` in their summary ([#4987](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4987))
+* data-source/mongodbatlas_alert_configurations: Fixes error messages showing a literal `%s` in their summary ([#4987](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4987))
+* resource/mongodbatlas_alert_configuration: Fixes error messages showing a literal `%s` in their summary ([#4987](https://github.com/mongodb/terraform-provider-mongodbatlas/pull/4987))
+
 ## 2.23.0 (December 03, 2026)
 
 ENHANCEMENTS:
