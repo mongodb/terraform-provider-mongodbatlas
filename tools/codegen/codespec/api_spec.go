@@ -192,8 +192,8 @@ func buildSchemaFromResponse(op *high.Operation, configuredVersion *string) (*AP
 // plus the schema holding the annotations. Supported shapes: the 2-branch wrapper libopenapi emits for
 // a `$ref` with a `description` sibling, and `allOf: [$ref]` with `description`, `nullable`, `readOnly`
 // or `x-xgen-hidden-env` siblings. Other shapes return nil so the "type cannot be inferred" error surfaces them.
-// `x-xgen-hidden-env` is accepted so a property that leaked into the public spec still parses and can
-// be excluded with the `ignores` config option, which is applied after parsing.
+// TODO(CLOUDP-496840): temporary, stop accepting `x-xgen-hidden-env`. It lets a property that leaked into the
+// public spec parse, so the `ignores` config option (applied after parsing) can exclude it.
 // The spec flattener only resolves polymorphic allOf (inheritance under a oneOf parent), so these wrappers reach codegen.
 func matchSiblingRefAllOf(schema *base.Schema) (refBranch *base.SchemaProxy, annotations *base.Schema) {
 	if len(schema.Type) > 0 || (schema.Properties != nil && schema.Properties.Len() > 0) {
