@@ -115,6 +115,20 @@ func basicAuthorizationTestCase(tb testing.TB) *resource.TestCase {
 					resource.TestCheckResourceAttrSet(resourceName, "feature_usages.#"),
 				),
 			},
+			{
+				// The role is linked to an ATLAS_DATA_LAKE feature usage by the
+				// federated database instance created above. That link is only
+				// reliably visible in state on a subsequent refresh, so we assert
+				// it in a dedicated step rather than in the create/update steps.
+				Config: configAuthorizationAWS(projectID, policyName, roleNameUpdated, federatedDatabaseInstanceName, testS3Bucket),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkExists(resourceName),
+					resource.TestCheckResourceAttr(resourceName, "feature_usages.0.feature_type", "ATLAS_DATA_LAKE"),
+					resource.TestCheckResourceAttr(resourceName, "feature_usages.0.feature_id.%", "2"),
+					resource.TestCheckResourceAttr(resourceName, "feature_usages.0.feature_id.project_id", projectID),
+					resource.TestCheckResourceAttrSet(resourceName, "feature_usages.0.feature_id.name"),
+				),
+			},
 		},
 	}
 }
