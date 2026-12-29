@@ -158,6 +158,76 @@ func TestAccSearchDeployment_multiRegion(t *testing.T) {
 	})
 }
 
+// Atlas returns one effective spec per (region, shard), so two shards in one region must give two entries.
+func TestAccSearchDeployment_sharded(t *testing.T) {
+	var (
+		projectID   = acc.ProjectIDExecution(t)
+		clusterName = acc.RandomClusterName()
+	)
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: configSharded(projectID, clusterName) +
+					configSearchDeployment(projectID, "mongodbatlas_advanced_cluster.test.name", "S20_HIGHCPU_NVME", 2) +
+					configDataSource,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkExists(resourceID),
+					resource.TestCheckResourceAttr(dataSourceID, "effective_specs.#", "2"),
+					resource.TestCheckResourceAttrSet(dataSourceID, "effective_specs.0.shard_id"),
+					resource.TestCheckResourceAttrSet(dataSourceID, "effective_specs.1.shard_id"),
+					checkDistinctShardIDs(dataSourceID),
+				),
+			},
+		},
+	})
+}
+
+func checkDistinctShardIDs(targetName string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[targetName]
+		if !ok {
+			return fmt.Errorf("not found: %s", targetName)
+		}
+		first, second := rs.Primary.Attributes["effective_specs.0.shard_id"], rs.Primary.Attributes["effective_specs.1.shard_id"]
+		if first == second {
+			return fmt.Errorf("expected different shard_id values, got %q and %q", first, second)
+		}
+		return nil
+	}
+}
+
+func configSharded(projectID, clusterName string) string {
+	const shard = `{
+		region_configs = [{
+			electable_specs = {
+				instance_size = "M10"
+				node_count    = 3
+			}
+			provider_name = "AWS"
+			priority      = 7
+			region_name   = "US_EAST_1"
+		}]
+	}`
+	return fmt.Sprintf(`
+	resource "mongodbatlas_advanced_cluster" "test" {
+		project_id        = %[1]q
+		name              = %[2]q
+		cluster_type      = "SHARDED"
+		replication_specs = [%[3]s, %[3]s]
+	}
+	`, projectID, clusterName, shard)
+}
+
+const configDataSource = `
+	data "mongodbatlas_search_deployment" "test" {
+		project_id   = mongodbatlas_search_deployment.test.project_id
+		cluster_name = mongodbatlas_search_deployment.test.cluster_name
+	}
+`
+
 func TestAccSearchDeployment_autoScaling(t *testing.T) {
 	var (
 		projectID, clusterName = acc.ProjectIDExecutionWithCluster(t, 6)
