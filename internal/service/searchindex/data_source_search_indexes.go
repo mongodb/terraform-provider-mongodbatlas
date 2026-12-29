@@ -90,18 +90,22 @@ func flattenSearchIndexes(searchIndexes []admin.SearchIndexResponse, projectID, 
 
 	for i := range searchIndexes {
 		searchIndexesMap[i] = map[string]any{
-			"project_id":      projectID,
-			"cluster_name":    clusterName,
-			"analyzer":        searchIndexes[i].LatestDefinition.Analyzer,
-			"collection_name": searchIndexes[i].CollectionName,
-			"database":        searchIndexes[i].Database,
-			"index_id":        searchIndexes[i].IndexID,
-			"name":            searchIndexes[i].Name,
-			"search_analyzer": searchIndexes[i].LatestDefinition.SearchAnalyzer,
-			"status":          searchIndexes[i].Status,
-			"synonyms":        flattenSearchIndexSynonyms(searchIndexes[i].LatestDefinition.GetSynonyms()),
-			"type":            searchIndexes[i].Type,
-			"num_partitions":  searchIndexes[i].LatestDefinition.NumPartitions,
+			"project_id":                projectID,
+			"cluster_name":              clusterName,
+			"analyzer":                  searchIndexes[i].LatestDefinition.Analyzer,
+			"collection_name":           searchIndexes[i].CollectionName,
+			"database":                  searchIndexes[i].Database,
+			"index_id":                  searchIndexes[i].IndexID,
+			"name":                      searchIndexes[i].Name,
+			"search_analyzer":           searchIndexes[i].LatestDefinition.SearchAnalyzer,
+			"status":                    searchIndexes[i].Status,
+			"synonyms":                  flattenSearchIndexSynonyms(searchIndexes[i].LatestDefinition.GetSynonyms()),
+			"type":                      searchIndexes[i].Type,
+			"num_partitions":            searchIndexes[i].LatestDefinition.NumPartitions,
+			"nested_root":               searchIndexes[i].LatestDefinition.NestedRoot,
+			"queryable":                 searchIndexes[i].Queryable,
+			"latest_definition_version": flattenDefinitionVersion(searchIndexes[i].LatestDefinitionVersion),
+			"synonym_mapping_status":    searchIndexes[i].SynonymMappingStatus,
 		}
 
 		if searchIndexes[i].LatestDefinition.Mappings != nil {
@@ -164,6 +168,18 @@ func flattenSearchIndexes(searchIndexes []admin.SearchIndexResponse, projectID, 
 			return nil, errStoredSource
 		}
 		searchIndexesMap[i]["stored_source"] = strStoredSource
+
+		sort, err := marshalSort(searchIndexes[i].LatestDefinition.GetSort())
+		if err != nil {
+			return nil, err
+		}
+		searchIndexesMap[i]["sort"] = sort
+
+		statusDetail, err := flattenStatusDetail(searchIndexes[i].GetStatusDetail())
+		if err != nil {
+			return nil, err
+		}
+		searchIndexesMap[i]["status_detail"] = statusDetail
 	}
 	return searchIndexesMap, nil
 }

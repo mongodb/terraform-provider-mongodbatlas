@@ -122,6 +122,24 @@ func returnSearchIndexDSSchema() map[string]*schema.Schema {
 			Type:     schema.TypeInt,
 			Computed: true,
 		},
+		"sort": {
+			Type:     schema.TypeString,
+			Computed: true,
+		},
+		"nested_root": {
+			Type:     schema.TypeString,
+			Computed: true,
+		},
+		"queryable": {
+			Type:     schema.TypeBool,
+			Computed: true,
+		},
+		"latest_definition_version": definitionVersionSchema(),
+		"synonym_mapping_status": {
+			Type:     schema.TypeString,
+			Computed: true,
+		},
+		"status_detail": statusDetailSchema(),
 	}
 }
 
@@ -175,8 +193,8 @@ func dataSourceMongoDBAtlasSearchIndexRead(ctx context.Context, d *schema.Resour
 		return diag.Errorf("error setting `name` for search index (%s): %s", d.Id(), err)
 	}
 
-	if err := d.Set("status", searchIndex.Status); err != nil {
-		return diag.Errorf("error setting `status` for search index (%s): %s", d.Id(), err)
+	if diags := setStatusAttributes(d, searchIndex); diags != nil {
+		return diags
 	}
 
 	if err := d.Set("search_analyzer", searchIndex.LatestDefinition.SearchAnalyzer); err != nil {
@@ -233,6 +251,18 @@ func dataSourceMongoDBAtlasSearchIndexRead(ctx context.Context, d *schema.Resour
 
 	if err := d.Set("num_partitions", searchIndex.LatestDefinition.NumPartitions); err != nil {
 		return diag.Errorf("error setting `num_partitions` for search index (%s): %s", d.Id(), err)
+	}
+
+	sort, err := marshalSort(searchIndex.LatestDefinition.GetSort())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("sort", sort); err != nil {
+		return diag.Errorf("error setting `sort` for search index (%s): %s", d.Id(), err)
+	}
+
+	if err := d.Set("nested_root", searchIndex.LatestDefinition.NestedRoot); err != nil {
+		return diag.Errorf("error setting `nested_root` for search index (%s): %s", d.Id(), err)
 	}
 
 	d.SetId(conversion.EncodeStateID(map[string]string{

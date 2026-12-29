@@ -192,6 +192,54 @@ resource "mongodbatlas_search_index" "conf-dynamic" {
 }
 ```
 
+### Sorted search index
+```terraform
+resource "mongodbatlas_search_index" "sorted" {
+  project_id       = "<PROJECT_ID>"
+  cluster_name     = "<CLUSTER_NAME>"
+  collection_name  = "listingsAndReviews"
+  database         = "sample_airbnb"
+  name             = "sorted-index"
+  type             = "search"
+  mappings_dynamic = false
+  mappings_fields = <<-EOF
+  {
+    "number_of_reviews": { "type": "number" },
+    "last_review": { "type": "date" }
+  }
+  EOF
+
+  # Sorts by number_of_reviews first, then by last_review
+  sort = <<-EOF
+  {
+    "number_of_reviews": -1,
+    "last_review": { "order": -1, "noData": "highest" }
+  }
+  EOF
+}
+```
+
+### Vector index with embeddings nested in an array of documents
+```terraform
+resource "mongodbatlas_search_index" "nested-vector" {
+  project_id      = "<PROJECT_ID>"
+  cluster_name    = "<CLUSTER_NAME>"
+  collection_name = "listingsAndReviews"
+  database        = "sample_airbnb"
+  name            = "nested-vector-index"
+  type            = "vectorSearch"
+  nested_root     = "reviews"
+  fields = <<-EOF
+  [{
+    "type": "vector",
+    "path": "reviews.comments_embedding",
+    "numDimensions": 1536,
+    "similarity": "euclidean"
+  }]
+  EOF
+}
+```
+
 ### Further Examples
 - [Search Index Examples](https://github.com/mongodb/terraform-provider-mongodbatlas/tree/v2.23.0/examples/mongodbatlas_search_index)
 
@@ -294,12 +342,44 @@ EOF
 
 * `num_partitions` - (Optional) Number of index partitions. Allowed values are [1, 2, 4]. Default value is 1.
 
+* `sort` - (Optional) JSON string with the fields used to pre-sort a `search` index, which improves the performance of the queries that sort by those fields. The value of each field is `1` (ascending), `-1` (descending), or an object with `order` (`1` or `-1`) and optionally `noData` (`lowest` or `highest`, default `lowest`) to choose where documents without a value are sorted. The fields must be defined in `mappings_fields`. To learn more, see [Sorted Index](https://www.mongodb.com/docs/search/indexes/sort/).
+
+  The index is sorted by the first field, then by the second one, and so on. Atlas uses the order of the fields in `sort` only when the index is created, and stores them in alphabetical order after any update to the index definition. For this reason, changing only the order of the fields doesn't generate a plan. To use a different order, recreate the index with `terraform apply -replace`. If you have more than one field, use a heredoc string as in the example below, because `jsonencode` sorts the fields alphabetically.
+  ```terraform
+    sort = <<-EOF
+    {
+      "number_of_reviews": -1,
+      "last_review": { "order": -1, "noData": "highest" }
+    }
+    EOF
+  ```
+
+* `nested_root` - (Optional) Path to the array of documents that contains the vector fields of a `vectorSearch` index. The `path` of the vector fields must be a child of this path. To learn more, see [How to Index Fields for Vector Search](https://www.mongodb.com/docs/atlas/atlas-vector-search/vector-search-type/).
+
 ## Attributes Reference
 
 In addition to all arguments above, the following attributes are exported:
 
 * `index_id` - The unique identifier of the Atlas Search index.
 * `status` - Current status of the index.
+* `queryable` - Flag that indicates whether the index is queryable on the nodes currently receiving query traffic.
+* `latest_definition_version` - Version of the latest index definition. It is a list with one element:
+  * `version` - Version number associated with this index definition when it was created.
+  * `created_at` - Time when this index definition was created, in RFC 3339 format.
+* `synonym_mapping_status` - Status of the synonym mappings of the index. Empty if the index doesn't have synonyms defined.
+* `status_detail` - Status of the index on each search host. Each item includes:
+  * `hostname` - Hostname that corresponds to the status detail.
+  * `queryable` - Flag that indicates whether the index is queryable on the host.
+  * `status` - Status of the index on the host.
+  * `main_index` - Status of the active index on the host. It is a list with one element, or empty if there is none:
+    * `definition` - Index definition. It is a list with one element:
+      * `num_partitions` - Number of index partitions.
+      * `stored_source` - Stored source of the index definition, in the same format as the top-level `stored_source`.
+    * `definition_version` - Version of the index definition, in the same format as `latest_definition_version`.
+    * `message` - Message that describes an error, if any.
+    * `queryable` - Flag that indicates whether this index is queryable on the host.
+    * `status` - Status of this index on the host.
+  * `staged_index` - Status of the index building in the background on the host, in the same format as `main_index`. Empty if there is none.
 
 ### Analyzers (search  index)
 An [Atlas Search analyzer](https://www.mongodb.com/docs/atlas/reference/atlas-search/analyzers/custom/) prepares a set of documents to be indexed by performing a series of operations to transform, filter, and group sequences of characters. You can define a custom analyzer to suit your specific indexing needs.

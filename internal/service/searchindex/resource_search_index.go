@@ -167,7 +167,139 @@ func returnSearchIndexSchema() map[string]*schema.Schema {
 			Type:     schema.TypeInt,
 			Optional: true,
 		},
+		"sort": {
+			Type:             schema.TypeString,
+			Optional:         true,
+			DiffSuppressFunc: diffSuppressJSON, // Atlas ignores updates that only change the field order.
+		},
+		"nested_root": {
+			Type:     schema.TypeString,
+			Optional: true,
+		},
+		"queryable": {
+			Type:     schema.TypeBool,
+			Computed: true,
+		},
+		"latest_definition_version": definitionVersionSchema(),
+		"synonym_mapping_status": {
+			Type:     schema.TypeString,
+			Computed: true,
+		},
+		"status_detail": statusDetailSchema(),
 	}
+}
+
+// definitionVersionSchema, statusDetailSchema and statusDetailIndexSchema are computed-only, so they are shared with the data sources.
+func definitionVersionSchema() *schema.Schema {
+	return &schema.Schema{
+		Type:     schema.TypeList,
+		Computed: true,
+		Elem: &schema.Resource{
+			Schema: map[string]*schema.Schema{
+				"version": {
+					Type:     schema.TypeInt,
+					Computed: true,
+				},
+				"created_at": {
+					Type:     schema.TypeString,
+					Computed: true,
+				},
+			},
+		},
+	}
+}
+
+func statusDetailSchema() *schema.Schema {
+	return &schema.Schema{
+		Type:     schema.TypeList,
+		Computed: true,
+		Elem: &schema.Resource{
+			Schema: map[string]*schema.Schema{
+				"hostname": {
+					Type:     schema.TypeString,
+					Computed: true,
+				},
+				"queryable": {
+					Type:     schema.TypeBool,
+					Computed: true,
+				},
+				"status": {
+					Type:     schema.TypeString,
+					Computed: true,
+				},
+				"main_index":   statusDetailIndexSchema(),
+				"staged_index": statusDetailIndexSchema(),
+			},
+		},
+	}
+}
+
+func statusDetailIndexSchema() *schema.Schema {
+	return &schema.Schema{
+		Type:     schema.TypeList,
+		Computed: true,
+		Elem: &schema.Resource{
+			Schema: map[string]*schema.Schema{
+				"definition": {
+					Type:     schema.TypeList,
+					Computed: true,
+					Elem: &schema.Resource{
+						Schema: map[string]*schema.Schema{
+							"num_partitions": {
+								Type:     schema.TypeInt,
+								Computed: true,
+							},
+							"stored_source": {
+								Type:     schema.TypeString,
+								Computed: true,
+							},
+						},
+					},
+				},
+				"definition_version": definitionVersionSchema(),
+				"message": {
+					Type:     schema.TypeString,
+					Computed: true,
+				},
+				"queryable": {
+					Type:     schema.TypeBool,
+					Computed: true,
+				},
+				"status": {
+					Type:     schema.TypeString,
+					Computed: true,
+				},
+			},
+		},
+	}
+}
+
+// setStatusAttributes sets the read-only attributes that describe the build state of the index in the resource and the singular data source.
+func setStatusAttributes(d *schema.ResourceData, searchIndex *admin.SearchIndexResponse) diag.Diagnostics {
+	if err := d.Set("status", searchIndex.Status); err != nil {
+		return diag.Errorf("error setting `status` for search index (%s): %s", d.Id(), err)
+	}
+
+	if err := d.Set("queryable", searchIndex.Queryable); err != nil {
+		return diag.Errorf("error setting `queryable` for search index (%s): %s", d.Id(), err)
+	}
+
+	if err := d.Set("latest_definition_version", flattenDefinitionVersion(searchIndex.LatestDefinitionVersion)); err != nil {
+		return diag.Errorf("error setting `latest_definition_version` for search index (%s): %s", d.Id(), err)
+	}
+
+	if err := d.Set("synonym_mapping_status", searchIndex.SynonymMappingStatus); err != nil {
+		return diag.Errorf("error setting `synonym_mapping_status` for search index (%s): %s", d.Id(), err)
+	}
+
+	statusDetail, err := flattenStatusDetail(searchIndex.GetStatusDetail())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("status_detail", statusDetail); err != nil {
+		return diag.Errorf("error setting `status_detail` for search index (%s): %s", d.Id(), err)
+	}
+	return nil
 }
 
 func setMappingsAttributesFromDefinition(d *schema.ResourceData, mappings *admin.SearchMappings) diag.Diagnostics {
@@ -307,7 +439,21 @@ func resourceUpdate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 			Fields:         searchRead.LatestDefinition.Fields,
 			NumPartitions:  searchRead.LatestDefinition.NumPartitions,
 			TypeSets:       searchRead.LatestDefinition.TypeSets,
+			Sort:           searchRead.LatestDefinition.Sort,
+			NestedRoot:     searchRead.LatestDefinition.NestedRoot,
 		},
+	}
+
+	if d.HasChange("sort") {
+		sort, err := UnmarshalSort(d.Get("sort").(string))
+		if err != nil {
+			return err
+		}
+		searchIndex.Definition.Sort = sort
+	}
+
+	if d.HasChange("nested_root") {
+		searchIndex.Definition.NestedRoot = conversion.StringPtr(d.Get("nested_root").(string))
 	}
 
 	if d.HasChange("analyzer") {
@@ -476,8 +622,8 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 		return diag.Errorf("error setting `name` for search index (%s): %s", d.Id(), err)
 	}
 
-	if err := d.Set("status", searchIndex.Status); err != nil {
-		return diag.Errorf("error setting `status` for search index (%s): %s", d.Id(), err)
+	if diags := setStatusAttributes(d, searchIndex); diags != nil {
+		return diags
 	}
 
 	if err := d.Set("search_analyzer", searchIndex.LatestDefinition.SearchAnalyzer); err != nil {
@@ -535,6 +681,18 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 		return diag.Errorf("error setting `num_partitions` for search index (%s): %s", d.Id(), err)
 	}
 
+	sort, err := marshalSort(searchIndex.LatestDefinition.GetSort())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("sort", sort); err != nil {
+		return diag.Errorf("error setting `sort` for search index (%s): %s", d.Id(), err)
+	}
+
+	if err := d.Set("nested_root", searchIndex.LatestDefinition.NestedRoot); err != nil {
+		return diag.Errorf("error setting `nested_root` for search index (%s): %s", d.Id(), err)
+	}
+
 	return nil
 }
 
@@ -561,6 +719,7 @@ func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 			return err
 		}
 		searchIndexRequest.Definition.Fields = conversion.ToAnySlicePointer(&fields)
+		searchIndexRequest.Definition.NestedRoot = conversion.StringPtr(d.Get("nested_root").(string))
 	} else {
 		analyzers, err := UnmarshalSearchIndexAnalyzersFields(d.Get("analyzers").(string))
 		if err != nil {
@@ -598,6 +757,12 @@ func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		if len(typeSets) > 0 {
 			searchIndexRequest.Definition.TypeSets = &typeSets
 		}
+
+		sort, diags := UnmarshalSort(d.Get("sort").(string))
+		if diags != nil {
+			return diags
+		}
+		searchIndexRequest.Definition.Sort = sort
 	}
 
 	objStoredSource, errStoredSource := UnmarshalStoredSource(d.Get("stored_source").(string))

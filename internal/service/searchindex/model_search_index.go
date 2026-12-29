@@ -151,6 +151,81 @@ func UnmarshalStoredSource(str string) (any, diag.Diagnostics) {
 	}
 }
 
+func marshalSort(sort any) (string, error) {
+	if sort == nil {
+		return "", nil
+	}
+	return marshalSearchIndex(sort)
+}
+
+// UnmarshalSort returns raw JSON so Atlas receives the field order defined by the user, which it uses when the index is created.
+func UnmarshalSort(str string) (any, diag.Diagnostics) {
+	if str == "" {
+		return nil, nil
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(str), &fields); err != nil {
+		return nil, diag.Errorf("cannot unmarshal search index attribute `sort` because it has an incorrect format")
+	}
+	return json.RawMessage(str), nil
+}
+
+func flattenDefinitionVersion(version *admin.SearchIndexDefinitionVersion) []map[string]any {
+	if version == nil {
+		return nil
+	}
+	return []map[string]any{{
+		"version":    version.GetVersion(),
+		"created_at": conversion.TimePtrToStringPtr(version.CreatedAt),
+	}}
+}
+
+func flattenStatusDetail(details []admin.VectorSearchHostStatusDetail) ([]map[string]any, error) {
+	result := make([]map[string]any, len(details))
+	for i := range details {
+		mainIndex, err := flattenStatusDetailIndex(details[i].MainIndex)
+		if err != nil {
+			return nil, err
+		}
+		stagedIndex, err := flattenStatusDetailIndex(details[i].StagedIndex)
+		if err != nil {
+			return nil, err
+		}
+		result[i] = map[string]any{
+			"hostname":     details[i].GetHostname(),
+			"queryable":    details[i].GetQueryable(),
+			"status":       details[i].GetStatus(),
+			"main_index":   mainIndex,
+			"staged_index": stagedIndex,
+		}
+	}
+	return result, nil
+}
+
+func flattenStatusDetailIndex(index *admin.VectorSearchIndexStatusDetail) ([]map[string]any, error) {
+	if index == nil {
+		return nil, nil
+	}
+	var definition []map[string]any
+	if index.Definition != nil {
+		storedSource, err := MarshalStoredSource(index.Definition.GetStoredSource())
+		if err != nil {
+			return nil, err
+		}
+		definition = []map[string]any{{
+			"num_partitions": index.Definition.GetNumPartitions(),
+			"stored_source":  storedSource,
+		}}
+	}
+	return []map[string]any{{
+		"definition":         definition,
+		"definition_version": flattenDefinitionVersion(index.DefinitionVersion),
+		"message":            index.GetMessage(),
+		"queryable":          index.GetQueryable(),
+		"status":             index.GetStatus(),
+	}}, nil
+}
+
 func diffSuppressJSON(k, old, newStr string, d *schema.ResourceData) bool {
 	return schemafunc.EqualJSON(old, newStr, "vector search index")
 }
