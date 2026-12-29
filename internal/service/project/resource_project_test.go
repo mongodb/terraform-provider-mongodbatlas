@@ -1493,3 +1493,56 @@ type AdvancedClusterDescriptionResponse struct {
 	HTTPResponse               *http.Response
 	Err                        error
 }
+
+func TestAccProject_operationsContacts(t *testing.T) {
+	var (
+		orgID        = os.Getenv("MONGODB_ATLAS_ORG_ID")
+		projectName  = acc.RandomProjectName()
+		resourceName = "mongodbatlas_project.test"
+		dsName       = "data.mongodbatlas_project.test"
+	)
+	cfg := func(attrs string) string {
+		return fmt.Sprintf(`
+			resource "mongodbatlas_project" "test" {
+				org_id = %[1]q
+				name   = %[2]q
+				%[3]s
+			}
+			data "mongodbatlas_project" "test" {
+				project_id = mongodbatlas_project.test.id
+			}`, orgID, projectName, attrs)
+	}
+	step := func(attrs string, alerts string, contacts ...string) resource.TestStep {
+		checks := []resource.TestCheckFunc{
+			resource.TestCheckResourceAttr(resourceName, "operations_contacts.#", fmt.Sprint(len(contacts))),
+			resource.TestCheckResourceAttr(dsName, "operations_contacts.#", fmt.Sprint(len(contacts))),
+			resource.TestCheckResourceAttr(resourceName, "operations_contact_alerts_enabled", alerts),
+			resource.TestCheckResourceAttr(dsName, "operations_contact_alerts_enabled", alerts),
+		}
+		for _, c := range contacts {
+			checks = append(checks, resource.TestCheckTypeSetElemAttr(resourceName, "operations_contacts.*", c))
+		}
+		return resource.TestStep{Config: cfg(attrs), Check: resource.ComposeAggregateTestCheckFunc(checks...)}
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             acc.CheckDestroyProject,
+		Steps: []resource.TestStep{
+			// A null element would otherwise be sent as an explicit null, clearing all contacts.
+			{Config: cfg(`operations_contacts = ["a@example.com", null]`), PlanOnly: true, ExpectError: regexp.MustCompile("Null Set Value")},
+			step(`operations_contacts = ["a@example.com"]
+				operations_contact_alerts_enabled = true`, "true", "a@example.com"),
+			step(`operations_contacts = ["a@example.com", "b@example.com"]
+				operations_contact_alerts_enabled = true`, "true", "a@example.com", "b@example.com"),
+			// Removing the contacts clears them and keeps the alerts preference.
+			step(`operations_contact_alerts_enabled = true`, "true"),
+			step(`operations_contacts = ["a@example.com"]`, "true", "a@example.com"),
+			step(`operations_contacts = ["a@example.com"]
+				is_data_explorer_enabled = false`, "true", "a@example.com"),
+			step(``, "true"),
+			{Config: cfg(``), ResourceName: resourceName, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"with_default_alerts_settings", "project_owner_id"}},
+		},
+	})
+}

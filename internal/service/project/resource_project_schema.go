@@ -5,6 +5,7 @@ import (
 
 	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/constant"
@@ -139,6 +141,18 @@ func ResourceSchema() schema.Schema {
 					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
+			"operations_contacts": schema.SetAttribute{
+				ElementType: types.StringType,
+				Optional:    true,
+				Validators:  []validator.Set{setvalidator.SizeBetween(1, 100), setvalidator.NoNullValues()},
+			},
+			"operations_contact_alerts_enabled": schema.BoolAttribute{
+				Computed: true,
+				Optional: true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
 			"is_slow_operation_thresholding_enabled": schema.BoolAttribute{
 				DeprecationMessage: constant.DeprecationParam, // added deprecation in CLOUDP-293855 because was deprecated in the doc
 				Computed:           true,
@@ -239,6 +253,7 @@ type TFProjectRSModel struct {
 	Limits                                          types.Set    `tfsdk:"limits"`
 	Teams                                           types.Set    `tfsdk:"teams"`
 	Tags                                            types.Map    `tfsdk:"tags"`
+	OperationsContacts                              types.Set    `tfsdk:"operations_contacts"`
 	IPAddresses                                     types.Object `tfsdk:"ip_addresses"`
 	RegionUsageRestrictions                         types.String `tfsdk:"region_usage_restrictions"`
 	Name                                            types.String `tfsdk:"name"`
@@ -260,6 +275,7 @@ type TFProjectRSModel struct {
 	IsClusterAiAssistantEnabled                     types.Bool   `tfsdk:"is_cluster_ai_assistant_enabled"`
 	IsAtlasHomePageAiAssistantEnabled               types.Bool   `tfsdk:"is_atlas_home_page_ai_assistant_enabled"`
 	IsNativeRerankingEnabled                        types.Bool   `tfsdk:"is_native_reranking_enabled"`
+	OperationsContactAlertsEnabled                  types.Bool   `tfsdk:"operations_contact_alerts_enabled"`
 }
 
 type TFTeamModel struct {
