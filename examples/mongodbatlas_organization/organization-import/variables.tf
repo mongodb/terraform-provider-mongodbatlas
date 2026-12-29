@@ -48,9 +48,9 @@ variable "security_contact" {
   default     = ""
 }
 
-variable "operations_contact" {
-  type        = string
-  description = "Email address, typically a distribution list, for the organization to receive proactive notifications about its infrastructure"
+variable "operations_contacts" {
+  type        = set(string)
+  description = "Email addresses for the organization to receive proactive notifications about its infrastructure"
 }
 
 variable "skip_default_alerts_settings" {

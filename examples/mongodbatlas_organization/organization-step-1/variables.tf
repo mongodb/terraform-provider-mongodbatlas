@@ -17,9 +17,9 @@ variable "security_contact" {
   type        = string
   description = "Email address for the organization to receive security-related notifications"
 }
-variable "operations_contact" {
-  type        = string
-  description = "Email address, typically a distribution list, for the organization to receive proactive notifications about its infrastructure"
+variable "operations_contacts" {
+  type        = set(string)
+  description = "Email addresses for the organization to receive proactive notifications about its infrastructure"
   default     = null
 }
 variable "absolute_session_timeout_in_seconds" {

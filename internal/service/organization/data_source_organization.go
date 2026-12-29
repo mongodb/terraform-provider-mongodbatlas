@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/constant"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/dsschema"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
@@ -72,7 +73,19 @@ func DataSource() *schema.Resource {
 				Computed: true,
 			},
 			"operations_contact": {
-				Type:     schema.TypeString,
+				Type:       schema.TypeString,
+				Computed:   true,
+				Deprecated: fmt.Sprintf(constant.DeprecationParamWithReplacement, "`operations_contacts`"),
+			},
+			"operations_contacts": {
+				Type:     schema.TypeSet,
+				Computed: true,
+				Elem: &schema.Schema{
+					Type: schema.TypeString,
+				},
+			},
+			"operations_contact_alerts_enabled": {
+				Type:     schema.TypeBool,
 				Computed: true,
 			},
 			"custom_session_timeouts": {
@@ -150,6 +163,12 @@ func dataSourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.
 	}
 	if err := d.Set("operations_contact", settings.OperationsContact); err != nil {
 		return diag.Errorf("error setting `operations_contact` for organization (%s): %s", orgID, err)
+	}
+	if err := d.Set("operations_contacts", settings.GetOperationsContacts()); err != nil {
+		return diag.Errorf("error setting `operations_contacts` for organization (%s): %s", orgID, err)
+	}
+	if err := d.Set("operations_contact_alerts_enabled", settings.GetOperationsContactAlertsEnabled()); err != nil {
+		return diag.Errorf("error setting `operations_contact_alerts_enabled` for organization (%s): %s", orgID, err)
 	}
 	if err := d.Set("custom_session_timeouts", flattenCustomSessionTimeouts(settings.CustomSessionTimeouts)); err != nil {
 		return diag.Errorf("error setting `custom_session_timeouts` for organization (%s): %s", orgID, err)

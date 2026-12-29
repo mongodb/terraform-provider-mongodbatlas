@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/id"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/constant"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/dsschema"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
@@ -90,7 +91,19 @@ func PluralDataSource() *schema.Resource {
 							Computed: true,
 						},
 						"operations_contact": {
-							Type:     schema.TypeString,
+							Type:       schema.TypeString,
+							Computed:   true,
+							Deprecated: fmt.Sprintf(constant.DeprecationParamWithReplacement, "`operations_contacts`"),
+						},
+						"operations_contacts": {
+							Type:     schema.TypeSet,
+							Computed: true,
+							Elem: &schema.Schema{
+								Type: schema.TypeString,
+							},
+						},
+						"operations_contact_alerts_enabled": {
+							Type:     schema.TypeBool,
 							Computed: true,
 						},
 						"custom_session_timeouts": {
@@ -169,19 +182,21 @@ func flattenOrganizations(ctx context.Context, conn *admin.APIClient, organizati
 			return nil, fmt.Errorf("error getting organization settings (orgID: %s, name: %s): %s", organization.GetId(), organization.GetName(), err)
 		}
 		results[k] = map[string]any{
-			"id":                           organization.Id,
-			"name":                         organization.Name,
-			"skip_default_alerts_settings": organization.SkipDefaultAlertsSettings,
-			"is_deleted":                   organization.IsDeleted,
-			"links":                        conversion.FlattenLinks(organization.GetLinks()),
-			"users":                        conversion.FlattenUsers(users),
-			"api_access_list_required":     settings.ApiAccessListRequired,
-			"multi_factor_auth_required":   settings.MultiFactorAuthRequired,
-			"restrict_employee_access":     settings.RestrictEmployeeAccess,
-			"gen_ai_features_enabled":      settings.GenAIFeaturesEnabled,
-			"security_contact":             settings.SecurityContact,
-			"operations_contact":           settings.OperationsContact,
-			"custom_session_timeouts":      flattenCustomSessionTimeouts(settings.CustomSessionTimeouts),
+			"id":                                organization.Id,
+			"name":                              organization.Name,
+			"skip_default_alerts_settings":      organization.SkipDefaultAlertsSettings,
+			"is_deleted":                        organization.IsDeleted,
+			"links":                             conversion.FlattenLinks(organization.GetLinks()),
+			"users":                             conversion.FlattenUsers(users),
+			"api_access_list_required":          settings.ApiAccessListRequired,
+			"multi_factor_auth_required":        settings.MultiFactorAuthRequired,
+			"restrict_employee_access":          settings.RestrictEmployeeAccess,
+			"gen_ai_features_enabled":           settings.GenAIFeaturesEnabled,
+			"security_contact":                  settings.SecurityContact,
+			"operations_contact":                settings.OperationsContact,
+			"operations_contacts":               settings.GetOperationsContacts(),
+			"operations_contact_alerts_enabled": settings.GetOperationsContactAlertsEnabled(),
+			"custom_session_timeouts":           flattenCustomSessionTimeouts(settings.CustomSessionTimeouts),
 		}
 	}
 	return results, nil

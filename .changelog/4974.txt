@@ -1,0 +1,23 @@
+```release-note:enhancement
+resource/mongodbatlas_organization: Adds `operations_contacts` and `operations_contact_alerts_enabled` attributes
+```
+
+```release-note:enhancement
+data-source/mongodbatlas_organization: Adds `operations_contacts` and `operations_contact_alerts_enabled` attributes
+```
+
+```release-note:enhancement
+data-source/mongodbatlas_organizations: Adds `operations_contacts` and `operations_contact_alerts_enabled` attributes
+```
+
+```release-note:note
+resource/mongodbatlas_organization: Deprecates the `operations_contact` attribute. All configurations using `operations_contact` should be updated to use the new `operations_contacts` attribute instead.
+```
+
+```release-note:note
+data-source/mongodbatlas_organization: Deprecates the `operations_contact` attribute. Use the `operations_contacts` attribute instead.
+```
+
+```release-note:note
+data-source/mongodbatlas_organizations: Deprecates the `operations_contact` attribute. Use the `operations_contacts` attribute instead.
+```
