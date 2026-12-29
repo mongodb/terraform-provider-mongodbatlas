@@ -1755,6 +1755,8 @@ resources:
       path: /api/atlas/v2/groups/{groupId}/logIntegrations/{id}
       method: DELETE
     schema:
+      # TODO(CLOUDP-496840): temporary, remove once `event_backfill` is public (CLOUDP-495931). It leaked into the public spec while hidden in prod.
+      ignores: ["event_backfill"]
       aliases:
         groupId: projectId
         alertConfigId: integrationId
@@ -1805,6 +1807,8 @@ resources:
       path: /api/atlas/v2/orgs/{orgId}/logIntegrations/{logIntegrationId}
       method: DELETE
     schema:
+      # TODO(CLOUDP-496840): temporary, remove once `event_backfill` is public (CLOUDP-495931). It leaked into the public spec while hidden in prod.
+      ignores: ["event_backfill"]
       aliases:
         logIntegrationId: integrationId
         id: integrationId
