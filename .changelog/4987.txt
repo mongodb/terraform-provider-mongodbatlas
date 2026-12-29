@@ -1,0 +1,11 @@
+```release-note:bug
+resource/mongodbatlas_alert_configuration: Fixes error messages showing a literal `%s` in their summary
+```
+
+```release-note:bug
+data-source/mongodbatlas_alert_configuration: Fixes error messages showing a literal `%s` in their summary
+```
+
+```release-note:bug
+data-source/mongodbatlas_alert_configurations: Fixes error messages showing a literal `%s` in their summary
+```
