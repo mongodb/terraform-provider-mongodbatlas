@@ -373,7 +373,6 @@ func TestAccConfigDSOrganization_basic(t *testing.T) {
 		settings := &admin.OrganizationSettings{}
 		settings.SetOperationsContactNil()
 		settings.SetOperationsContactsNil()
-		settings.SetOperationsContactAlertsEnabledNil()
 		_, _, _ = acc.ConnV2().OrganizationsAPI.UpdateOrgSettings(context.Background(), orgID, settings).Execute()
 	})
 
