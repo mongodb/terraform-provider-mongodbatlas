@@ -8,7 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
-	"go.mongodb.org/atlas-sdk/v20250312029/admin"
+	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 )
 
 func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan, priorState *TFSearchDeploymentRSModel) admin.ApiSearchDeploymentRequest {
@@ -22,14 +22,14 @@ func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan, priorStat
 			NodeCount:    new(int(spec.NodeCount.ValueInt64())),
 		}
 	}
-	var autoScaling *admin.ApiSearchAutoScaling
+	var autoScaling *admin.ApiSearchAutoScalingRequest
 	if !searchDeploymentPlan.AutoScaling.IsNull() && !searchDeploymentPlan.AutoScaling.IsUnknown() {
 		var as TFAutoScalingModel
 		searchDeploymentPlan.AutoScaling.As(ctx, &as, basetypes.ObjectAsOptions{})
 		if !as.Compute.IsNull() && !as.Compute.IsUnknown() {
 			var compute TFComputeAutoScalingModel
 			as.Compute.As(ctx, &compute, basetypes.ObjectAsOptions{})
-			autoScaling = &admin.ApiSearchAutoScaling{
+			autoScaling = &admin.ApiSearchAutoScalingRequest{
 				Compute: &admin.ApiSearchComputeAutoScaling{
 					Enabled:         conversion.NilForUnknown(compute.Enabled, compute.Enabled.ValueBoolPointer()),
 					MaxInstanceTier: conversion.NilForUnknown(compute.MaxInstanceTier, compute.MaxInstanceTier.ValueStringPointer()),
@@ -48,7 +48,7 @@ func NewSearchDeploymentReq(ctx context.Context, searchDeploymentPlan, priorStat
 	return req
 }
 
-func NewTFSearchDeployment(ctx context.Context, clusterName string, deployResp *admin.ApiSearchDeploymentResponse, timeout *timeouts.Value, allowMultipleSpecs bool) (*TFSearchDeploymentRSModel, diag.Diagnostics) {
+func NewTFSearchDeployment(ctx context.Context, clusterName string, deployResp *admin.ApiSearchDeployment20261209Response, timeout *timeouts.Value, allowMultipleSpecs bool) (*TFSearchDeploymentRSModel, diag.Diagnostics) {
 	result := TFSearchDeploymentRSModel{
 		ID:                       types.StringPointerValue(deployResp.Id),
 		ClusterName:              types.StringValue(clusterName),

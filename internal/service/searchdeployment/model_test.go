@@ -10,11 +10,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/searchdeployment"
-	"go.mongodb.org/atlas-sdk/v20250312029/admin"
+	"go.mongodb.org/atlas-sdk/v20261209001/admin"
 )
 
 type sdkToTFModelTestCase struct {
-	SDKResp         *admin.ApiSearchDeploymentResponse
+	SDKResp         *admin.ApiSearchDeployment20261209Response
 	expectedTFModel *searchdeployment.TFSearchDeploymentRSModel
 	name            string
 	clusterName     string
@@ -35,7 +35,7 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 		{
 			name:        "Complete SDK response",
 			clusterName: clusterName,
-			SDKResp: &admin.ApiSearchDeploymentResponse{
+			SDKResp: &admin.ApiSearchDeployment20261209Response{
 				Id:        new(dummyDeploymentID),
 				GroupId:   new(dummyProjectID),
 				StateName: new(stateName),
@@ -60,7 +60,7 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 		{
 			name:        "Auto scaling enabled with specs different from effective specs, scale-down fields in the response are ignored",
 			clusterName: clusterName,
-			SDKResp: &admin.ApiSearchDeploymentResponse{
+			SDKResp: &admin.ApiSearchDeployment20261209Response{
 				Id:        new(dummyDeploymentID),
 				GroupId:   new(dummyProjectID),
 				StateName: new(stateName),
@@ -89,7 +89,7 @@ func TestSearchDeploymentSDKToTFModel(t *testing.T) {
 		{
 			name:        "Disabled auto scaling block maps to enabled false and null tiers",
 			clusterName: clusterName,
-			SDKResp: &admin.ApiSearchDeploymentResponse{
+			SDKResp: &admin.ApiSearchDeployment20261209Response{
 				Id:        new(dummyDeploymentID),
 				GroupId:   new(dummyProjectID),
 				StateName: new(stateName),
@@ -168,7 +168,7 @@ func TestSearchDeploymentTFModelToSDK(t *testing.T) {
 				Specs: []admin.ApiSearchDeploymentRequestSpec{
 					{InstanceSize: instanceSize, NodeCount: new(nodeCount)},
 				},
-				AutoScaling: &admin.ApiSearchAutoScaling{
+				AutoScaling: &admin.ApiSearchAutoScalingRequest{
 					Compute: &admin.ApiSearchComputeAutoScaling{
 						Enabled: new(true),
 					},
@@ -187,7 +187,7 @@ func TestSearchDeploymentTFModelToSDK(t *testing.T) {
 			},
 			expectedSDKReq: admin.ApiSearchDeploymentRequest{
 				Specs: []admin.ApiSearchDeploymentRequestSpec{{InstanceSize: instanceSize, NodeCount: new(nodeCount)}},
-				AutoScaling: &admin.ApiSearchAutoScaling{Compute: &admin.ApiSearchComputeAutoScaling{
+				AutoScaling: &admin.ApiSearchAutoScalingRequest{Compute: &admin.ApiSearchComputeAutoScaling{
 					Enabled: new(true), MaxInstanceTier: new("S60"),
 				}},
 			},
