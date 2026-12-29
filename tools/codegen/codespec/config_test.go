@@ -1668,6 +1668,15 @@ func TestApplyTransformationsToDataSources_OverrideScoping(t *testing.T) {
 	})
 }
 
+// attrNames builds DiscriminatorAttrName values from API property names, for test fixtures.
+func attrNames(names ...string) []codespec.DiscriminatorAttrName {
+	result := make([]codespec.DiscriminatorAttrName, len(names))
+	for i, name := range names {
+		result[i] = codespec.NewDiscriminatorAttrName(name)
+	}
+	return result
+}
+
 func findAttrByPath(t *testing.T, attrs codespec.Attributes, path string) *codespec.Attribute {
 	t.Helper()
 	name, rest, nested := strings.Cut(path, ".")
@@ -2092,12 +2101,27 @@ func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) 
 							Allowed:  []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucketName"), codespec.NewDiscriminatorAttrName("eventBackfill")},
 							Required: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("bucketName"), codespec.NewDiscriminatorAttrName("eventBackfill")},
 						},
+						"OTEL": {
+							Allowed:  attrNames("headers", "authType"),
+							Required: attrNames("headers"),
+							// variant-scoped nested discriminator over the same object's attributes
+							Discriminator: &codespec.Discriminator{
+								PropertyName: codespec.NewDiscriminatorAttrName("authType"),
+								Mapping: map[string]codespec.DiscriminatorType{
+									"HEADER": {
+										Allowed:  attrNames("headers"),
+										Required: attrNames("headers"),
+									},
+								},
+							},
+						},
 					},
 				},
 				Attributes: codespec.Attributes{
 					{TFSchemaName: "type", APIName: "type"},
 					{TFSchemaName: "bucket_name", APIName: "bucketName"},
 					{TFSchemaName: "event_backfill", APIName: "eventBackfill"},
+					{TFSchemaName: "headers", APIName: "headers"},
 					{
 						TFSchemaName: "authentication",
 						APIName:      "authentication",
@@ -2120,43 +2144,56 @@ func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) 
 	}
 
 	tests := map[string]struct {
-		aliases               map[string]string
-		ignores               []string
-		expectedRootAllowed   []string
-		expectedRootRequired  []string
-		expectedNestedAllowed []string
+		aliases                       map[string]string
+		ignores                       []string
+		expectedRootAllowed           []string
+		expectedRootRequired          []string
+		expectedNestedAllowed         []string
+		expectedNestedVariantRequired []string
 	}{
 		"root ignore pruned from allowed and required": {
-			ignores:               []string{"event_backfill"},
-			expectedRootAllowed:   []string{"bucket_name"},
-			expectedRootRequired:  []string{"bucket_name"},
-			expectedNestedAllowed: []string{"client_id", "client_secret"},
+			ignores:                       []string{"event_backfill"},
+			expectedRootAllowed:           []string{"bucket_name"},
+			expectedRootRequired:          []string{"bucket_name"},
+			expectedNestedAllowed:         []string{"client_id", "client_secret"},
+			expectedNestedVariantRequired: []string{"headers"},
 		},
 		"nested ignore pruned from nested discriminator": {
-			ignores:               []string{"authentication.client_secret"},
-			expectedRootAllowed:   []string{"bucket_name", "event_backfill"},
-			expectedRootRequired:  []string{"bucket_name", "event_backfill"},
-			expectedNestedAllowed: []string{"client_id"},
+			ignores:                       []string{"authentication.client_secret"},
+			expectedRootAllowed:           []string{"bucket_name", "event_backfill"},
+			expectedRootRequired:          []string{"bucket_name", "event_backfill"},
+			expectedNestedAllowed:         []string{"client_id"},
+			expectedNestedVariantRequired: []string{"headers"},
 		},
 		"nested name at root path is not pruned": {
-			ignores:               []string{"client_secret"},
-			expectedRootAllowed:   []string{"bucket_name", "event_backfill"},
-			expectedRootRequired:  []string{"bucket_name", "event_backfill"},
-			expectedNestedAllowed: []string{"client_id", "client_secret"},
+			ignores:                       []string{"client_secret"},
+			expectedRootAllowed:           []string{"bucket_name", "event_backfill"},
+			expectedRootRequired:          []string{"bucket_name", "event_backfill"},
+			expectedNestedAllowed:         []string{"client_id", "client_secret"},
+			expectedNestedVariantRequired: []string{"headers"},
 		},
 		"aliased attribute that is removed loses its variant entries": {
-			aliases:               map[string]string{"bucketName": "destination"},
-			ignores:               []string{"bucket_name"},
-			expectedRootAllowed:   []string{"event_backfill"},
-			expectedRootRequired:  []string{"event_backfill"},
-			expectedNestedAllowed: []string{"client_id", "client_secret"},
+			aliases:                       map[string]string{"bucketName": "destination"},
+			ignores:                       []string{"bucket_name"},
+			expectedRootAllowed:           []string{"event_backfill"},
+			expectedRootRequired:          []string{"event_backfill"},
+			expectedNestedAllowed:         []string{"client_id", "client_secret"},
+			expectedNestedVariantRequired: []string{"headers"},
 		},
 		"aliased attribute that survives keeps its variant entries": {
-			aliases:               map[string]string{"bucketName": "destination"},
-			ignores:               []string{"destination"},
-			expectedRootAllowed:   []string{"destination", "event_backfill"},
-			expectedRootRequired:  []string{"destination", "event_backfill"},
-			expectedNestedAllowed: []string{"client_id", "client_secret"},
+			aliases:                       map[string]string{"bucketName": "destination"},
+			ignores:                       []string{"destination"},
+			expectedRootAllowed:           []string{"destination", "event_backfill"},
+			expectedRootRequired:          []string{"destination", "event_backfill"},
+			expectedNestedAllowed:         []string{"client_id", "client_secret"},
+			expectedNestedVariantRequired: []string{"headers"},
+		},
+		"variant-scoped nested discriminator is pruned with its parent variant": {
+			ignores:                       []string{"headers"},
+			expectedRootAllowed:           []string{"bucket_name", "event_backfill"},
+			expectedRootRequired:          []string{"bucket_name", "event_backfill"},
+			expectedNestedAllowed:         []string{"client_id", "client_secret"},
+			expectedNestedVariantRequired: []string{},
 		},
 	}
 	for name, tc := range tests {
@@ -2175,6 +2212,10 @@ func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) 
 			}
 			require.NotNil(t, nested)
 			assert.Equal(t, tc.expectedNestedAllowed, names(nested.NestedObject.Discriminator.Mapping["OAUTH"].Allowed))
+			// the variant-scoped nested discriminator under the OTEL variant must lose ignored attributes too
+			nestedVariant := resource.Schema.Discriminator.Mapping["OTEL"].Discriminator.Mapping["HEADER"]
+			assert.Equal(t, tc.expectedNestedVariantRequired, names(nestedVariant.Allowed))
+			assert.Equal(t, tc.expectedNestedVariantRequired, names(nestedVariant.Required))
 		})
 	}
 }

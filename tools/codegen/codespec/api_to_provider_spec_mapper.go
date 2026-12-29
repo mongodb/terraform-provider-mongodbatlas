@@ -287,7 +287,7 @@ func pathParamsToAttributes(createOp *high.Operation) Attributes {
 
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false)
+		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false, "")
 		if err != nil {
 			log.Printf("[WARN] Path param %s could not be mapped: %s", paramName, err)
 			continue
@@ -317,7 +317,7 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false)
+		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false, "")
 		if err != nil {
 			// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 			if errors.Is(err, ErrInvalidArraySemantic) {
@@ -348,7 +348,7 @@ func opRequestToAttributes(op *high.Operation, configuredVersion *string, resour
 		return nil, nil, fmt.Errorf("request schema could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	requestAttributes, err := buildResourceAttrs(requestSchema, "", true)
+	requestAttributes, err := buildResourceAttrs(requestSchema, "", true, resourceName)
 	if err != nil {
 		return nil, nil, fmt.Errorf("request attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
@@ -366,7 +366,7 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string, resou
 		}
 		return nil, nil, nil
 	}
-	responseAttributes, err := buildResourceAttrs(responseSchema, "", false)
+	responseAttributes, err := buildResourceAttrs(responseSchema, "", false, resourceName)
 	if err != nil {
 		// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 		if errors.Is(err, ErrInvalidArraySemantic) {

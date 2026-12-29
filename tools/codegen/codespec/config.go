@@ -251,6 +251,10 @@ func pruneIgnoredFromDiscriminator(disc *Discriminator, ignoredAPINames map[stri
 	for key, variant := range disc.Mapping {
 		variant.Allowed = slices.DeleteFunc(variant.Allowed, wasIgnored)
 		variant.Required = slices.DeleteFunc(variant.Required, wasIgnored)
+		// A variant-scoped nested discriminator discriminates a sibling attribute of the same object, so
+		// the same ignored attributes can appear in its variants and must be pruned there too: the
+		// validator would otherwise require an attribute that is not in the schema.
+		pruneIgnoredFromDiscriminator(variant.Discriminator, ignoredAPINames)
 		disc.Mapping[key] = variant
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/pb33f/libopenapi/orderedmap"
 )
 
-func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bool) (Attributes, error) {
+func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bool, resourceName string) (Attributes, error) {
 	objectAttributes := Attributes{}
 
 	sortedProperties := orderedmap.SortAlpha(s.Schema.Properties)
@@ -43,7 +43,7 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 			}
 		}
 
-		attribute, err := schema.buildResourceAttr(name, ancestorsName, computability, isFromRequest)
+		attribute, err := schema.buildResourceAttr(name, ancestorsName, computability, isFromRequest, resourceName)
 		if err != nil {
 			return nil, err
 		}
@@ -63,7 +63,7 @@ func buildResourceAttrs(s *APISpecSchema, ancestorsName string, isFromRequest bo
 	return objectAttributes, nil
 }
 
-func (s *APISpecSchema) buildResourceAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildResourceAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool, resourceName string) (*Attribute, error) {
 	switch s.Type {
 	case OASTypeString:
 		return s.buildStringAttr(name, computability)
@@ -74,12 +74,12 @@ func (s *APISpecSchema) buildResourceAttr(name, ancestorsName string, computabil
 	case OASTypeBoolean:
 		return s.buildBoolAttr(name, computability)
 	case OASTypeArray:
-		return s.buildArrayAttr(name, ancestorsName, computability, isFromRequest)
+		return s.buildArrayAttr(name, ancestorsName, computability, isFromRequest, resourceName)
 	case OASTypeObject:
 		if s.Schema.AdditionalProperties != nil && s.Schema.AdditionalProperties.IsA() {
-			return s.buildMapAttr(name, ancestorsName, computability, isFromRequest)
+			return s.buildMapAttr(name, ancestorsName, computability, isFromRequest, resourceName)
 		}
-		return s.buildSingleNestedAttr(name, ancestorsName, computability, isFromRequest)
+		return s.buildSingleNestedAttr(name, ancestorsName, computability, isFromRequest, resourceName)
 	default:
 		return nil, fmt.Errorf("invalid schema type '%s'", s.Type)
 	}
@@ -233,7 +233,7 @@ func (s *APISpecSchema) buildNestedCollectionAttribute(name, tfModelName, nested
 	return attr
 }
 
-func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool, resourceName string) (*Attribute, error) {
 	if !s.Schema.Items.IsA() {
 		return nil, fmt.Errorf("invalid array items property, schema doesn't exist: %s", name)
 	}
@@ -253,13 +253,13 @@ func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability
 
 	if itemSchema.Type == OASTypeObject {
 		fullName := ancestorsName + tfModelName
-		objectAttributes, err := buildResourceAttrs(itemSchema, fullName, isFromRequest)
+		objectAttributes, err := buildResourceAttrs(itemSchema, fullName, isFromRequest, resourceName)
 		if err != nil {
 			return nil, fmt.Errorf("error while building nested schema %s: %w", name, err)
 		}
 
 		nestedObject := NestedAttributeObject{
-			Discriminator: extractDiscriminator(itemSchema, ""),
+			Discriminator: extractDiscriminator(itemSchema, resourceName),
 			Attributes:    objectAttributes,
 		}
 		if len(nestedObject.Attributes) == 0 {
@@ -290,7 +290,7 @@ func (s *APISpecSchema) buildArrayAttr(name, ancestorsName string, computability
 	return result, nil
 }
 
-func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool, resourceName string) (*Attribute, error) {
 	mapSchema, err := BuildSchema(s.Schema.AdditionalProperties.A)
 	if err != nil {
 		return nil, err
@@ -307,7 +307,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 
 	if mapSchema.Type == OASTypeObject {
 		fullName := ancestorsName + result.TFModelName
-		mapAttributes, err := buildResourceAttrs(mapSchema, fullName, isFromRequest)
+		mapAttributes, err := buildResourceAttrs(mapSchema, fullName, isFromRequest, resourceName)
 		if err != nil {
 			return nil, err
 		}
@@ -322,7 +322,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 			result.CustomType = NewCustomNestedMapType(fullName)
 			result.MapNested = &MapNestedAttribute{
 				NestedObject: NestedAttributeObject{
-					Discriminator: extractDiscriminator(mapSchema, ""),
+					Discriminator: extractDiscriminator(mapSchema, resourceName),
 					Attributes:    mapAttributes,
 				},
 			}
@@ -342,7 +342,7 @@ func (s *APISpecSchema) buildMapAttr(name, ancestorsName string, computability C
 	return result, nil
 }
 
-func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool) (*Attribute, error) {
+func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, computability ComputedOptionalRequired, isFromRequest bool, resourceName string) (*Attribute, error) {
 	attr := &Attribute{
 		TFSchemaName:             stringcase.ToSnakeCase(name),
 		TFModelName:              stringcase.Capitalize(name),
@@ -352,7 +352,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, comput
 		Description:              s.GetDescription(),
 	}
 	fullName := ancestorsName + attr.TFModelName
-	objectAttributes, err := buildResourceAttrs(s, fullName, isFromRequest)
+	objectAttributes, err := buildResourceAttrs(s, fullName, isFromRequest, resourceName)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +360,7 @@ func (s *APISpecSchema) buildSingleNestedAttr(name, ancestorsName string, comput
 		attr.CustomType = NewCustomObjectType(fullName)
 		attr.SingleNested = &SingleNestedAttribute{
 			NestedObject: NestedAttributeObject{
-				Discriminator: extractDiscriminator(s, ""),
+				Discriminator: extractDiscriminator(s, resourceName),
 				Attributes:    objectAttributes,
 			},
 		}
