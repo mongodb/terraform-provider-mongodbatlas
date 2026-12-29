@@ -25,11 +25,10 @@ func ApplyTransformationsToResource(resourceConfig *config.Resource, resource *R
 		return nil
 	}
 	parentPaths := &attrPaths{schemaPath: "", apiPath: ""}
-	if err := applyAttributeTransformationsList(resourceConfig.SchemaOptions, &resource.Schema.Attributes, parentPaths, resourceTransformations); err != nil {
+	if err := applyAttributeTransformationsList(resourceConfig.SchemaOptions, &resource.Schema.Attributes, resource.Schema.Discriminator, parentPaths, resourceTransformations); err != nil {
 		return fmt.Errorf("failed to apply attribute transformations: %w", err)
 	}
 	applyAliasToDiscriminator(resourceConfig.SchemaOptions.Aliases, resource.Schema.Discriminator, &resource.Schema.Attributes)
-	pruneIgnoredFromDiscriminators(resource.Schema.Discriminator, resource.Schema.Attributes, resourceConfig.SchemaOptions.Ignores)
 	if err := pruneDiscriminatorTypes(resource.Schema.Attributes, resource.Schema.Discriminator, resourceConfig.SchemaOptions.DiscriminatorTypes); err != nil {
 		return err
 	}
@@ -66,11 +65,10 @@ func applyDSSchemaTransformations(schemaOptions config.SchemaOptions, schema *Sc
 		return nil
 	}
 	parentPaths := &attrPaths{schemaPath: "", apiPath: ""}
-	if err := applyAttributeTransformationsList(schemaOptions, &schema.Attributes, parentPaths, dataSourceTransformations); err != nil {
+	if err := applyAttributeTransformationsList(schemaOptions, &schema.Attributes, schema.Discriminator, parentPaths, dataSourceTransformations); err != nil {
 		return err
 	}
 	applyAliasToDiscriminator(schemaOptions.Aliases, schema.Discriminator, &schema.Attributes)
-	pruneIgnoredFromDiscriminators(schema.Discriminator, schema.Attributes, schemaOptions.Ignores)
 	if err := pruneDiscriminatorTypes(schema.Attributes, schema.Discriminator, schemaOptions.DiscriminatorTypes); err != nil {
 		return err
 	}
@@ -197,7 +195,7 @@ var dataSourceTransformations = []AttributeTransformation{
 	// Note: resource-specific transformations (createOnly, requiresReplace, requestOnlyRequiredOnCreate, immutableComputed) are excluded for data sources
 }
 
-func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attributes *Attributes, parentPaths *attrPaths, transformationList []AttributeTransformation) error {
+func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attributes *Attributes, disc *Discriminator, parentPaths *attrPaths, transformationList []AttributeTransformation) error {
 	if attributes == nil {
 		return nil
 	}
@@ -206,6 +204,7 @@ func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attri
 	ignoredAttrs := getIgnoredAttributesMap(schemaOptions.Ignores)
 
 	var finalAttributes Attributes
+	ignoredAPINames := make(map[string]bool)
 
 	for i := range *attributes {
 		attr := &(*attributes)[i]
@@ -215,6 +214,7 @@ func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attri
 		}
 
 		if shouldIgnoreAttribute(paths.schemaPath, ignoredAttrs) {
+			ignoredAPINames[attr.APIName] = true
 			continue
 		}
 
@@ -225,7 +225,7 @@ func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attri
 		}
 
 		if nested := attr.NestedObject(); nested != nil {
-			if err := applyAttributeTransformationsList(schemaOptions, &nested.Attributes, &paths, transformationList); err != nil {
+			if err := applyAttributeTransformationsList(schemaOptions, &nested.Attributes, nested.Discriminator, &paths, transformationList); err != nil {
 				return err
 			}
 		}
@@ -234,7 +234,25 @@ func applyAttributeTransformationsList(schemaOptions config.SchemaOptions, attri
 	}
 
 	*attributes = finalAttributes
+	pruneIgnoredFromDiscriminator(disc, ignoredAPINames)
 	return nil
+}
+
+// pruneIgnoredFromDiscriminator removes attributes dropped by `ignores` from the variants of the discriminator
+// at the same object level, so the generated validator never references an attribute that is not in the schema.
+// Matches on API names, which aliases do not change.
+func pruneIgnoredFromDiscriminator(disc *Discriminator, ignoredAPINames map[string]bool) {
+	if disc == nil || len(ignoredAPINames) == 0 {
+		return
+	}
+	wasIgnored := func(name DiscriminatorAttrName) bool {
+		return ignoredAPINames[name.APIName]
+	}
+	for key, variant := range disc.Mapping {
+		variant.Allowed = slices.DeleteFunc(variant.Allowed, wasIgnored)
+		variant.Required = slices.DeleteFunc(variant.Required, wasIgnored)
+		disc.Mapping[key] = variant
+	}
 }
 
 func buildPath(parentPath, attrName string) string {
@@ -565,41 +583,6 @@ func applyIgnoreValidatorsToDiscriminator(disc *Discriminator, schemaOptions con
 	for _, v := range override.IgnoreValidators {
 		if v == "discriminator" {
 			disc.SkipValidation = true
-		}
-	}
-}
-
-// pruneIgnoredFromDiscriminators removes attributes dropped by `ignores` from the discriminator variants,
-// so the generated validator and docs never reference an attribute that is not in the schema.
-// Runs after aliases are applied to the discriminator, as ignores match aliased TF schema paths.
-func pruneIgnoredFromDiscriminators(rootDisc *Discriminator, attrs Attributes, ignores []string) {
-	ignoredAttrs := getIgnoredAttributesMap(append(slices.Clone(ignores), commonIgnoredAttributes...))
-	pruneIgnoredFromDiscriminator(rootDisc, ignoredAttrs, "")
-	pruneIgnoredFromNestedDiscriminators(attrs, ignoredAttrs, "")
-}
-
-func pruneIgnoredFromDiscriminator(disc *Discriminator, ignoredAttrs map[string]bool, parentSchemaPath string) {
-	if disc == nil {
-		return
-	}
-	isIgnored := func(name DiscriminatorAttrName) bool {
-		return shouldIgnoreAttribute(buildPath(parentSchemaPath, name.TFSchemaName), ignoredAttrs)
-	}
-	for key, variant := range disc.Mapping {
-		variant.Allowed = slices.DeleteFunc(variant.Allowed, isIgnored)
-		variant.Required = slices.DeleteFunc(variant.Required, isIgnored)
-		disc.Mapping[key] = variant
-	}
-}
-
-func pruneIgnoredFromNestedDiscriminators(attributes Attributes, ignoredAttrs map[string]bool, parentSchemaPath string) {
-	for i := range attributes {
-		attr := &attributes[i]
-		schemaPath := buildPath(parentSchemaPath, attr.TFSchemaName)
-
-		if nested := attr.NestedObject(); nested != nil {
-			pruneIgnoredFromDiscriminator(nested.Discriminator, ignoredAttrs, schemaPath)
-			pruneIgnoredFromNestedDiscriminators(nested.Attributes, ignoredAttrs, schemaPath)
 		}
 	}
 }

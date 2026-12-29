@@ -2094,11 +2094,12 @@ func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) 
 					},
 				},
 				Attributes: codespec.Attributes{
-					{TFSchemaName: "type"},
-					{TFSchemaName: "bucket_name"},
-					{TFSchemaName: "event_backfill"},
+					{TFSchemaName: "type", APIName: "type"},
+					{TFSchemaName: "bucket_name", APIName: "bucketName"},
+					{TFSchemaName: "event_backfill", APIName: "eventBackfill"},
 					{
 						TFSchemaName: "authentication",
+						APIName:      "authentication",
 						SingleNested: &codespec.SingleNestedAttribute{
 							NestedObject: codespec.NestedAttributeObject{
 								Discriminator: &codespec.Discriminator{
@@ -2107,7 +2108,7 @@ func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) 
 										"OAUTH": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("clientId"), codespec.NewDiscriminatorAttrName("clientSecret")}},
 									},
 								},
-								Attributes: codespec.Attributes{{TFSchemaName: "auth_type"}, {TFSchemaName: "client_id"}, {TFSchemaName: "client_secret"}},
+								Attributes: codespec.Attributes{{TFSchemaName: "auth_type", APIName: "authType"}, {TFSchemaName: "client_id", APIName: "clientId"}, {TFSchemaName: "client_secret", APIName: "clientSecret"}},
 							},
 						},
 					},
@@ -2118,6 +2119,7 @@ func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) 
 	}
 
 	tests := map[string]struct {
+		aliases               map[string]string
 		ignores               []string
 		expectedRootAllowed   []string
 		expectedRootRequired  []string
@@ -2141,11 +2143,25 @@ func TestApplyTransformationsToResource_IgnoresPruneDiscriminator(t *testing.T) 
 			expectedRootRequired:  []string{"bucket_name", "event_backfill"},
 			expectedNestedAllowed: []string{"client_id", "client_secret"},
 		},
+		"aliased attribute that is removed loses its variant entries": {
+			aliases:               map[string]string{"bucketName": "destination"},
+			ignores:               []string{"bucket_name"},
+			expectedRootAllowed:   []string{"event_backfill"},
+			expectedRootRequired:  []string{"event_backfill"},
+			expectedNestedAllowed: []string{"client_id", "client_secret"},
+		},
+		"aliased attribute that survives keeps its variant entries": {
+			aliases:               map[string]string{"bucketName": "destination"},
+			ignores:               []string{"destination"},
+			expectedRootAllowed:   []string{"destination", "event_backfill"},
+			expectedRootRequired:  []string{"destination", "event_backfill"},
+			expectedNestedAllowed: []string{"client_id", "client_secret"},
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			resource := newResource()
-			cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Ignores: tc.ignores}}
+			cfg := &config.Resource{SchemaOptions: config.SchemaOptions{Aliases: tc.aliases, Ignores: tc.ignores}}
 			require.NoError(t, codespec.ApplyTransformationsToResource(cfg, resource))
 			s3 := resource.Schema.Discriminator.Mapping["S3"]
 			assert.Equal(t, tc.expectedRootAllowed, names(s3.Allowed))
