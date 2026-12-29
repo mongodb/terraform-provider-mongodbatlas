@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.mongodb.org/atlas-sdk/v20250312029/admin"
-	"go.mongodb.org/atlas-sdk/v20250312029/mockadmin"
+	"go.mongodb.org/atlas-sdk/v20261209001/admin"
+	"go.mongodb.org/atlas-sdk/v20261209001/mockadmin"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
