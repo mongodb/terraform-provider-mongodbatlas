@@ -462,6 +462,7 @@ jobs:
             - 'internal/service/streamprocessor/*.go'
             - 'internal/service/streamprivatelinkendpoint/*.go'
             - 'internal/service/streamworkspace/*.go'
+            - 'internal/service/streaminboundvpcpeeringconnection/*.go'
 
 
   advanced_cluster:
@@ -1354,6 +1355,7 @@ jobs:
               ./internal/service/streamprocessor
               ./internal/service/streamprivatelinkendpoint
               ./internal/service/streamworkspace
+              ./internal/service/streaminboundvpcpeeringconnection
           run: make testacc
 
   slack-notification-stream:

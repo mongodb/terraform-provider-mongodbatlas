@@ -46,6 +46,7 @@ import (
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/serviceaccountjwt"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streamaccountdetails"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streamconnection"
+	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streaminboundvpcpeeringconnection"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streaminstance"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streamprivatelinkendpoint"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/streamprocessor"
@@ -325,6 +326,7 @@ func (p *MongodbatlasProvider) DataSources(context.Context) []func() datasource.
 		privatelinkendpoint.PluralDataSource,
 		streamprivatelinkendpoint.DataSource,
 		streamprivatelinkendpoint.PluralDataSource,
+		streaminboundvpcpeeringconnection.PluralDataSource,
 		flexcluster.DataSource,
 		flexcluster.PluralDataSource,
 		flexsnapshot.DataSource,
@@ -418,6 +420,7 @@ func (p *MongodbatlasProvider) Resources(context.Context) []func() resource.Reso
 		encryptionatrestprivateendpoint.Resource,
 		mongodbemployeeaccessgrant.Resource,
 		streamprivatelinkendpoint.Resource,
+		streaminboundvpcpeeringconnection.Resource,
 		flexcluster.Resource,
 		clusteradaptivesettings.Resource,
 		clusteroverloadsimulation.Resource,
