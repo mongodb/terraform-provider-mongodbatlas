@@ -277,6 +277,7 @@ func operationConfigToModel(opConfig *config.APIOperation) *APIOperation {
 		HTTPMethod:        opConfig.Method,
 		Path:              opConfig.Path,
 		Wait:              waitConfigToModel(opConfig.Wait),
+		PreWait:           waitConfigToModel(opConfig.PreWait),
 		ListItem:          listItemConfigToModel(opConfig.ListItem),
 		StaticRequestBody: opConfig.StaticRequestBody,
 		ResetsToDefaults:  opConfig.ResetsToDefaults,

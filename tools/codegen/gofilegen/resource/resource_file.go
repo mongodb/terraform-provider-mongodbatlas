@@ -38,15 +38,31 @@ func GenerateGoCode(input *codespec.Resource) ([]byte, error) {
 		return nil, fmt.Errorf("resource %s: %w", input.Name, err)
 	}
 
+	createOp := toCodeTemplateOpModel(input.Operations.Create)
+	updateOp := toCodeTemplateOpModel(input.Operations.Update)
+	deleteOp := toCodeTemplateOpModel(input.Operations.Delete)
+	for _, op := range []*codetemplate.Operation{createOp, updateOp, deleteOp} {
+		if op == nil {
+			continue
+		}
+		for _, wait := range []*codetemplate.Wait{op.Wait, op.PreWait} {
+			if wait != nil {
+				wait.ListItem = readOp.ListItem != nil
+				wait.FormatID = len(idAttributeFields) > 0
+			}
+		}
+	}
+
 	tmplInputs := codetemplate.ResourceFileInputs{
-		PackageName:  input.PackageName,
-		ResourceName: input.Name,
+		CreateTimeoutSeconds: createTimeoutSeconds(input.Operations.Create),
+		PackageName:          input.PackageName,
+		ResourceName:         input.Name,
 		APIOperations: codetemplate.APIOperations{
 			VersionHeader: input.Operations.VersionHeader,
-			Create:        *toCodeTemplateOpModel(input.Operations.Create),
-			Update:        toCodeTemplateOpModel(input.Operations.Update),
+			Create:        *createOp,
+			Update:        updateOp,
 			Read:          *readOp,
-			Delete:        toCodeTemplateOpModel(input.Operations.Delete),
+			Delete:        deleteOp,
 		},
 		MoveState:    toCodeTemplateMoveStateModel(input.MoveState),
 		IDAttributes: idAttributeFields,
@@ -77,6 +93,7 @@ func toCodeTemplateOpModel(op *codespec.APIOperation) *codetemplate.Operation {
 		HTTPMethod:        op.HTTPMethod,
 		PathParams:        GetPathParams(op.Path),
 		Wait:              getWaitValues(op.Wait),
+		PreWait:           getWaitValues(op.PreWait),
 		StaticRequestBody: op.StaticRequestBody,
 		ResetsToDefaults:  op.ResetsToDefaults,
 	}
@@ -171,8 +188,20 @@ func GetIDAttributes(readPath string) []string {
 	return result
 }
 
+// createTimeoutSeconds is the default create timeout: the wait timeout, or the pre-wait timeout when there is no wait.
+func createTimeoutSeconds(create *codespec.APIOperation) int {
+	switch {
+	case create.Wait != nil:
+		return create.Wait.TimeoutSeconds
+	case create.PreWait != nil:
+		return create.PreWait.TimeoutSeconds
+	default:
+		return 0
+	}
+}
+
 func hasWait(ops codespec.APIOperations) bool {
-	if ops.Create != nil && ops.Create.Wait != nil {
+	if ops.Create != nil && (ops.Create.Wait != nil || ops.Create.PreWait != nil) {
 		return true
 	}
 	if ops.Update != nil && ops.Update.Wait != nil {

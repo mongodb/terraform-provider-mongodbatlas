@@ -28,6 +28,7 @@ const (
 	errUnmarshallingResponse = "unmarshalling API response"
 	errResolvingResponse     = "resolving API response"
 	errWaitingForChanges     = "waiting for changes"
+	errWaitingBeforeCreate   = "waiting before create"
 	opCreate                 = "Create"
 	opRead                   = "Read"
 	opUpdate                 = "Update"
@@ -54,6 +55,7 @@ type HandleCreateReq struct {
 	CallParams            *config.APICallParams
 	DeleteReq             func(model any) *HandleDeleteReq
 	Wait                  *WaitReq
+	PreWait               *WaitReq // waits with the read operation before the create call; shares the create timeout with Wait
 	DeleteOnCreateTimeout bool
 }
 
@@ -63,6 +65,14 @@ func HandleCreate(ctx context.Context, req HandleCreateReq) {
 	if err != nil {
 		addError(d, opCreate, errBuildingAPIRequest, err)
 		return
+	}
+	if req.PreWait != nil {
+		start := time.Now()
+		if _, err := waitForChanges(ctx, req.PreWait, req.Client, req.Plan, req.Hooks); err != nil {
+			addError(d, opCreate, errWaitingBeforeCreate, err)
+			return
+		}
+		req.Wait = withRemainingTimeout(req.Wait, time.Since(start))
 	}
 
 	callResult := callCreateWithHooks(ctx, req.Client, *req.CallParams, bodyReq, req.Hooks)
@@ -299,6 +309,17 @@ func HandleDelete(ctx context.Context, req HandleDeleteReq) {
 	if req.ResetsToDefaults {
 		req.Diags.AddWarning("Delete resets resource to default settings", "This resource does not perform a true delete. Instead, the delete operation resets the resource configuration to its default values.")
 	}
+}
+
+// withRemainingTimeout returns a copy of wait with elapsed subtracted from its timeout, so a pre-wait and wait
+// share one timeout. The remaining timeout is at least one second so the wait still polls once.
+func withRemainingTimeout(wait *WaitReq, elapsed time.Duration) *WaitReq {
+	if wait == nil {
+		return nil
+	}
+	remaining := *wait
+	remaining.Timeout = max(wait.Timeout-elapsed, time.Second)
+	return &remaining
 }
 
 // handleWaitCreateUpdate waits until a long-running operation is done if needed.

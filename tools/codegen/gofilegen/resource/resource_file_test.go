@@ -548,3 +548,50 @@ func TestResourceGenerationListItem(t *testing.T) {
 		}
 	})
 }
+
+func TestResourceGenerationCreatePreWait(t *testing.T) {
+	input := codespec.Resource{
+		Name:         "test_name",
+		PackageName:  "testname",
+		IDAttributes: []string{"project_id", "item_id"},
+		Schema: &codespec.Schema{
+			Attributes: codespec.Attributes{
+				{TFSchemaName: "project_id", TFModelName: "ProjectId", String: &codespec.StringAttribute{}},
+				{TFSchemaName: "item_id", TFModelName: "ItemId", String: &codespec.StringAttribute{}},
+			},
+		},
+		Operations: codespec.APIOperations{
+			Create: &codespec.APIOperation{
+				HTTPMethod: "POST",
+				Path:       "/api/v1/groups/{projectId}/items/{itemId}:accept",
+				PreWait: &codespec.Wait{
+					StateProperty:  "status",
+					PendingStates:  []string{"DELETED"},
+					TargetStates:   []string{"pending-acceptance"},
+					TimeoutSeconds: 3600, // ignored, the create timeout comes from wait
+				},
+				Wait: &codespec.Wait{
+					StateProperty:  "status",
+					PendingStates:  []string{"pending-acceptance"},
+					TargetStates:   []string{"active"},
+					TimeoutSeconds: 1800,
+				},
+			},
+			Read: &codespec.APIOperation{
+				HTTPMethod: "GET",
+				Path:       "/api/v1/groups/{projectId}/items/{itemId}",
+			},
+			Delete: &codespec.APIOperation{
+				HTTPMethod: "DELETE",
+				Path:       "/api/v1/groups/{projectId}/items/{itemId}",
+			},
+			VersionHeader: "application/vnd.atlas.2024-05-30+json",
+		},
+	}
+	result, err := resource.GenerateGoCode(&input)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	g := goldie.New(t, goldie.WithNameSuffix(".golden.go"))
+	g.Assert(t, "create-pre-wait", result)
+}

@@ -447,7 +447,7 @@ func ApplyTimeoutTransformation(resource *Resource) {
 	ops := &resource.Operations
 	var configurableTimeouts []Operation
 
-	if ops.Create.Wait != nil {
+	if ops.Create.Wait != nil || ops.Create.PreWait != nil {
 		configurableTimeouts = append(configurableTimeouts, Create)
 	}
 	// Update operation is optional
