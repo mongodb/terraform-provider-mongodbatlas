@@ -8,7 +8,7 @@ import (
 )
 
 // mergeNestedAttributes recursively merges nested attributes
-func mergeNestedAttributes(existingAttrs *Attributes, newAttrs Attributes, reqBodyUsage AttributeReqBodyUsage, isFromResponse bool, resourceName string) {
+func mergeNestedAttributes(existingAttrs *Attributes, newAttrs Attributes, reqBodyUsage AttributeReqBodyUsage, isFromResponse bool, resourceName string) error {
 	mergedMap := make(map[string]*Attribute)
 	if existingAttrs != nil {
 		for i := range *existingAttrs {
@@ -19,7 +19,9 @@ func mergeNestedAttributes(existingAttrs *Attributes, newAttrs Attributes, reqBo
 	// add new attributes and merge when necessary
 	for i := range newAttrs {
 		newAttr := &newAttrs[i]
-		addOrUpdate(mergedMap, newAttr, reqBodyUsage, isFromResponse, resourceName)
+		if err := addOrUpdate(mergedMap, newAttr, reqBodyUsage, isFromResponse, resourceName); err != nil {
+			return err
+		}
 	}
 
 	// update original existingAttrs with the merged result
@@ -29,6 +31,7 @@ func mergeNestedAttributes(existingAttrs *Attributes, newAttrs Attributes, reqBo
 	}
 
 	sortAttributes(*existingAttrs)
+	return nil
 }
 
 // mergeComputability merges two ComputedOptionalRequired values and returns the most restrictive one
@@ -46,21 +49,21 @@ func mergeComputability(first, second ComputedOptionalRequired) ComputedOptional
 }
 
 // addOrUpdate adds or updates an attribute in the merged map, including nested attributes
-func addOrUpdate(merged map[string]*Attribute, newAttr *Attribute, reqBodyUsage AttributeReqBodyUsage, isFromResponse bool, resourceName string) {
+func addOrUpdate(merged map[string]*Attribute, newAttr *Attribute, reqBodyUsage AttributeReqBodyUsage, isFromResponse bool, resourceName string) error {
 	if existingAttr, found := merged[newAttr.TFSchemaName]; found {
-		updateAttrWithNewSource(existingAttr, newAttr, reqBodyUsage, isFromResponse, resourceName)
-	} else {
-		if isFromResponse {
-			newAttr.ComputedOptionalRequired = Computed // setting as computed as attribute was defined only in response
-			newAttr.PresentInAnyResponse = true
-		}
-		newAttr.ReqBodyUsage = reqBodyUsage
-		merged[newAttr.TFSchemaName] = newAttr
+		return updateAttrWithNewSource(existingAttr, newAttr, reqBodyUsage, isFromResponse, resourceName)
 	}
+	if isFromResponse {
+		newAttr.ComputedOptionalRequired = Computed // setting as computed as attribute was defined only in response
+		newAttr.PresentInAnyResponse = true
+	}
+	newAttr.ReqBodyUsage = reqBodyUsage
+	merged[newAttr.TFSchemaName] = newAttr
+	return nil
 }
 
 // updateAttrWithNewSource updates an existing attribute with information from an additional source
-func updateAttrWithNewSource(existingAttr, newAttr *Attribute, reqBodyUsage AttributeReqBodyUsage, isFromResponse bool, resourceName string) {
+func updateAttrWithNewSource(existingAttr, newAttr *Attribute, reqBodyUsage AttributeReqBodyUsage, isFromResponse bool, resourceName string) error {
 	if existingAttr.Description == nil || *existingAttr.Description == "" {
 		existingAttr.Description = newAttr.Description
 	}
@@ -79,52 +82,77 @@ func updateAttrWithNewSource(existingAttr, newAttr *Attribute, reqBodyUsage Attr
 
 	// handle nested attributes
 	if existingAttr.ListNested != nil && newAttr.ListNested != nil {
-		mergeNestedAttributes(&existingAttr.ListNested.NestedObject.Attributes, newAttr.ListNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName)
-		existingAttr.ListNested.NestedObject.Discriminator = MergeDiscriminators(
+		if err := mergeNestedAttributes(&existingAttr.ListNested.NestedObject.Attributes, newAttr.ListNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName); err != nil {
+			return err
+		}
+		disc, err := MergeDiscriminators(
 			existingAttr.ListNested.NestedObject.Discriminator,
 			newAttr.ListNested.NestedObject.Discriminator,
 			isFromResponse,
 			resourceName,
 		)
+		if err != nil {
+			return err
+		}
+		existingAttr.ListNested.NestedObject.Discriminator = disc
 	} else if newAttr.ListNested != nil {
 		existingAttr.ListNested = newAttr.ListNested
 	}
 
 	if existingAttr.SingleNested != nil && newAttr.SingleNested != nil {
-		mergeNestedAttributes(&existingAttr.SingleNested.NestedObject.Attributes, newAttr.SingleNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName)
-		existingAttr.SingleNested.NestedObject.Discriminator = MergeDiscriminators(
+		if err := mergeNestedAttributes(&existingAttr.SingleNested.NestedObject.Attributes, newAttr.SingleNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName); err != nil {
+			return err
+		}
+		disc, err := MergeDiscriminators(
 			existingAttr.SingleNested.NestedObject.Discriminator,
 			newAttr.SingleNested.NestedObject.Discriminator,
 			isFromResponse,
 			resourceName,
 		)
+		if err != nil {
+			return err
+		}
+		existingAttr.SingleNested.NestedObject.Discriminator = disc
 	} else if newAttr.SingleNested != nil {
 		existingAttr.SingleNested = newAttr.SingleNested
 	}
 
 	if existingAttr.SetNested != nil && newAttr.SetNested != nil {
-		mergeNestedAttributes(&existingAttr.SetNested.NestedObject.Attributes, newAttr.SetNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName)
-		existingAttr.SetNested.NestedObject.Discriminator = MergeDiscriminators(
+		if err := mergeNestedAttributes(&existingAttr.SetNested.NestedObject.Attributes, newAttr.SetNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName); err != nil {
+			return err
+		}
+		disc, err := MergeDiscriminators(
 			existingAttr.SetNested.NestedObject.Discriminator,
 			newAttr.SetNested.NestedObject.Discriminator,
 			isFromResponse,
 			resourceName,
 		)
+		if err != nil {
+			return err
+		}
+		existingAttr.SetNested.NestedObject.Discriminator = disc
 	} else if newAttr.SetNested != nil {
 		existingAttr.SetNested = newAttr.SetNested
 	}
 
 	if existingAttr.MapNested != nil && newAttr.MapNested != nil {
-		mergeNestedAttributes(&existingAttr.MapNested.NestedObject.Attributes, newAttr.MapNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName)
-		existingAttr.MapNested.NestedObject.Discriminator = MergeDiscriminators(
+		if err := mergeNestedAttributes(&existingAttr.MapNested.NestedObject.Attributes, newAttr.MapNested.NestedObject.Attributes, reqBodyUsage, isFromResponse, resourceName); err != nil {
+			return err
+		}
+		disc, err := MergeDiscriminators(
 			existingAttr.MapNested.NestedObject.Discriminator,
 			newAttr.MapNested.NestedObject.Discriminator,
 			isFromResponse,
 			resourceName,
 		)
+		if err != nil {
+			return err
+		}
+		existingAttr.MapNested.NestedObject.Discriminator = disc
 	} else if newAttr.MapNested != nil {
 		existingAttr.MapNested = newAttr.MapNested
 	}
+	return nil
 }
 
 type attributeDefinitionSources struct {
@@ -134,32 +162,42 @@ type attributeDefinitionSources struct {
 // mergeAttributes merges attributes from different sources (path params, create/get operation bodies) and determines a single merged list of attributes.
 // Computability and reqBodyUsage values are determined as part of this process.
 // Different sources are applied in a specific order, defining the computability and reqBodyUsage value they have at each step.
-func mergeAttributes(sources *attributeDefinitionSources, resourceName string) Attributes {
+func mergeAttributes(sources *attributeDefinitionSources, resourceName string) (Attributes, error) {
 	merged := make(map[string]*Attribute)
 
 	// create path parameters: all attributes will be "required", reqBodyUsage is defined as omit all at this step
 	for i := range sources.createPathParams {
-		addOrUpdate(merged, &sources.createPathParams[i], OmitAlways, false, resourceName)
+		if err := addOrUpdate(merged, &sources.createPathParams[i], OmitAlways, false, resourceName); err != nil {
+			return nil, err
+		}
 	}
 
 	// POST request body: optional/required is as defined, reqBodyUsage is defined as OmitUpdateBody and will be updated to AllRequestBodies if present in POST request
 	for i := range sources.createRequest {
 		// for now we do not differentiate AllRequestBodies vs PostBodyOnly as we are not processing update request
-		addOrUpdate(merged, &sources.createRequest[i], OmitInUpdateBody, false, resourceName)
+		if err := addOrUpdate(merged, &sources.createRequest[i], OmitInUpdateBody, false, resourceName); err != nil {
+			return nil, err
+		}
 	}
 
 	// PATCH request body: optional/required is as defined, reqBodyUsage is defined as AllRequestBodies
 	for i := range sources.updateRequest {
-		addOrUpdate(merged, &sources.updateRequest[i], AllRequestBodies, false, resourceName)
+		if err := addOrUpdate(merged, &sources.updateRequest[i], AllRequestBodies, false, resourceName); err != nil {
+			return nil, err
+		}
 	}
 
 	// POST/GET response body: properties not in the request body are "computed" or "computed_optional" (if a default is present), reqBodyUsage will have OmitAll not present in request body
 	for i := range sources.createResponse {
-		addOrUpdate(merged, &sources.createResponse[i], OmitAlways, true, resourceName)
+		if err := addOrUpdate(merged, &sources.createResponse[i], OmitAlways, true, resourceName); err != nil {
+			return nil, err
+		}
 	}
 
 	for i := range sources.readResponse {
-		addOrUpdate(merged, &sources.readResponse[i], OmitAlways, true, resourceName)
+		if err := addOrUpdate(merged, &sources.readResponse[i], OmitAlways, true, resourceName); err != nil {
+			return nil, err
+		}
 	}
 
 	resourceAttributes := make(Attributes, 0, len(merged))
@@ -171,7 +209,7 @@ func mergeAttributes(sources *attributeDefinitionSources, resourceName string) A
 
 	updateNestedComputabilityAndReqBodyUsage(&resourceAttributes, false, false)
 
-	return resourceAttributes
+	return resourceAttributes, nil
 }
 
 // updateNestedComputabilityAndReqBodyUsage updates the computability and reqBodyUsage of nested attributes based on their parent attributes.

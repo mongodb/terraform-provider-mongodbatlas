@@ -271,6 +271,14 @@ resources:
       path: /api/atlas/v2/groups/{groupId}/brokenDiscSink
       method: POST
 
+  test_broken_disc_default_response:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/brokenDiscDefaultSink
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/brokenDiscDefaultSink
+      method: POST
+
   test_nested_discriminator_resource:
     schema:
       overrides:

@@ -2372,14 +2372,26 @@ func TestApplyTransformationsToResource_DiscriminatorDefault(t *testing.T) {
 		assert.Contains(t, err.Error(), `discriminator_default "MISSING" on "nested_default_test: auth_type" is not a mapping key (known: HEADER, OAUTH2)`)
 	})
 
-	t.Run("pruning the default variant drops the spec default", func(t *testing.T) {
+	t.Run("pruning the default variant on a resource fails generation", func(t *testing.T) {
 		res := nestedDiscriminatorResource(codespec.Optional)
+		res.Name = "nested_default_test"
 		res.Schema.Discriminator.DefaultMapping = "OTEL"
 		cfg := &config.Resource{SchemaOptions: config.SchemaOptions{DiscriminatorTypes: []string{"S3"}}}
-		require.NoError(t, codespec.ApplyTransformationsToResource(cfg, res))
+		err := codespec.ApplyTransformationsToResource(cfg, res)
 
-		assert.Empty(t, res.Schema.Discriminator.DefaultMapping)
-		assert.NotContains(t, res.Schema.Discriminator.Mapping, "OTEL")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `resource "nested_default_test", schema path "type": discriminator_types [S3] removed the default variant "OTEL" of discriminator "type"; include that variant in discriminator_types`)
+	})
+
+	t.Run("pruning the default variant on a data source drops it silently", func(t *testing.T) {
+		res := nestedDiscriminatorResource(codespec.Optional)
+		ds := &codespec.DataSources{Singular: res.Schema}
+		ds.Singular.Discriminator.DefaultMapping = "OTEL"
+		cfg := &config.DataSources{SchemaOptions: config.SchemaOptions{DiscriminatorTypes: []string{"S3"}}}
+		require.NoError(t, codespec.ApplyTransformationsToDataSources(cfg, ds))
+
+		assert.Empty(t, ds.Singular.Discriminator.DefaultMapping, "data sources do not validate or use defaults, so the stale default is dropped silently")
+		assert.NotContains(t, ds.Singular.Discriminator.Mapping, "OTEL")
 	})
 
 	t.Run("data sources are unaffected", func(t *testing.T) {

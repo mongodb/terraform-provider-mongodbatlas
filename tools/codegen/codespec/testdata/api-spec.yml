@@ -1554,6 +1554,41 @@ paths:
                 $ref: "#/components/schemas/BrokenDiscResponse"
               x-xgen-version: 2023-01-01
           description: OK
+  "/api/atlas/v2/groups/{groupId}/brokenDiscDefaultSink":
+    post:
+      description: post API description
+      operationId: createBrokenDiscDefaultSink
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              # Valid request, so only the read response can trigger the error.
+              type: object
+              properties:
+                type:
+                  type: string
+            x-xgen-version: 2023-01-01
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+    get:
+      description: get API description
+      operationId: getBrokenDiscDefaultSink
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/BrokenDiscDefaultResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
   "/api/atlas/v2/groups/{groupId}/logSink":
     post:
       description: post API description
@@ -1730,6 +1765,28 @@ components:
     accepted:
       description: Accepted.
   schemas:
+    BrokenDiscDefaultResponse:
+      # Misconfigured discriminator default: defaultMapping names no mapping key of the nested
+      # object's discriminator, so generation must fail (ErrInvalidDiscriminator).
+      type: object
+      properties:
+        type:
+          type: string
+        config:
+          type: object
+          properties:
+            mode:
+              type: string
+            headers:
+              type: string
+          x-xgen-discriminator:
+            propertyName: mode
+            defaultMapping: MISSING
+            mapping:
+              RICH:
+                properties: [mode, headers]
+              PLAIN:
+                properties: [mode]
     BrokenDiscResponse:
       # Misconfigured nested discriminator: the nested selector authMode is not among the
       # RICH variant's properties, so generation must fail (ErrInvalidDiscriminator).

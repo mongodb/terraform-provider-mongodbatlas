@@ -2649,3 +2649,12 @@ func TestConvertToProviderSpec_invalidNestedDiscriminatorResponse(t *testing.T) 
 	require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
 	assert.ErrorContains(t, err, "read response attributes")
 }
+
+func TestConvertToProviderSpec_invalidDiscriminatorDefaultResponse(t *testing.T) {
+	resourceName := "test_broken_disc_default_response"
+	_, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+
+	require.Error(t, err, "a defaultMapping naming no mapping key must fail generation")
+	require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+	assert.ErrorContains(t, err, "read response attributes")
+}

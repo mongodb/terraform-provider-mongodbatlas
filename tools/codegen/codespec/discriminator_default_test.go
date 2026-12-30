@@ -29,11 +29,21 @@ func TestBuildDiscriminator_DefaultMapping(t *testing.T) {
 		assert.Equal(t, "HEADER", disc.DefaultMapping)
 	})
 
-	t.Run("default naming no mapping key is dropped", func(t *testing.T) {
+	t.Run("default naming no mapping key fails generation", func(t *testing.T) {
 		disc, err := codespec.BuildDiscriminatorForTest(nil, discExtension("authType", "MISSING", mapping), "test_resource", "")
-		require.NoError(t, err)
-		assert.Empty(t, disc.DefaultMapping)
-		assert.Len(t, disc.Mapping, 2, "the mapping itself is unaffected")
+
+		assert.Nil(t, disc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `resource "test_resource", schema path "", x-xgen-discriminator declares defaultMapping "MISSING" on the selector "auth_type", which is not a mapping key (known: HEADER, OAUTH2)`)
+	})
+
+	t.Run("default naming no mapping key fails even when the discriminator is skipped", func(t *testing.T) {
+		single := map[string]codespec.DiscriminatorExtensionType{"HEADER": {Properties: []string{"headers"}}}
+		disc, err := codespec.BuildDiscriminatorForTest(nil, discExtension("authType", "MISSING", single), "test_resource", "")
+
+		assert.Nil(t, disc)
+		require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+		assert.Contains(t, err.Error(), `which is not a mapping key (known: HEADER)`)
 	})
 
 	t.Run("no default stays empty", func(t *testing.T) {
