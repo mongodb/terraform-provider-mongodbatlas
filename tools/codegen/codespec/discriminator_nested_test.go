@@ -8,6 +8,7 @@ import (
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/codespec"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func captureLog(t *testing.T) *bytes.Buffer {
@@ -27,20 +28,18 @@ func TestExtractNestedDiscriminator_Ignored(t *testing.T) {
 		},
 	}
 
-	t.Run("property not among the variant properties is dropped with context", func(t *testing.T) {
-		buf := captureLog(t)
-
+	t.Run("property not among the variant properties fails generation with context", func(t *testing.T) {
 		variant := codespec.DiscriminatorExtensionType{
 			Discriminator: nested,
 			Properties:    []string{"endpoint", "type"},
 		}
-		got := codespec.ExtractNestedDiscriminatorForTest(
-			nil, &codespec.DiscriminatorExtension{PropertyName: "type"}, "OTEL", variant, "test_resource",
+		got, err := codespec.ExtractNestedDiscriminatorForTest(
+			nil, &codespec.DiscriminatorExtension{PropertyName: "type"}, "OTEL", variant, "test_resource", "",
 		)
 
 		assert.Nil(t, got)
-		assert.Contains(t, buf.String(), `Ignoring nested discriminator "authType" of resource test_resource`)
-		assert.Contains(t, buf.String(), `property is not among the properties of variant "OTEL" of discriminator "type"`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `resource "test_resource", schema path "", discriminator "type", variant "OTEL": nested discriminator "authType" is not among the properties of variant "OTEL" of discriminator "type"`)
 	})
 }
 
@@ -74,24 +73,26 @@ func TestBuildDiscriminator_NestedConditionalRequired(t *testing.T) {
 	}
 
 	t.Run("attribute required by the parent and allowed by every nested variant stays required", func(t *testing.T) {
-		otel := codespec.BuildDiscriminatorForTest(nil, parent, "test_resource").Mapping["OTEL"]
+		disc, err := codespec.BuildDiscriminatorForTest(nil, parent, "test_resource", "")
+		require.NoError(t, err)
+		otel := disc.Mapping["OTEL"]
 		assert.Contains(t, names(otel.Required), "common_headers")
 		assert.Contains(t, names(otel.Allowed), "common_headers")
 		assert.Contains(t, names(otel.Required), "endpoint", "an attribute no nested variant allows stays required")
 	})
 
-	t.Run("conditional attribute required by a nested variant is dropped from the parent required without a warning", func(t *testing.T) {
+	t.Run("conditional attribute required by a nested variant is dropped from the parent required without a log", func(t *testing.T) {
 		buf := captureLog(t)
 
-		otel := codespec.BuildDiscriminatorForTest(nil, parent, "test_resource").Mapping["OTEL"]
+		disc, err := codespec.BuildDiscriminatorForTest(nil, parent, "test_resource", "")
+		require.NoError(t, err)
+		otel := disc.Mapping["OTEL"]
 		assert.NotContains(t, names(otel.Required), "special_headers")
 		assert.Contains(t, names(otel.Allowed), "special_headers")
 		assert.NotContains(t, buf.String(), "special_headers", "nested HEADER requires it, so it stays enforced")
 	})
 
-	t.Run("conditional attribute required by no nested variant is dropped with a warning", func(t *testing.T) {
-		buf := captureLog(t)
-
+	t.Run("conditional attribute required by no nested variant fails generation", func(t *testing.T) {
 		withOrphan := &codespec.DiscriminatorExtension{
 			PropertyName: "type",
 			Mapping: map[string]codespec.DiscriminatorExtensionType{
@@ -109,10 +110,49 @@ func TestBuildDiscriminator_NestedConditionalRequired(t *testing.T) {
 				"S3": {Properties: []string{"bucket", "type"}, Required: []string{"bucket"}},
 			},
 		}
-		otel := codespec.BuildDiscriminatorForTest(nil, withOrphan, "test_resource").Mapping["OTEL"]
-		assert.NotContains(t, names(otel.Required), "orphan_headers")
-		assert.Contains(t, buf.String(), `Dropping "orphanHeaders" from the required list of variant "OTEL" of discriminator "type" of resource test_resource`)
-		assert.Contains(t, buf.String(), `conditional on the nested "authType" value but required by no nested variant`)
+		disc, err := codespec.BuildDiscriminatorForTest(nil, withOrphan, "test_resource", "")
+
+		assert.Nil(t, disc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `resource "test_resource", schema path "", discriminator "type", variant "OTEL": attribute "orphanHeaders" is conditional on the nested "authType" value but required by no nested variant`)
+	})
+
+	t.Run("requirement moved down two levels stays enforced", func(t *testing.T) {
+		// OTEL requires headers; the HEADER variant requires it too, but only its FAST mode allows it,
+		// so building the auth_type level already moves it down to FAST before OTEL is checked.
+		threeLevel := &codespec.DiscriminatorExtension{
+			PropertyName: "type",
+			Mapping: map[string]codespec.DiscriminatorExtensionType{
+				"OTEL": {
+					Properties: []string{"type", "authType", "mode", "headers"},
+					Required:   []string{"headers"},
+					Discriminator: &codespec.DiscriminatorExtension{
+						PropertyName: "authType",
+						Mapping: map[string]codespec.DiscriminatorExtensionType{
+							"HEADER": {
+								Properties: []string{"authType", "mode", "headers"},
+								Required:   []string{"headers"},
+								Discriminator: &codespec.DiscriminatorExtension{
+									PropertyName: "mode",
+									Mapping: map[string]codespec.DiscriminatorExtensionType{
+										"FAST": {Properties: []string{"mode", "headers"}, Required: []string{"headers"}},
+										"SLOW": {Properties: []string{"mode"}},
+									},
+								},
+							},
+							"OAUTH2": {Properties: []string{"authType", "token"}},
+						},
+					},
+				},
+				"S3": {Properties: []string{"type", "bucket"}},
+			},
+		}
+		disc, err := codespec.BuildDiscriminatorForTest(nil, threeLevel, "test_resource", "")
+
+		require.NoError(t, err)
+		assert.NotContains(t, names(disc.Mapping["OTEL"].Required), "headers")
+		assert.NotContains(t, names(disc.Mapping["OTEL"].Discriminator.Mapping["HEADER"].Required), "headers")
+		assert.Contains(t, names(disc.Mapping["OTEL"].Discriminator.Mapping["HEADER"].Discriminator.Mapping["FAST"].Required), "headers")
 	})
 }
 

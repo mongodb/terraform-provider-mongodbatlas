@@ -287,7 +287,7 @@ func pathParamsToAttributes(createOp *high.Operation) Attributes {
 
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false, "")
+		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false, "", "")
 		if err != nil {
 			log.Printf("[WARN] Path param %s could not be mapped: %s", paramName, err)
 			continue
@@ -317,7 +317,7 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false, "")
+		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false, "", "")
 		if err != nil {
 			// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 			if errors.Is(err, ErrInvalidArraySemantic) {
@@ -348,12 +348,16 @@ func opRequestToAttributes(op *high.Operation, configuredVersion *string, resour
 		return nil, nil, fmt.Errorf("request schema could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	requestAttributes, err := buildResourceAttrs(requestSchema, "", true, resourceName)
+	requestAttributes, err := buildResourceAttrs(requestSchema, "", true, resourceName, "")
 	if err != nil {
 		return nil, nil, fmt.Errorf("request attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	return requestAttributes, extractDiscriminator(requestSchema, resourceName), nil
+	requestDisc, err := extractDiscriminator(requestSchema, resourceName, "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("request discriminator could not be mapped (OperationId: %s): %w", op.OperationId, err)
+	}
+	return requestAttributes, requestDisc, nil
 }
 
 func opResponseToAttributes(op *high.Operation, configuredVersion *string, resourceName string) (Attributes, *Discriminator, error) {
@@ -366,7 +370,7 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string, resou
 		}
 		return nil, nil, nil
 	}
-	responseAttributes, err := buildResourceAttrs(responseSchema, "", false, resourceName)
+	responseAttributes, err := buildResourceAttrs(responseSchema, "", false, resourceName, "")
 	if err != nil {
 		// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
 		if errors.Is(err, ErrInvalidArraySemantic) {
@@ -375,7 +379,12 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string, resou
 		log.Printf("[WARN] Operation response body schema could not be mapped (OperationId: %s): %s", op.OperationId, err)
 		return nil, nil, nil
 	}
-	return responseAttributes, extractDiscriminator(responseSchema, resourceName), nil
+	responseDisc, err := extractDiscriminator(responseSchema, resourceName, "")
+	if err != nil {
+		// A misconfigured discriminator must fail generation, not fall back to a tolerant model.
+		return nil, nil, fmt.Errorf("response discriminator could not be mapped (OperationId: %s): %w", op.OperationId, err)
+	}
+	return responseAttributes, responseDisc, nil
 }
 
 func getAPISpecResource(spec *high.Document, resourceConfig *config.Resource, name string) (APISpecResource, error) {
