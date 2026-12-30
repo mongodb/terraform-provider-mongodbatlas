@@ -1,0 +1,415 @@
+schema:
+    description: Requests the acceptance of an incoming VPC Peering connection.
+    attributes:
+        - string: {}
+          description: The account ID responsible for accepting the request.
+          computed_optional_required: computed
+          tf_schema_name: accepter_account_id
+          tf_model_name: AccepterAccountId
+          api_name: accepterAccountId
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: The CIDR block for the accepter VPC.
+          computed_optional_required: computed
+          tf_schema_name: accepter_cidr
+          tf_model_name: AccepterCidr
+          api_name: accepterCidr
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: Atlas AWS VPC that accepts the request, the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region.
+          computed_optional_required: computed
+          tf_schema_name: accepter_vpc_id
+          tf_model_name: AccepterVpcId
+          api_name: accepterVpcId
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: Status of the connection in AWS, for example `pending-acceptance` while waiting for acceptance or `active` once accepted. Terminal failure values are `failed`, `expired`, `rejected` and `deleted`.
+          computed_optional_required: computed
+          tf_schema_name: cloud_status
+          tf_model_name: CloudStatus
+          api_name: cloudStatus
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: Time when the peering request expires in AWS, in ISO 8601 format in UTC. The request must be accepted before this time, otherwise the `aws_vpc_peering_connection` must be recreated.
+          computed_optional_required: computed
+          tf_schema_name: expiration_time
+          tf_model_name: ExpirationTime
+          api_name: expirationTime
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
+          computed_optional_required: required
+          tf_schema_name: project_id
+          tf_model_name: ProjectId
+          api_name: groupId
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+          requires_replace: true
+        - string: {}
+          description: AWS peering connection ID (`pcx-...`) of the request to accept, for example the `id` attribute of the `aws_vpc_peering_connection` resource. Use the `mongodbatlas_stream_inbound_vpc_peering_connections` data source to look up requests created outside Terraform.
+          computed_optional_required: required
+          tf_schema_name: aws_peering_connection_id
+          tf_model_name: AwsPeeringConnectionId
+          api_name: id
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: false
+          request_only_required_on_create: false
+          requires_replace: true
+        - string: {}
+          description: Atlas-side status of the connection, for example `REQUEST_ACCEPT` or `ACCEPT_REQUESTED` while acceptance is in progress and `ACTIVE` once the connection is usable. `SCAN_FAILED` and `UPDATE_FAILED` fail create.
+          computed_optional_required: computed
+          tf_schema_name: local_status
+          tf_model_name: LocalStatus
+          api_name: localStatus
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: AWS account ID that sent the peering request toward the Atlas VPC. Atlas only returns incoming connections requested by this account.
+          computed_optional_required: required
+          tf_schema_name: requester_account_id
+          tf_model_name: RequesterAccountId
+          api_name: requesterAccountId
+          req_body_usage: omit_in_update_body
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+          requires_replace: true
+        - string: {}
+          description: The CIDR block for the requesting VPC.
+          computed_optional_required: computed
+          tf_schema_name: requester_cidr
+          tf_model_name: RequesterCidr
+          api_name: requesterCidr
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - string: {}
+          description: The AWS requester VPC ID.
+          computed_optional_required: required
+          tf_schema_name: requester_vpc_id
+          tf_model_name: RequesterVpcId
+          api_name: requesterVpcId
+          req_body_usage: omit_in_update_body
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+          requires_replace: true
+        - string: {}
+          description: Message describing the current status, populated when the connection fails.
+          computed_optional_required: computed
+          tf_schema_name: status_message
+          tf_model_name: StatusMessage
+          api_name: statusMessage
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: true
+          request_only_required_on_create: false
+        - bool:
+            default: true
+          description: Indicates whether to delete the resource being created if a timeout is reached when waiting for completion. When set to `true` and timeout occurs, it triggers the deletion and returns immediately without waiting for deletion to complete. When set to `false`, the timeout will not trigger resource deletion. If you suspect a transient error when the value is `true`, wait before retrying to allow resource deletion to finish. Default is `true`.
+          computed_optional_required: computed_optional
+          tf_schema_name: delete_on_create_timeout
+          tf_model_name: DeleteOnCreateTimeout
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: true
+          present_in_any_response: false
+          request_only_required_on_create: false
+        - timeouts:
+            configurable_timeouts:
+                - create
+                - delete
+          computed_optional_required: ""
+          tf_schema_name: timeouts
+          tf_model_name: Timeouts
+          req_body_usage: omit_always
+          sensitive: false
+          create_only: false
+          present_in_any_response: false
+          request_only_required_on_create: false
+operations:
+    delete:
+        wait:
+            state_property: cloudStatus
+            error_description_property: statusMessage
+            pending_states:
+                - active
+                - provisioning
+                - pending-acceptance
+                - deleting
+                - deleted
+                - failed
+                - expired
+                - rejected
+            target_states:
+                - DELETED
+            timeout_seconds: 1800
+            min_timeout_seconds: 30
+            delay_seconds: 0
+        http_method: DELETE
+        path: /api/atlas/v2/groups/{projectId}/streams/vpcPeeringConnections/{awsPeeringConnectionId}
+    create:
+        wait:
+            state_property: cloudStatus
+            error_description_property: statusMessage
+            failure_conditions:
+                localStatus:
+                    - SCAN_FAILED
+                    - UPDATE_FAILED
+            pending_states:
+                - pending-acceptance
+                - provisioning
+            target_states:
+                - active
+            timeout_seconds: 3600
+            min_timeout_seconds: 30
+            delay_seconds: 0
+        pre_wait:
+            state_property: cloudStatus
+            error_description_property: statusMessage
+            failure_conditions:
+                localStatus:
+                    - SCAN_FAILED
+                    - UPDATE_FAILED
+            pending_states:
+                - DELETED
+            target_states:
+                - pending-acceptance
+                - provisioning
+                - active
+            timeout_seconds: 0
+            min_timeout_seconds: 30
+            delay_seconds: 0
+        http_method: POST
+        path: /api/atlas/v2/groups/{projectId}/streams/vpcPeeringConnections/{awsPeeringConnectionId}:accept
+    read:
+        list_item:
+            array_property: results
+            key_property: name
+            key_attribute: aws_peering_connection_id
+        http_method: GET
+        path: /api/atlas/v2/groups/{projectId}/streams/vpcPeeringConnections
+        query_params:
+            - requesterAccountId
+    version_header: application/vnd.atlas.2023-02-01+json
+data_sources:
+    plural:
+        description: Returns a list of incoming VPC Peering Connections.
+        attributes:
+            - string: {}
+              description: Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
+              computed_optional_required: required
+              tf_schema_name: project_id
+              tf_model_name: ProjectId
+              api_name: groupId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - string: {}
+              description: AWS account ID that sent the peering requests. Atlas only returns incoming connections requested by this account.
+              computed_optional_required: required
+              tf_schema_name: requester_account_id
+              tf_model_name: RequesterAccountId
+              api_name: requesterAccountId
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+            - list_nested:
+                nested_object:
+                    attributes:
+                        - string: {}
+                          description: The account ID responsible for accepting the request.
+                          computed_optional_required: computed
+                          tf_schema_name: accepter_account_id
+                          tf_model_name: AccepterAccountId
+                          api_name: accepterAccountId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: The CIDR block for the accepter VPC.
+                          computed_optional_required: computed
+                          tf_schema_name: accepter_cidr
+                          tf_model_name: AccepterCidr
+                          api_name: accepterCidr
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Atlas AWS VPC that accepts the request, the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region.
+                          computed_optional_required: computed
+                          tf_schema_name: accepter_vpc_id
+                          tf_model_name: AccepterVpcId
+                          api_name: accepterVpcId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Status of the connection in AWS, for example `pending-acceptance` while waiting for acceptance or `active` once accepted. Terminal failure values are `failed`, `expired`, `rejected` and `deleted`.
+                          computed_optional_required: computed
+                          tf_schema_name: cloud_status
+                          tf_model_name: CloudStatus
+                          api_name: cloudStatus
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Time when the peering request expires in AWS, in ISO 8601 format in UTC. The request must be accepted before this time, otherwise the `aws_vpc_peering_connection` must be recreated.
+                          computed_optional_required: computed
+                          tf_schema_name: expiration_time
+                          tf_model_name: ExpirationTime
+                          api_name: expirationTime
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Unique 24-hexadecimal digit string that identifies your project, also known as `groupId` in the official documentation.
+                          computed_optional_required: computed
+                          tf_schema_name: project_id
+                          tf_model_name: ProjectId
+                          api_name: groupId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Atlas-side status of the connection, for example `REQUEST_ACCEPT` or `ACCEPT_REQUESTED` while acceptance is in progress and `ACTIVE` once the connection is usable. `SCAN_FAILED` and `UPDATE_FAILED` fail create.
+                          computed_optional_required: computed
+                          tf_schema_name: local_status
+                          tf_model_name: LocalStatus
+                          api_name: localStatus
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: AWS peering connection ID (`pcx-...`) of the request.
+                          computed_optional_required: computed
+                          tf_schema_name: aws_peering_connection_id
+                          tf_model_name: AwsPeeringConnectionId
+                          api_name: name
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: AWS account ID that sent the peering request toward the Atlas VPC. Atlas only returns incoming connections requested by this account.
+                          computed_optional_required: computed
+                          tf_schema_name: requester_account_id
+                          tf_model_name: RequesterAccountId
+                          api_name: requesterAccountId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: The CIDR block for the requesting VPC.
+                          computed_optional_required: computed
+                          tf_schema_name: requester_cidr
+                          tf_model_name: RequesterCidr
+                          api_name: requesterCidr
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: The VPC ID requesting the VPC Peering connection.
+                          computed_optional_required: computed
+                          tf_schema_name: requester_vpc_id
+                          tf_model_name: RequesterVpcId
+                          api_name: requesterVpcId
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+                        - string: {}
+                          description: Message describing the current status, populated when the connection fails.
+                          computed_optional_required: computed
+                          tf_schema_name: status_message
+                          tf_model_name: StatusMessage
+                          api_name: statusMessage
+                          req_body_usage: omit_always
+                          sensitive: false
+                          create_only: false
+                          present_in_any_response: false
+                          request_only_required_on_create: false
+              description: List of returned documents that MongoDB Cloud provides when completing this request.
+              custom_type:
+                name: Results
+                model: customtypes.NestedListValue[TFResultsModel]
+                schema: customtypes.NewNestedListType[TFResultsModel](ctx)
+                packages:
+                    - customtypes
+              computed_optional_required: computed
+              tf_schema_name: results
+              tf_model_name: Results
+              api_name: results
+              req_body_usage: omit_always
+              sensitive: false
+              create_only: false
+              present_in_any_response: false
+              request_only_required_on_create: false
+    operations:
+        list:
+            http_method: GET
+            path: /api/atlas/v2/groups/{projectId}/streams/vpcPeeringConnections
+        version_header: application/vnd.atlas.2023-02-01+json
+name: stream_inbound_vpc_peering_connection
+packageName: streaminboundvpcpeeringconnection
+id_attributes:
+    - project_id
+    - requester_account_id
+    - aws_peering_connection_id

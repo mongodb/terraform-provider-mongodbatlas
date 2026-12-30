@@ -49,7 +49,7 @@ func GeneratePluralGoCode(input *codespec.Resource) ([]byte, error) {
 
 	listOp := input.DataSources.Operations.List
 	pathParams := resource.GetPathParams(listOp.Path)
-	queryParams := getQueryParams(input.DataSources.Plural.Attributes)
+	queryParams := getQueryParams(input.DataSources.Plural.Attributes, pathParams)
 
 	tmplInputs := codetemplate.PluralDataSourceFileInputs{
 		PackageName:    input.PackageName,
@@ -84,12 +84,19 @@ func pluralizeName(name string) string {
 }
 
 // getQueryParams extracts query parameters from plural data source attributes.
-// Assumption: query parameters are optional top-level attributes.
-func getQueryParams(attributes codespec.Attributes) []codetemplate.Param {
+// Assumption: query parameters are the optional top-level attributes, and the required ones that are not path params
+// (a required query param keeps the optional computability from codegen unless overridden as required).
+func getQueryParams(attributes codespec.Attributes, pathParams []codetemplate.Param) []codetemplate.Param {
 	var queryParams []codetemplate.Param
+	isPathParam := make(map[string]bool, len(pathParams))
+	for _, param := range pathParams {
+		isPathParam[param.PascalCaseName] = true
+	}
 
 	for i := range attributes {
-		if attributes[i].ComputedOptionalRequired == codespec.Optional {
+		computability := attributes[i].ComputedOptionalRequired
+		requiredQueryParam := computability == codespec.Required && !isPathParam[attributes[i].TFModelName]
+		if computability == codespec.Optional || requiredQueryParam {
 			param := codetemplate.Param{
 				PascalCaseName: stringcase.Capitalize(attributes[i].TFModelName),
 				CamelCaseName:  attributes[i].APIName,
