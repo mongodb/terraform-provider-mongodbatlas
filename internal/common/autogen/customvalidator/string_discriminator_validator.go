@@ -77,6 +77,9 @@ func (v discriminatorValidator) ValidateString(ctx context.Context, req schemava
 		}
 		vv, ok := v.def.Mapping[v.def.DefaultVariant]
 		if !ok {
+			// Defensive and unreachable at runtime: codegen rejects a defaultMapping that is not a
+			// mapping key, so a generated definition never lands here. Kept as a runtime warning
+			// rather than a panic for hand-built definitions in tests.
 			tflog.Warn(ctx, "Discriminator validation skipped: default variant not found in mapping",
 				map[string]any{"path": req.Path.String(), "default": v.def.DefaultVariant})
 			return
@@ -154,6 +157,9 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 		}
 		nestedVariant, ok := nestedDef.Mapping[nestedDef.DefaultVariant]
 		if !ok {
+			// Defensive and unreachable at runtime: codegen rejects a defaultMapping that is not a
+			// mapping key, so a generated nested definition never lands here. Kept as a runtime
+			// warning rather than a panic for hand-built definitions in tests.
 			tflog.Warn(ctx, "Nested discriminator validation skipped: default variant not found in mapping",
 				map[string]any{"path": attrPath.String(), "property": variant.Nested.Property, "default": nestedDef.DefaultVariant})
 			return
