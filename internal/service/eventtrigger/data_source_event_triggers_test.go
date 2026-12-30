@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/mongodb-labs/go-client-mongodb-atlas-app-services/appservices"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
-	"go.mongodb.org/realm/realm"
 )
 
 func TestAccEventTriggerDSPlural_basic(t *testing.T) {
@@ -19,12 +19,12 @@ func TestAccEventTriggerDSPlural_basic(t *testing.T) {
 		projectID    = os.Getenv("MONGODB_ATLAS_PROJECT_ID")
 		appID        = os.Getenv("MONGODB_REALM_APP_ID")
 	)
-	event := realm.EventTriggerRequest{
+	event := appservices.EventTriggerRequest{
 		Name:       acc.RandomName(),
 		Type:       "DATABASE",
 		FunctionID: os.Getenv("MONGODB_REALM_FUNCTION_ID"),
 		Disabled:   new(false),
-		Config: &realm.EventTriggerConfig{
+		Config: &appservices.EventTriggerConfig{
 			OperationTypes: []string{"INSERT", "UPDATE"},
 			OperationType:  "LOGIN",
 			Providers:      []string{"anon-user", "local-userpass"},
@@ -68,7 +68,7 @@ func TestAccEventTriggerDSPlural_realmClientWorks(t *testing.T) {
 	})
 }
 
-func testAccMongoDBAtlasEventTriggersDataSourceConfig(projectID, appID, operationTypes string, eventTrigger *realm.EventTriggerRequest) string {
+func testAccMongoDBAtlasEventTriggersDataSourceConfig(projectID, appID, operationTypes string, eventTrigger *appservices.EventTriggerRequest) string {
 	return fmt.Sprintf(`
 		resource "mongodbatlas_event_trigger" "test" {
 			project_id = %[1]q

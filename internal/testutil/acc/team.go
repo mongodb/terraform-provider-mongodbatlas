@@ -18,7 +18,7 @@ func CheckDestroyTeam(s *terraform.State) error {
 		id := ids["id"]
 
 		// Try to find the team
-		_, _, err := Conn().Teams.Get(context.Background(), orgID, id)
+		_, _, err := ConnV2().TeamsAPI.GetOrgTeam(context.Background(), orgID, id).Execute()
 		if err == nil {
 			return fmt.Errorf("team (%s) still exists", id)
 		}

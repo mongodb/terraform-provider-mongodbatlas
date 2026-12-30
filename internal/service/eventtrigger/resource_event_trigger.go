@@ -13,11 +13,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
+	"github.com/mongodb-labs/go-client-mongodb-atlas-app-services/appservices"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/deletenotfound"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/config"
 	"github.com/spf13/cast"
-	"go.mongodb.org/realm/realm"
 )
 
 const (
@@ -218,7 +218,7 @@ func resourceMongoDBAtlasEventTriggersCreate(ctx context.Context, d *schema.Reso
 	projectID := d.Get("project_id").(string)
 	appID := d.Get("app_id").(string)
 	typeTrigger := d.Get("type").(string)
-	eventTriggerReq := &realm.EventTriggerRequest{
+	eventTriggerReq := &appservices.EventTriggerRequest{
 		Name:       d.Get("name").(string),
 		Type:       typeTrigger,
 		FunctionID: d.Get("function_id").(string),
@@ -228,7 +228,7 @@ func resourceMongoDBAtlasEventTriggersCreate(ctx context.Context, d *schema.Reso
 		eventTriggerReq.Disabled = new(v.(bool))
 	}
 
-	eventTriggerConfig := &realm.EventTriggerConfig{}
+	eventTriggerConfig := &appservices.EventTriggerConfig{}
 
 	cots, okCots := d.GetOk("config_operation_types")
 	cot, okCot := d.GetOk("config_operation_type")
@@ -414,13 +414,13 @@ func resourceMongoDBAtlasEventTriggersUpdate(ctx context.Context, d *schema.Reso
 	triggerID := ids["trigger_id"]
 	typeTrigger := d.Get("type").(string)
 
-	eventReq := &realm.EventTriggerRequest{
+	eventReq := &appservices.EventTriggerRequest{
 		Name:       d.Get("name").(string),
 		Type:       typeTrigger,
 		FunctionID: d.Get("function_id").(string),
 		Disabled:   new(d.Get("disabled").(bool)),
 	}
-	eventTriggerConfig := &realm.EventTriggerConfig{}
+	eventTriggerConfig := &appservices.EventTriggerConfig{}
 
 	if typeTrigger == "DATABASE" {
 		eventTriggerConfig.OperationTypes = cast.ToStringSlice(d.Get("config_operation_types"))

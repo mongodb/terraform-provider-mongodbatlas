@@ -16,12 +16,12 @@ import (
 	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 	"go.mongodb.org/atlas-sdk/v20250312029/detectaiagent"
 	matlasClient "go.mongodb.org/atlas/mongodbatlas"
-	realmAuth "go.mongodb.org/realm/auth"
-	"go.mongodb.org/realm/realm"
 	"golang.org/x/oauth2"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/logging"
 	"github.com/mongodb-forks/digest"
+	"github.com/mongodb-labs/go-client-mongodb-atlas-app-services/appservices"
+	appServicesAuth "github.com/mongodb-labs/go-client-mongodb-atlas-app-services/auth"
 	adminpreview "github.com/mongodb/atlas-sdk-go/admin"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/version"
@@ -259,19 +259,19 @@ func newSDKV220241113Client(client *http.Client, baseURL, userAgent string) (*ad
 }
 
 // Get in RealmClient is a method instead of Atlas fields so it's lazy initialized as it needs a roundtrip to authenticate.
-func (r *RealmClient) Get(ctx context.Context) (*realm.Client, error) {
+func (r *RealmClient) Get(ctx context.Context) (*appservices.Client, error) {
 	if r.publicKey == "" && r.privateKey == "" {
 		return nil, errors.New("please set `public_key` and `private_key` in order to use the realm client")
 	}
 
-	optsRealm := []realm.ClientOpt{
-		realm.SetUserAgent(UserAgent(r.terraformVersion)),
+	optsRealm := []appservices.ClientOpt{
+		appservices.SetUserAgent(UserAgent(r.terraformVersion)),
 	}
 
-	authConfig := realmAuth.NewConfig(nil)
+	authConfig := appServicesAuth.NewConfig(nil)
 	if r.realmBaseURL != "" {
 		adminURL := r.realmBaseURL + "/api/admin/v3.0/"
-		optsRealm = append(optsRealm, realm.SetBaseURL(adminURL))
+		optsRealm = append(optsRealm, appservices.SetBaseURL(adminURL))
 		authConfig.AuthURL, _ = url.Parse(adminURL + "auth/providers/mongodb-cloud/login")
 	}
 
@@ -281,14 +281,14 @@ func (r *RealmClient) Get(ctx context.Context) (*realm.Client, error) {
 	}
 
 	clientRealm := &http.Client{
-		Transport: &realmAuth.Transport{
-			Source: realmAuth.BasicTokenSource(token),
+		Transport: &appServicesAuth.Transport{
+			Source: appServicesAuth.BasicTokenSource(token),
 			Base:   logging.NewTransport("MongoDB Realm", baseTransport),
 		},
 	}
 
 	// Initialize the MongoDB Realm API Client.
-	realmClient, err := realm.New(clientRealm, optsRealm...)
+	realmClient, err := appservices.New(clientRealm, optsRealm...)
 	if err != nil {
 		return nil, err
 	}

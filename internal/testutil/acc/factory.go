@@ -5,8 +5,6 @@ import (
 	"maps"
 	"os"
 
-	matlas "go.mongodb.org/atlas/mongodbatlas"
-
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/echoprovider"
 	adminpreview "github.com/mongodb/atlas-sdk-go/admin"
@@ -27,10 +25,6 @@ var TestAccProviderV6Factories map[string]func() (tfprotov6.ProviderServer, erro
 // MongoDBClient is used to configure client required for Framework-based acceptance tests.
 // It is guaranteed to be set because init() fails fast if the client cannot be built.
 var MongoDBClient *config.MongoDBClient
-
-func Conn() *matlas.Client {
-	return MongoDBClient.Atlas
-}
 
 func ConnV2() *admin.APIClient {
 	return MongoDBClient.AtlasV2

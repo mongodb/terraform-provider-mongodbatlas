@@ -343,7 +343,7 @@ func resourceDelete(ctx context.Context, d *schema.ResourceData, meta any) diag.
 }
 
 func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*schema.ResourceData, error) {
-	conn := meta.(*config.MongoDBClient).Atlas
+	connV2 := meta.(*config.MongoDBClient).AtlasV2
 
 	importID, err := SplitPrivateLinkEndpointImportID(d.Id())
 	if err != nil {
@@ -354,7 +354,7 @@ func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*s
 	}
 	projectID, privateLinkID, providerName, region := importID.ProjectID, importID.PrivateLinkID, importID.ProviderName, importID.Region
 
-	privateEndpoint, _, err := conn.PrivateEndpoints.Get(ctx, projectID, providerName, privateLinkID)
+	privateEndpoint, _, err := connV2.PrivateEndpointServicesAPI.GetPrivateEndpointService(ctx, projectID, providerName, privateLinkID).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("couldn't import peer %s in project %s with cloud provider name %s, error: %s", privateLinkID, projectID, providerName, err)
 	}
@@ -364,7 +364,7 @@ func resourceImport(ctx context.Context, d *schema.ResourceData, meta any) ([]*s
 	}
 
 	d.SetId(conversion.EncodeStateID(map[string]string{
-		"private_link_id": privateEndpoint.ID,
+		"private_link_id": privateEndpoint.GetId(),
 		"project_id":      projectID,
 		"provider_name":   providerName,
 		"region":          region,

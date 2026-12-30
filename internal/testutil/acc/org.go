@@ -18,7 +18,7 @@ func CheckDestroyOrgInvitation(s *terraform.State) error {
 		invitationID := ids["invitation_id"]
 
 		// Try to find the invitation
-		_, _, err := Conn().Organizations.Invitation(context.Background(), orgID, invitationID)
+		_, _, err := ConnV2().OrganizationsAPI.GetOrgInvite(context.Background(), orgID, invitationID).Execute()
 		if err == nil {
 			return fmt.Errorf("invitation (%s) still exists", invitationID)
 		}
