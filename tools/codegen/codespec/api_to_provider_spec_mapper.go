@@ -322,6 +322,7 @@ func waitConfigToModel(waitConfig *config.Wait) *Wait {
 	return &Wait{
 		StateProperty:            waitConfig.StateProperty,
 		ErrorDescriptionProperty: waitConfig.ErrorDescriptionProperty,
+		FailureConditions:        waitConfig.FailureConditions,
 		PendingStates:            waitConfig.PendingStates,
 		TargetStates:             waitConfig.TargetStates,
 		TimeoutSeconds:           waitConfig.TimeoutSeconds,
