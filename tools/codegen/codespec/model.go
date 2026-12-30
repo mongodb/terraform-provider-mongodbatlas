@@ -67,11 +67,19 @@ type APIOperations struct {
 }
 
 type APIOperation struct {
-	Wait              *Wait  `yaml:"wait,omitempty"`
-	HTTPMethod        string `yaml:"http_method"`
-	Path              string `yaml:"path"`
-	StaticRequestBody string `yaml:"static_request_body,omitempty"`
-	ResetsToDefaults  bool   `yaml:"resets_to_defaults,omitempty"`
+	Wait              *Wait     `yaml:"wait,omitempty"`
+	ListItem          *ListItem `yaml:"list_item,omitempty"`
+	HTTPMethod        string    `yaml:"http_method"`
+	Path              string    `yaml:"path"`
+	StaticRequestBody string    `yaml:"static_request_body,omitempty"`
+	ResetsToDefaults  bool      `yaml:"resets_to_defaults,omitempty"`
+}
+
+// ListItem selects the resource from an array in the read response, see config.ListItem.
+type ListItem struct {
+	ArrayProperty string `yaml:"array_property"`
+	KeyProperty   string `yaml:"key_property"`
+	KeyAttribute  string `yaml:"key_attribute"`
 }
 
 type Wait struct {

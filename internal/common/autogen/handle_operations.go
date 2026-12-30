@@ -36,6 +36,7 @@ const (
 
 type WaitReq struct {
 	CallParams               func(model any) *config.APICallParams
+	ListItem                 func(model any) *ListItemReq // set when the read selects an item of an array in the response
 	FormatID                 func(model any) string
 	StateProperty            string
 	ErrorDescriptionProperty string // camelCase JSON key in the API response body, e.g. "errorMessage"
@@ -102,6 +103,7 @@ type HandleReadReq struct {
 	Client     *config.MongoDBClient
 	CallParams *config.APICallParams
 	RespDiags  *diag.Diagnostics
+	ListItem   *ListItemReq // set when the read selects an item of an array in the response
 }
 
 // HandleRead handles the read operation for a resource.
@@ -405,10 +407,15 @@ func waitForChanges(ctx context.Context, wait *WaitReq, client *config.MongoDBCl
 func refreshFunc(ctx context.Context, wait *WaitReq, client *config.MongoDBClient, model, hooks any) retry.StateRefreshFunc {
 	return func() (result any, state string, err error) {
 		callParams := wait.CallParams(model)
+		var listItem *ListItemReq
+		if wait.ListItem != nil {
+			listItem = wait.ListItem(model)
+		}
 		callResult := callReadWithHooks(ctx, client, *callParams, HandleReadReq{
 			Client:     client,
 			State:      model,
 			CallParams: callParams,
+			ListItem:   listItem,
 		}, hooks)
 		if notFound(callResult) {
 			// if "artificial" states continue to grow we can evaluate using a prefix to clearly separate states coming from API and those defined by refreshFunc
@@ -478,8 +485,14 @@ func callCreateWithHooks(ctx context.Context, client *config.MongoDBClient, call
 	return callResult
 }
 
+// callReadWithHooks reads the resource. With req.ListItem set, it returns the matching array item as the body.
 func callReadWithHooks(ctx context.Context, client *config.MongoDBClient, callParams config.APICallParams, req HandleReadReq, hooks any) APICallResult {
-	return callReadWithHooksWithOptions(ctx, client, callParams, req, hooks)
+	if req.ListItem == nil {
+		return callReadWithHooksWithOptions(ctx, client, callParams, req, hooks)
+	}
+	return callReadListItem(func(params config.APICallParams) APICallResult {
+		return callReadWithHooksWithOptions(ctx, client, params, req, hooks)
+	}, callParams, req.ListItem)
 }
 
 func callReadWithHooksWithOptions(ctx context.Context, client *config.MongoDBClient, callParams config.APICallParams, req HandleReadReq, hooks any) APICallResult {

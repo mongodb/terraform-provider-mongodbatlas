@@ -363,3 +363,42 @@ resources:
       path: /api/atlas/v2/groups/{groupId}/simpleTestResource
       method: DELETE
     id_attributes: ["group_id", "id"]
+
+  test_list_item_read:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/listItemResources/{id}:accept
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/listItemResources
+      method: GET
+      list_item:
+        array_property: results
+        key_property: name
+        key_attribute: item_id
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/listItemResources/{id}
+      method: DELETE
+    id_attributes: ["group_id", "item_id"]
+    schema:
+      aliases:
+        id: itemId
+      ignores: ["name"]
+
+  test_list_item_nested_array:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/listItemParents/{parentId}/secrets
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/listItemParents/{parentId}
+      method: GET
+      list_item:
+        array_property: secrets
+        key_property: id
+        key_attribute: secret_id
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/listItemParents/{parentId}/secrets/{secretId}
+      method: DELETE
+    id_attributes: ["group_id", "parent_id", "secret_id"]
+    schema:
+      aliases:
+        id: secretId

@@ -18,8 +18,13 @@ func GenerateGoCode(input *codespec.Resource) ([]byte, error) {
 
 	readOp := input.DataSources.Operations.Read
 	pathParams := resource.GetPathParams(readOp.Path)
+	listItem, err := resource.ToListItem(readOp.ListItem, input.DataSources.Singular)
+	if err != nil {
+		return nil, fmt.Errorf("data source %s: %w", input.Name, err)
+	}
 
 	tmplInputs := codetemplate.DataSourceFileInputs{
+		ListItem:       listItem,
 		PackageName:    input.PackageName,
 		DataSourceName: input.Name,
 		VersionHeader:  input.DataSources.Operations.VersionHeader,

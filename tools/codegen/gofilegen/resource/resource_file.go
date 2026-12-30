@@ -28,6 +28,12 @@ func GenerateGoCode(input *codespec.Resource) ([]byte, error) {
 		return nil, err
 	}
 
+	readOp := toCodeTemplateOpModel(input.Operations.Read)
+	readOp.ListItem, err = ToListItem(input.Operations.Read.ListItem, input.Schema)
+	if err != nil {
+		return nil, fmt.Errorf("resource %s: %w", input.Name, err)
+	}
+
 	tmplInputs := codetemplate.ResourceFileInputs{
 		PackageName:  input.PackageName,
 		ResourceName: input.Name,
@@ -35,7 +41,7 @@ func GenerateGoCode(input *codespec.Resource) ([]byte, error) {
 			VersionHeader: input.Operations.VersionHeader,
 			Create:        *toCodeTemplateOpModel(input.Operations.Create),
 			Update:        toCodeTemplateOpModel(input.Operations.Update),
-			Read:          *toCodeTemplateOpModel(input.Operations.Read),
+			Read:          *readOp,
 			Delete:        toCodeTemplateOpModel(input.Operations.Delete),
 		},
 		MoveState:    toCodeTemplateMoveStateModel(input.MoveState),
@@ -85,6 +91,26 @@ func getWaitValues(wait *codespec.Wait) *codetemplate.Wait {
 		MinTimeoutSeconds:        wait.MinTimeoutSeconds,
 		DelaySeconds:             wait.DelaySeconds,
 	}
+}
+
+// ToListItem resolves the model field of the list item key attribute.
+func ToListItem(listItem *codespec.ListItem, schema *codespec.Schema) (*codetemplate.ListItem, error) {
+	if listItem == nil {
+		return nil, nil
+	}
+	if schema != nil {
+		for i := range schema.Attributes {
+			attr := &schema.Attributes[i]
+			if attr.TFSchemaName == listItem.KeyAttribute {
+				return &codetemplate.ListItem{
+					ArrayProperty:     listItem.ArrayProperty,
+					KeyProperty:       listItem.KeyProperty,
+					KeyPascalCaseName: attr.TFModelName,
+				}, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("list_item key_attribute %q has no matching schema attribute", listItem.KeyAttribute)
 }
 
 // GetPathParams extracts path parameters from a URL path and returns them as Param structs.

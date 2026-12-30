@@ -56,11 +56,19 @@ type APIOperations struct {
 
 type Operation struct {
 	Wait              *Wait
+	ListItem          *ListItem
 	Path              string
 	HTTPMethod        string
 	StaticRequestBody string
 	PathParams        []Param
 	ResetsToDefaults  bool
+}
+
+// ListItem selects the resource from an array in the read response.
+type ListItem struct {
+	ArrayProperty     string
+	KeyProperty       string
+	KeyPascalCaseName string // model field holding the key value
 }
 
 type Wait struct {
@@ -82,6 +90,7 @@ type MoveState struct {
 }
 
 type DataSourceFileInputs struct {
+	ListItem       *ListItem
 	PackageName    string
 	DataSourceName string
 	VersionHeader  string

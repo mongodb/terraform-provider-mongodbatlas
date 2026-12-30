@@ -31,12 +31,21 @@ type DataSources struct {
 }
 
 type APIOperation struct {
-	Wait              *Wait  `yaml:"wait"`
-	Path              string `yaml:"path"`
-	Method            string `yaml:"method"`
-	StaticRequestBody string `yaml:"static_request_body"`
-	SchemaIgnore      bool   `yaml:"schema_ignore"`
-	ResetsToDefaults  bool   `yaml:"resets_to_defaults"`
+	Wait              *Wait     `yaml:"wait"`
+	ListItem          *ListItem `yaml:"list_item"` // read only: builds the schema from an array item in the response and selects the matching item
+	Path              string    `yaml:"path"`
+	Method            string    `yaml:"method"`
+	StaticRequestBody string    `yaml:"static_request_body"`
+	SchemaIgnore      bool      `yaml:"schema_ignore"`
+	ResetsToDefaults  bool      `yaml:"resets_to_defaults"`
+}
+
+// ListItem is for read operations without a GET-by-id: the read returns a list or a parent object, and the
+// resource is one item of an array in that response.
+type ListItem struct {
+	ArrayProperty string `yaml:"array_property"` // camelCase array property in the read response, e.g. "results" for list endpoints
+	KeyProperty   string `yaml:"key_property"`   // camelCase item property matched against KeyAttribute, e.g. "name"
+	KeyAttribute  string `yaml:"key_attribute"`  // snake_case schema attribute holding the value of KeyProperty, e.g. "secret_id"
 }
 
 type Wait struct {

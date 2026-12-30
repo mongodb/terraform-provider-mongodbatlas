@@ -1,6 +1,7 @@
 package resource_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/tools/codegen/codespec"
@@ -427,4 +428,108 @@ func TestResourceGenerationWaitErrorDescription(t *testing.T) {
 	}
 	g := goldie.New(t, goldie.WithNameSuffix(".golden.go"))
 	g.Assert(t, "wait-error-description", result)
+}
+
+func TestResourceGenerationListItem(t *testing.T) {
+	stringAttr := func(schemaName, modelName string) codespec.Attribute {
+		return codespec.Attribute{TFSchemaName: schemaName, TFModelName: modelName, String: &codespec.StringAttribute{}}
+	}
+	testCases := map[string]resourceGenerationTestCase{
+		"List endpoint read with waits": {
+			inputModel: codespec.Resource{
+				Name:         "test_name",
+				PackageName:  "testname",
+				IDAttributes: []string{"project_id", "item_id"},
+				Schema: &codespec.Schema{
+					Attributes: codespec.Attributes{
+						stringAttr("project_id", "ProjectId"),
+						stringAttr("item_id", "ItemId"),
+						stringAttr("status", "Status"),
+					},
+				},
+				Operations: codespec.APIOperations{
+					Create: &codespec.APIOperation{
+						HTTPMethod: "POST",
+						Path:       "/api/v1/groups/{projectId}/items/{itemId}:accept",
+						Wait: &codespec.Wait{
+							StateProperty:  "status",
+							PendingStates:  []string{"pending"},
+							TargetStates:   []string{"active"},
+							TimeoutSeconds: 300,
+						},
+					},
+					Read: &codespec.APIOperation{
+						HTTPMethod: "GET",
+						Path:       "/api/v1/groups/{projectId}/items",
+						ListItem:   &codespec.ListItem{ArrayProperty: "results", KeyProperty: "name", KeyAttribute: "item_id"},
+					},
+					Delete: &codespec.APIOperation{
+						HTTPMethod: "DELETE",
+						Path:       "/api/v1/groups/{projectId}/items/{itemId}",
+						Wait: &codespec.Wait{
+							StateProperty:  "status",
+							PendingStates:  []string{"deleting"},
+							TargetStates:   []string{"DELETED"},
+							TimeoutSeconds: 300,
+						},
+					},
+					VersionHeader: "application/vnd.atlas.2024-05-30+json",
+				},
+			},
+			goldenFileName: "list-item-read",
+		},
+		"Nested array in parent read": {
+			inputModel: codespec.Resource{
+				Name:         "test_name",
+				PackageName:  "testname",
+				IDAttributes: []string{"client_id", "secret_id"},
+				Schema: &codespec.Schema{
+					Attributes: codespec.Attributes{
+						stringAttr("client_id", "ClientId"),
+						stringAttr("secret_id", "SecretId"),
+					},
+				},
+				Operations: codespec.APIOperations{
+					Create: &codespec.APIOperation{
+						HTTPMethod: "POST",
+						Path:       "/api/v1/{clientId}/secrets",
+					},
+					Read: &codespec.APIOperation{
+						HTTPMethod: "GET",
+						Path:       "/api/v1/{clientId}",
+						ListItem:   &codespec.ListItem{ArrayProperty: "secrets", KeyProperty: "id", KeyAttribute: "secret_id"},
+					},
+					Delete: &codespec.APIOperation{
+						HTTPMethod: "DELETE",
+						Path:       "/api/v1/{clientId}/secrets/{secretId}",
+					},
+					VersionHeader: "application/vnd.atlas.2024-05-30+json",
+				},
+			},
+			goldenFileName: "list-item-nested-array",
+		},
+	}
+	for testName, tc := range testCases {
+		t.Run(testName, func(t *testing.T) {
+			result, err := resource.GenerateGoCode(&tc.inputModel)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			g := goldie.New(t, goldie.WithNameSuffix(".golden.go"))
+			g.Assert(t, tc.goldenFileName, result)
+		})
+	}
+
+	t.Run("Unknown key attribute fails", func(t *testing.T) {
+		input := testCases["Nested array in parent read"].inputModel
+		input.Operations.Read = &codespec.APIOperation{
+			HTTPMethod: "GET",
+			Path:       "/api/v1/{clientId}",
+			ListItem:   &codespec.ListItem{ArrayProperty: "secrets", KeyProperty: "id", KeyAttribute: "missing_id"},
+		}
+		_, err := resource.GenerateGoCode(&input)
+		if err == nil || !strings.Contains(err.Error(), `list_item key_attribute "missing_id" has no matching schema attribute`) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
 }

@@ -95,6 +95,9 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 			MinTimeoutSeconds: {{ .MinTimeoutSeconds }},
 			DelaySeconds: {{ .DelaySeconds }},
 			CallParams: readAPICallParams,
+			{{- if $.APIOperations.Read.ListItem }}
+			ListItem: readListItem,
+			{{- end }}
 			{{- if $.IDAttributes }}
 			FormatID: formatIDAttributes,
 			{{- end }}
@@ -117,6 +120,9 @@ func (r *rs) Read(ctx context.Context, req resource.ReadRequest, resp *resource.
 		Client: r.Client,
 		State: &state,
 		CallParams: readAPICallParams(&state),
+		{{- if .APIOperations.Read.ListItem }}
+		ListItem: readListItem(&state),
+		{{- end }}
 	}
 	autogen.HandleRead(ctx, reqHandle)
 }
@@ -166,6 +172,9 @@ func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resou
 			MinTimeoutSeconds: {{ .MinTimeoutSeconds }},
 			DelaySeconds: {{ .DelaySeconds }},
 			CallParams: readAPICallParams,
+			{{- if $.APIOperations.Read.ListItem }}
+			ListItem: readListItem,
+			{{- end }}
 			{{- if $.IDAttributes }}
 			FormatID: formatIDAttributes,
 			{{- end }}
@@ -203,6 +212,9 @@ func (r *rs) Delete(ctx context.Context, req resource.DeleteRequest, resp *resou
 		MinTimeoutSeconds: {{ .MinTimeoutSeconds }},
 		DelaySeconds: {{ .DelaySeconds }},
 		CallParams: readAPICallParams,
+		{{- if $.APIOperations.Read.ListItem }}
+		ListItem: readListItem,
+		{{- end }}
 		{{- if $.IDAttributes }}
 		FormatID: formatIDAttributes,
 		{{- end }}
@@ -232,6 +244,17 @@ func readAPICallParams(model any) *config.APICallParams {
 		Method: "{{ .APIOperations.Read.HTTPMethod }}",
 	}
 }
+
+{{ with .APIOperations.Read.ListItem }}
+func readListItem(model any) *autogen.ListItemReq {
+	m := model.(*TFModel)
+	return &autogen.ListItemReq{
+		ArrayProperty: "{{ .ArrayProperty }}",
+		KeyProperty:   "{{ .KeyProperty }}",
+		KeyValue:      m.{{ .KeyPascalCaseName }}.ValueString(),
+	}
+}
+{{ end }}
 
 {{if and .HasWait .IDAttributes }}
 func formatIDAttributes(model any) string {
