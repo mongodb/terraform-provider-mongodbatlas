@@ -237,10 +237,19 @@ func readAPICallParams(model any) *config.APICallParams {
 		"{{ .CamelCaseName }}": m.{{ .PascalCaseName }}.ValueString(),
 	{{- end }}
 	}
+	{{- with .APIOperations.Read.QueryParams }}
+	queryParams := autogen.BuildQueryParamMap(context.Background(), []autogen.QueryParamArg{ {{range . }}
+		{APIName: "{{ .CamelCaseName }}", Value: m.{{ .PascalCaseName }}},
+	{{- end }}
+	})
+	{{- end }}
 	return &config.APICallParams{
 		VersionHeader: apiVersionHeader,
 		RelativePath: "{{ .APIOperations.Read.Path }}",
 		PathParams: pathParams,
+		{{- if .APIOperations.Read.QueryParams }}
+		QueryParams: queryParams,
+		{{- end }}
 		Method: "{{ .APIOperations.Read.HTTPMethod }}",
 	}
 }

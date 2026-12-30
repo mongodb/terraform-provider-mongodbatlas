@@ -445,6 +445,7 @@ func TestResourceGenerationListItem(t *testing.T) {
 						stringAttr("project_id", "ProjectId"),
 						stringAttr("item_id", "ItemId"),
 						stringAttr("status", "Status"),
+						{TFSchemaName: "requester_id", TFModelName: "RequesterId", APIName: "requesterId", String: &codespec.StringAttribute{}},
 					},
 				},
 				Operations: codespec.APIOperations{
@@ -459,9 +460,10 @@ func TestResourceGenerationListItem(t *testing.T) {
 						},
 					},
 					Read: &codespec.APIOperation{
-						HTTPMethod: "GET",
-						Path:       "/api/v1/groups/{projectId}/items",
-						ListItem:   &codespec.ListItem{ArrayProperty: "results", KeyProperty: "name", KeyAttribute: "item_id"},
+						HTTPMethod:  "GET",
+						Path:        "/api/v1/groups/{projectId}/items",
+						ListItem:    &codespec.ListItem{ArrayProperty: "results", KeyProperty: "name", KeyAttribute: "item_id"},
+						QueryParams: []string{"requesterId"},
 					},
 					Delete: &codespec.APIOperation{
 						HTTPMethod: "DELETE",
@@ -519,6 +521,19 @@ func TestResourceGenerationListItem(t *testing.T) {
 			g.Assert(t, tc.goldenFileName, result)
 		})
 	}
+
+	t.Run("Unknown read query param fails", func(t *testing.T) {
+		input := testCases["Nested array in parent read"].inputModel
+		input.Operations.Read = &codespec.APIOperation{
+			HTTPMethod:  "GET",
+			Path:        "/api/v1/{clientId}",
+			QueryParams: []string{"missingParam"},
+		}
+		_, err := resource.GenerateGoCode(&input)
+		if err == nil || !strings.Contains(err.Error(), `read query param "missingParam" has no matching schema attribute`) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
 
 	t.Run("Unknown key attribute fails", func(t *testing.T) {
 		input := testCases["Nested array in parent read"].inputModel

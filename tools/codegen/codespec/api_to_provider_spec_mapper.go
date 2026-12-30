@@ -219,8 +219,32 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	if err := ApplyTransformationsToResource(resourceConfig, resource); err != nil {
 		return nil, err
 	}
+	if resource.Operations.Read != nil && readOp != nil {
+		resource.Operations.Read.QueryParams = readQueryParams(readOp, resource.Schema)
+	}
 
 	return resource, nil
+}
+
+// readQueryParams returns the read operation query params that have a root attribute with the same API name.
+// Query params are never added as attributes: a param without a matching attribute (e.g. envelope) is not sent.
+func readQueryParams(readOp *high.Operation, schema *Schema) []string {
+	if schema == nil {
+		return nil
+	}
+	var params []string
+	for _, param := range readOp.Parameters {
+		if param.In != OASQueryParam {
+			continue
+		}
+		for i := range schema.Attributes {
+			if schema.Attributes[i].APIName == param.Name {
+				params = append(params, param.Name)
+				break
+			}
+		}
+	}
+	return params
 }
 
 // newestResponseVersionHeader returns the media type of the newest version of the operation's 200 response (read and list operations).

@@ -33,6 +33,10 @@ func GenerateGoCode(input *codespec.Resource) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resource %s: %w", input.Name, err)
 	}
+	readOp.QueryParams, err = toQueryParams(input.Operations.Read.QueryParams, input.Schema)
+	if err != nil {
+		return nil, fmt.Errorf("resource %s: %w", input.Name, err)
+	}
 
 	tmplInputs := codetemplate.ResourceFileInputs{
 		PackageName:  input.PackageName,
@@ -111,6 +115,30 @@ func ToListItem(listItem *codespec.ListItem, schema *codespec.Schema) (*codetemp
 		}
 	}
 	return nil, fmt.Errorf("list_item key_attribute %q has no matching schema attribute", listItem.KeyAttribute)
+}
+
+// toQueryParams resolves the model field of each read query param from the attribute with the same API name.
+func toQueryParams(apiNames []string, schema *codespec.Schema) ([]codetemplate.Param, error) {
+	if len(apiNames) == 0 {
+		return nil, nil
+	}
+	params := make([]codetemplate.Param, 0, len(apiNames))
+	for _, apiName := range apiNames {
+		var found *codespec.Attribute
+		if schema != nil {
+			for i := range schema.Attributes {
+				if schema.Attributes[i].APIName == apiName {
+					found = &schema.Attributes[i]
+					break
+				}
+			}
+		}
+		if found == nil {
+			return nil, fmt.Errorf("read query param %q has no matching schema attribute", apiName)
+		}
+		params = append(params, codetemplate.Param{CamelCaseName: apiName, PascalCaseName: found.TFModelName})
+	}
+	return params, nil
 }
 
 // GetPathParams extracts path parameters from a URL path and returns them as Param structs.

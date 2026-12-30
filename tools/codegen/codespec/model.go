@@ -72,6 +72,7 @@ type APIOperation struct {
 	HTTPMethod        string    `yaml:"http_method"`
 	Path              string    `yaml:"path"`
 	StaticRequestBody string    `yaml:"static_request_body,omitempty"`
+	QueryParams       []string  `yaml:"query_params,omitempty"` // read only: camelCase query params sent with the value of the root attribute with the same API name
 	ResetsToDefaults  bool      `yaml:"resets_to_defaults,omitempty"`
 }
 

@@ -65,3 +65,19 @@ func TestConvertToProviderSpec_listItemReadInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertToProviderSpec_readQueryParams(t *testing.T) {
+	testCases := map[string][]string{
+		"test_list_item_read":          {"requesterId"}, // includeExtra has no matching attribute
+		"test_list_item_nested_array":  nil,
+		"test_resource_no_schema_opts": nil,
+	}
+	for name, expected := range testCases {
+		t.Run(name, func(t *testing.T) {
+			result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &name, nil)
+			require.NoError(t, err)
+			require.Len(t, result.Resources, 1)
+			assert.Equal(t, expected, result.Resources[0].Operations.Read.QueryParams)
+		})
+	}
+}
