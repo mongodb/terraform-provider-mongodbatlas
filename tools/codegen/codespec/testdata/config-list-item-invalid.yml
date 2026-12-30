@@ -1,0 +1,23 @@
+resources:
+  test_list_item_missing_array:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/listItemResources/{id}:accept
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/listItemResources
+      method: GET
+      list_item:
+        array_property: items
+        key_property: name
+        key_attribute: id
+  test_list_item_not_an_array:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/listItemResources/{id}:accept
+      method: POST
+    read:
+      path: /api/atlas/v2/groups/{groupId}/listItemResources
+      method: GET
+      list_item:
+        array_property: totalCount
+        key_property: name
+        key_attribute: id

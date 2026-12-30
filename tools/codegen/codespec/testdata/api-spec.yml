@@ -9,6 +9,130 @@ tags:
   - description: Test Resource root description.
     name: Test Resource
 paths:
+  "/api/atlas/v2/groups/{groupId}/listItemResources":
+    get:
+      description: LIST API description
+      operationId: listListItemResources
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - description: Account that requested the items.
+          in: query
+          name: requesterId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/PaginatedListItemResource"
+              x-xgen-version: 2023-01-01
+          description: OK
+      summary: List items
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/listItemResources/{id}":
+    delete:
+      description: DELETE API description
+      operationId: deleteListItemResource
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - $ref: "#/components/parameters/listItemId"
+      responses:
+        "202":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: Accepted
+      summary: Delete an item
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/listItemResources/{id}:accept":
+    post:
+      description: ACCEPT API description
+      operationId: acceptListItemResource
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - $ref: "#/components/parameters/listItemId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/ListItemAcceptRequest"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "202":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: Accepted
+      summary: Accept an item
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/listItemParents/{parentId}":
+    get:
+      description: GET parent API description
+      operationId: getListItemParent
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - $ref: "#/components/parameters/parentId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/ListItemParent"
+              x-xgen-version: 2023-01-01
+          description: OK
+      summary: Get the parent with its secrets
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/listItemParents/{parentId}/secrets":
+    post:
+      description: POST secret API description
+      operationId: createListItemSecret
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - $ref: "#/components/parameters/parentId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/ListItemSecretRequest"
+            x-xgen-version: 2023-01-01
+        required: true
+      responses:
+        "201":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/ListItemSecret"
+              x-xgen-version: 2023-01-01
+          description: Created
+      summary: Create a secret
+      tags:
+        - Test Resource
+  "/api/atlas/v2/groups/{groupId}/listItemParents/{parentId}/secrets/{secretId}":
+    delete:
+      description: DELETE secret API description
+      operationId: deleteListItemSecret
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+        - $ref: "#/components/parameters/parentId"
+        - description: Secret ID.
+          in: path
+          name: secretId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      summary: Delete a secret
+      tags:
+        - Test Resource
   "/api/atlas/v2/groups/{groupId}/testResources":
     get:
       description: LIST API description
@@ -1500,6 +1624,20 @@ paths:
         - Test Resource
 components:
   parameters:
+    listItemId:
+      description: Item ID.
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+    parentId:
+      description: Parent ID.
+      in: path
+      name: parentId
+      required: true
+      schema:
+        type: string
     groupId:
       description: >-
         Path param test description
@@ -1532,6 +1670,73 @@ components:
     accepted:
       description: Accepted.
   schemas:
+    PaginatedListItemResource:
+      type: object
+      properties:
+        links:
+          type: array
+          readOnly: true
+          items:
+            type: string
+        results:
+          type: array
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/ListItemResource"
+        totalCount:
+          type: integer
+          format: int32
+          readOnly: true
+    ListItemResource:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Item name, the ID used in paths.
+        requesterId:
+          type: string
+          description: Account that requested the item.
+        status:
+          type: string
+          description: Item status.
+    ListItemAcceptRequest:
+      type: object
+      properties:
+        requesterId:
+          type: string
+          description: Account that requested the item.
+      required:
+        - requesterId
+    ListItemParent:
+      type: object
+      properties:
+        parentId:
+          type: string
+          description: Parent ID.
+        secrets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListItemSecret"
+    ListItemSecret:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Secret ID.
+          readOnly: true
+        expiresAt:
+          type: string
+          description: Secret expiration.
+          readOnly: true
+    ListItemSecretRequest:
+      type: object
+      properties:
+        expiresAfterHours:
+          type: integer
+          format: int32
+          description: Hours until the secret expires.
+      required:
+        - expiresAfterHours
     TagsAndLabels:
       type: object
       properties:

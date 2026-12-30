@@ -47,6 +47,13 @@ func (d *ds) Read(ctx context.Context, req datasource.ReadRequest, resp *datasou
 		Client:     d.Client,
 		State:     &tfConfig,
 		CallParams: dataSourceReadAPICallParams(&tfConfig),
+		{{- with .ListItem }}
+		ListItem: &autogen.ListItemReq{
+			ArrayProperty: "{{ .ArrayProperty }}",
+			KeyProperty:   "{{ .KeyProperty }}",
+			KeyValue:      tfConfig.{{ .KeyPascalCaseName }}.ValueString(),
+		},
+		{{- end }}
 	}
 	autogen.HandleDataSourceRead(ctx, reqHandle)
 }

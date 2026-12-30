@@ -166,6 +166,12 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 		if err != nil {
 			return nil, fmt.Errorf("failed to process read response attributes for %s: %w", name, err)
 		}
+		if listItem := resourceConfig.Read.ListItem; listItem != nil {
+			readResponseAttributes, responseDisc, err = listItemAttributes(readResponseAttributes, listItem)
+			if err != nil {
+				return nil, fmt.Errorf("failed to process read list item for %s: %w", name, err)
+			}
+		}
 	}
 
 	attributes := mergeAttributes(&attributeDefinitionSources{
@@ -247,9 +253,41 @@ func operationConfigToModel(opConfig *config.APIOperation) *APIOperation {
 		HTTPMethod:        opConfig.Method,
 		Path:              opConfig.Path,
 		Wait:              waitConfigToModel(opConfig.Wait),
+		ListItem:          listItemConfigToModel(opConfig.ListItem),
 		StaticRequestBody: opConfig.StaticRequestBody,
 		ResetsToDefaults:  opConfig.ResetsToDefaults,
 	}
+}
+
+func listItemConfigToModel(listItem *config.ListItem) *ListItem {
+	if listItem == nil {
+		return nil
+	}
+	return &ListItem{
+		ArrayProperty: listItem.ArrayProperty,
+		KeyProperty:   listItem.KeyProperty,
+		KeyAttribute:  listItem.KeyAttribute,
+	}
+}
+
+// listItemAttributes returns the attributes of the items of the array property, used as the read response
+// attributes when the resource is one item of a list or of an array in a parent object.
+func listItemAttributes(responseAttributes Attributes, listItem *config.ListItem) (Attributes, *Discriminator, error) {
+	if listItem.ArrayProperty == "" || listItem.KeyProperty == "" || listItem.KeyAttribute == "" {
+		return nil, nil, errors.New("list_item requires array_property, key_property and key_attribute")
+	}
+	for i := range responseAttributes {
+		attr := &responseAttributes[i]
+		if attr.APIName != listItem.ArrayProperty {
+			continue
+		}
+		nested := attr.NestedObject()
+		if nested == nil || (attr.ListNested == nil && attr.SetNested == nil) {
+			return nil, nil, fmt.Errorf("list_item array_property %s is not an array of objects", listItem.ArrayProperty)
+		}
+		return nested.Attributes, nested.Discriminator, nil
+	}
+	return nil, nil, fmt.Errorf("list_item array_property %s not found in read response", listItem.ArrayProperty)
 }
 
 func waitConfigToModel(waitConfig *config.Wait) *Wait {
@@ -487,12 +525,19 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source read response attributes: %w", err)
 		}
+		if dsConfig.Read.ListItem != nil {
+			readResponseAttributes, singularDisc, err = listItemAttributes(readResponseAttributes, dsConfig.Read.ListItem)
+			if err != nil {
+				return nil, fmt.Errorf("failed to process data source read list item: %w", err)
+			}
+		}
 		pathParams := pathParamsToAttributes(oasReadOp)
 		singularAttributes := mergeDataSourceAttributes(pathParams, readResponseAttributes, dsConfig.SchemaOptions.Aliases)
 
 		readOp = &APIOperation{
 			HTTPMethod: dsConfig.Read.Method,
 			Path:       dsConfig.Read.Path,
+			ListItem:   listItemConfigToModel(dsConfig.Read.ListItem),
 		}
 
 		ds.Singular = &Schema{

@@ -32,6 +32,29 @@ func TestDataSourceGenerationFromCodeSpec(t *testing.T) {
 			},
 			goldenFileName: "ds-basic-read-with-path-params",
 		},
+		"Nested array item read": {
+			inputModel: codespec.Resource{
+				Name:        "test_name",
+				PackageName: "testname",
+				DataSources: &codespec.DataSources{
+					Singular: &codespec.Schema{
+						Attributes: codespec.Attributes{
+							{TFSchemaName: "client_id", TFModelName: "ClientId", String: &codespec.StringAttribute{}},
+							{TFSchemaName: "secret_id", TFModelName: "SecretId", String: &codespec.StringAttribute{}},
+						},
+					},
+					Operations: codespec.APIOperations{
+						Read: &codespec.APIOperation{
+							HTTPMethod: "GET",
+							Path:       "/api/v1/{clientId}",
+							ListItem:   &codespec.ListItem{ArrayProperty: "secrets", KeyProperty: "id", KeyAttribute: "secret_id"},
+						},
+						VersionHeader: "application/vnd.atlas.2024-05-30+json",
+					},
+				},
+			},
+			goldenFileName: "ds-list-item-nested-array",
+		},
 		"Single path parameter": {
 			inputModel: codespec.Resource{
 				Name:        "test_name",
