@@ -31,8 +31,11 @@ type DataSources struct {
 }
 
 type APIOperation struct {
-	Wait              *Wait     `yaml:"wait"`
-	PreWait           *Wait     `yaml:"pre_wait"`  // create only: waits with the read operation before the create call, e.g. until the API discovers an external request; shares the create timeout with wait
+	Wait *Wait `yaml:"wait"`
+	// PreWait (create only) waits with the read operation before the create call and shares the create timeout with Wait.
+	// Use it when create acts on something the API discovers asynchronously: the streams VPC peering `:accept` returns
+	// 202 before the Atlas scan discovers the request and silently drops it (verified in QA), so a retry on 404 would not help.
+	PreWait           *Wait     `yaml:"pre_wait"`
 	ListItem          *ListItem `yaml:"list_item"` // read only: builds the schema from an array item in the response and selects the matching item
 	Path              string    `yaml:"path"`
 	Method            string    `yaml:"method"`
