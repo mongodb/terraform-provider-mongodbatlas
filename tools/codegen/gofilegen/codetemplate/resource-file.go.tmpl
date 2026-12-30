@@ -64,8 +64,8 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 		PathParams: pathParams,
 		Method: "{{ .APIOperations.Create.HTTPMethod }}",
 	}
-	{{- with .APIOperations.Create.Wait }}
-	timeout, localDiags := plan.Timeouts.Create(ctx, {{ .TimeoutSeconds }}*time.Second)
+	{{- if or .APIOperations.Create.Wait .APIOperations.Create.PreWait }}
+	timeout, localDiags := plan.Timeouts.Create(ctx, {{ .CreateTimeoutSeconds }}*time.Second)
 	resp.Diagnostics.Append(localDiags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -77,6 +77,9 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 		Client: r.Client,
 		Plan: &plan,
 		CallParams: &callParams,
+		{{- with .APIOperations.Create.PreWait }}
+		PreWait: {{ template "waitReq" . }},
+		{{- end }}
 		{{- with .APIOperations.Create.Wait }}
 		{{- if $.APIOperations.Delete }}
 		DeleteReq: func(model any) *autogen.HandleDeleteReq {
@@ -84,24 +87,7 @@ func (r *rs) Create(ctx context.Context, req resource.CreateRequest, resp *resou
 		},
 		DeleteOnCreateTimeout: plan.DeleteOnCreateTimeout.ValueBool(),
 		{{- end }}
-		Wait: &autogen.WaitReq{
-			StateProperty: "{{ .StateProperty }}",
-			{{- if .ErrorDescriptionProperty }}
-			ErrorDescriptionProperty: "{{ .ErrorDescriptionProperty }}",
-			{{- end }}
-			PendingStates: []string{ {{range .PendingStates }}"{{ . }}", {{- end }} },
-			TargetStates: []string{ {{range .TargetStates }}"{{ . }}", {{- end }} },
-			Timeout: timeout,
-			MinTimeoutSeconds: {{ .MinTimeoutSeconds }},
-			DelaySeconds: {{ .DelaySeconds }},
-			CallParams: readAPICallParams,
-			{{- if $.APIOperations.Read.ListItem }}
-			ListItem: readListItem,
-			{{- end }}
-			{{- if $.IDAttributes }}
-			FormatID: formatIDAttributes,
-			{{- end }}
-		},
+		Wait: {{ template "waitReq" . }},
 		{{ end }}
 	}
 	autogen.HandleCreate(ctx, reqHandle)
@@ -161,24 +147,7 @@ func (r *rs) Update(ctx context.Context, req resource.UpdateRequest, resp *resou
 		Plan: &plan,
 		CallParams: &callParams,
 		{{with .APIOperations.Update.Wait -}}
-		Wait: &autogen.WaitReq{
-			StateProperty: "{{ .StateProperty }}",
-			{{- if .ErrorDescriptionProperty }}
-			ErrorDescriptionProperty: "{{ .ErrorDescriptionProperty }}",
-			{{- end }}
-			PendingStates: []string{ {{range .PendingStates }}"{{ . }}", {{- end }} },
-			TargetStates: []string{ {{range .TargetStates }}"{{ . }}", {{- end }} },
-			Timeout: timeout,
-			MinTimeoutSeconds: {{ .MinTimeoutSeconds }},
-			DelaySeconds: {{ .DelaySeconds }},
-			CallParams: readAPICallParams,
-			{{- if $.APIOperations.Read.ListItem }}
-			ListItem: readListItem,
-			{{- end }}
-			{{- if $.IDAttributes }}
-			FormatID: formatIDAttributes,
-			{{- end }}
-		},
+		Wait: {{ template "waitReq" . }},
 		{{ end }}
 	}
 	autogen.HandleUpdate(ctx, reqHandle)
@@ -201,24 +170,7 @@ func (r *rs) Delete(ctx context.Context, req resource.DeleteRequest, resp *resou
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	reqHandle.Wait = &autogen.WaitReq{
-		StateProperty: "{{ .StateProperty }}",
-		{{- if .ErrorDescriptionProperty }}
-		ErrorDescriptionProperty: "{{ .ErrorDescriptionProperty }}",
-		{{- end }}
-		PendingStates: []string{ {{range .PendingStates }}"{{ . }}", {{- end }} },
-		TargetStates: []string{ {{range .TargetStates }}"{{ . }}", {{- end }} },
-		Timeout: timeout,
-		MinTimeoutSeconds: {{ .MinTimeoutSeconds }},
-		DelaySeconds: {{ .DelaySeconds }},
-		CallParams: readAPICallParams,
-		{{- if $.APIOperations.Read.ListItem }}
-		ListItem: readListItem,
-		{{- end }}
-		{{- if $.IDAttributes }}
-		FormatID: formatIDAttributes,
-		{{- end }}
-	}
+	reqHandle.Wait = {{ template "waitReq" . }}
 	{{- end }}
 	autogen.HandleDelete(ctx, *reqHandle)
     {{- else }}
@@ -315,3 +267,25 @@ func stateMover(ctx context.Context, req resource.MoveStateRequest, resp *resour
 }
 
 {{- end}}
+
+
+{{- define "waitReq" -}}
+&autogen.WaitReq{
+	StateProperty: "{{ .StateProperty }}",
+	{{- if .ErrorDescriptionProperty }}
+	ErrorDescriptionProperty: "{{ .ErrorDescriptionProperty }}",
+	{{- end }}
+	PendingStates: []string{ {{range .PendingStates }}"{{ . }}", {{- end }} },
+	TargetStates: []string{ {{range .TargetStates }}"{{ . }}", {{- end }} },
+	Timeout: timeout,
+	MinTimeoutSeconds: {{ .MinTimeoutSeconds }},
+	DelaySeconds: {{ .DelaySeconds }},
+	CallParams: readAPICallParams,
+	{{- if .ListItem }}
+	ListItem: readListItem,
+	{{- end }}
+	{{- if .FormatID }}
+	FormatID: formatIDAttributes,
+	{{- end }}
+}
+{{- end }}

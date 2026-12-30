@@ -33,12 +33,13 @@ var pluralDataSourceFileTemplate string
 var pluralDataSourceSchemaFileTemplate string
 
 type ResourceFileInputs struct {
-	MoveState     *MoveState
-	PackageName   string
-	ResourceName  string
-	IDAttributes  []IDAttribute
-	APIOperations APIOperations
-	HasWait       bool
+	MoveState            *MoveState
+	PackageName          string
+	ResourceName         string
+	IDAttributes         []IDAttribute
+	APIOperations        APIOperations
+	CreateTimeoutSeconds int // default create timeout, shared by the create pre-wait and wait
+	HasWait              bool
 }
 
 type IDAttribute struct {
@@ -56,6 +57,7 @@ type APIOperations struct {
 
 type Operation struct {
 	Wait              *Wait
+	PreWait           *Wait
 	ListItem          *ListItem
 	QueryParams       []Param
 	Path              string
@@ -80,6 +82,8 @@ type Wait struct {
 	TimeoutSeconds           int
 	MinTimeoutSeconds        int
 	DelaySeconds             int
+	ListItem                 bool // read selects an array item, generates ListItem: readListItem
+	FormatID                 bool // resource has id attributes, generates FormatID: formatIDAttributes
 }
 type Param struct {
 	PascalCaseName string

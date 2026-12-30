@@ -32,6 +32,7 @@ type DataSources struct {
 
 type APIOperation struct {
 	Wait              *Wait     `yaml:"wait"`
+	PreWait           *Wait     `yaml:"pre_wait"`  // create only: waits with the read operation before the create call, e.g. until the API discovers an external request; shares the create timeout with wait
 	ListItem          *ListItem `yaml:"list_item"` // read only: builds the schema from an array item in the response and selects the matching item
 	Path              string    `yaml:"path"`
 	Method            string    `yaml:"method"`

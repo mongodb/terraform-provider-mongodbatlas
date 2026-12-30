@@ -20,3 +20,18 @@ resources:
     delete:
       path: /api/atlas/v2/groups/{groupId}/testResource
       method: DELETE
+  test_resource_pre_wait:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResource
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResource
+      method: POST
+      pre_wait:
+        state_property: state
+        pending_states: ["DELETED"]
+        target_states: ["DISCOVERED"]
+        timeout_seconds: 600
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/testResource
+      method: DELETE

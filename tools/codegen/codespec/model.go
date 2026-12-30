@@ -68,6 +68,7 @@ type APIOperations struct {
 
 type APIOperation struct {
 	Wait              *Wait     `yaml:"wait,omitempty"`
+	PreWait           *Wait     `yaml:"pre_wait,omitempty"`
 	ListItem          *ListItem `yaml:"list_item,omitempty"`
 	HTTPMethod        string    `yaml:"http_method"`
 	Path              string    `yaml:"path"`
