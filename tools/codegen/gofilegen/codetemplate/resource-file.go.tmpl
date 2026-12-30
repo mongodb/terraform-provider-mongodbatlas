@@ -275,6 +275,12 @@ func stateMover(ctx context.Context, req resource.MoveStateRequest, resp *resour
 	{{- if .ErrorDescriptionProperty }}
 	ErrorDescriptionProperty: "{{ .ErrorDescriptionProperty }}",
 	{{- end }}
+	{{- with .FailureConditions }}
+	FailureConditions: map[string][]string{ {{ range $property, $values := . }}
+		"{{ $property }}": { {{ range $values }}"{{ . }}", {{- end }} },
+	{{- end }}
+	},
+	{{- end }}
 	PendingStates: []string{ {{range .PendingStates }}"{{ . }}", {{- end }} },
 	TargetStates: []string{ {{range .TargetStates }}"{{ . }}", {{- end }} },
 	Timeout: timeout,

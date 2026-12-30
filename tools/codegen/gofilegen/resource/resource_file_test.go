@@ -595,3 +595,43 @@ func TestResourceGenerationCreatePreWait(t *testing.T) {
 	g := goldie.New(t, goldie.WithNameSuffix(".golden.go"))
 	g.Assert(t, "create-pre-wait", result)
 }
+
+func TestResourceGenerationWaitFailureConditions(t *testing.T) {
+	input := codespec.Resource{
+		Name:        "test_name",
+		PackageName: "testname",
+		Schema: &codespec.Schema{
+			Attributes: codespec.Attributes{
+				{TFSchemaName: "project_id", TFModelName: "ProjectId", String: &codespec.StringAttribute{}},
+			},
+		},
+		Operations: codespec.APIOperations{
+			Create: &codespec.APIOperation{
+				HTTPMethod: "POST",
+				Path:       "/api/v1/testname/{projectId}",
+				Wait: &codespec.Wait{
+					StateProperty:            "cloudStatus",
+					ErrorDescriptionProperty: "statusMessage",
+					FailureConditions: map[string][]string{
+						"localStatus": {"SCAN_FAILED", "UPDATE_FAILED"},
+						"aStatus":     {"FAILED"}, // generated before localStatus: keys are sorted
+					},
+					PendingStates:  []string{"provisioning"},
+					TargetStates:   []string{"active"},
+					TimeoutSeconds: 300,
+				},
+			},
+			Read: &codespec.APIOperation{
+				HTTPMethod: "GET",
+				Path:       "/api/v1/testname/{projectId}",
+			},
+			VersionHeader: "application/vnd.atlas.2024-05-30+json",
+		},
+	}
+	result, err := resource.GenerateGoCode(&input)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	g := goldie.New(t, goldie.WithNameSuffix(".golden.go"))
+	g.Assert(t, "wait-failure-conditions", result)
+}

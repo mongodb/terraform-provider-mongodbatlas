@@ -77,6 +77,7 @@ type ListItem struct {
 type Wait struct {
 	StateProperty            string
 	ErrorDescriptionProperty string
+	FailureConditions        map[string][]string
 	PendingStates            []string
 	TargetStates             []string
 	TimeoutSeconds           int

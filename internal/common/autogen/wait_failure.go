@@ -3,6 +3,7 @@ package autogen
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -10,10 +11,11 @@ import (
 // WaitFailure is the last poll snapshot when a wait ends badly.
 // TimeoutErr is set only on SDK timeout; it is nil on unexpected state.
 type WaitFailure struct {
-	LastJSON   map[string]any
-	Model      any
-	TimeoutErr error
-	LastState  string
+	LastJSON       map[string]any
+	Model          any
+	TimeoutErr     error
+	LastState      string
+	FailedProperty string // set when a failure condition matched; LastState is then the value of this property
 }
 
 func waitFailureIDPrefix(wait *WaitReq, model any) string {
@@ -45,7 +47,9 @@ func DefaultFormatWaitFailure(wait *WaitReq, req WaitFailure) error {
 
 func unexpectedStateMessage(wait *WaitReq, req WaitFailure) string {
 	msg := fmt.Sprintf("Operation failed with state %q", req.LastState)
-	if wait != nil && len(wait.TargetStates) > 0 {
+	if req.FailedProperty != "" {
+		msg = fmt.Sprintf("Operation failed with %s %q", req.FailedProperty, req.LastState)
+	} else if wait != nil && len(wait.TargetStates) > 0 {
 		msg = fmt.Sprintf("%s, wanted target %q", msg, strings.Join(wait.TargetStates, ", "))
 	}
 	if wait != nil && wait.ErrorDescriptionProperty != "" && req.LastJSON != nil {
@@ -54,6 +58,24 @@ func unexpectedStateMessage(wait *WaitReq, req WaitFailure) string {
 		}
 	}
 	return msg
+}
+
+// checkFailureConditions returns the wait error when a response property has one of its failure values.
+// Properties are checked in sorted order so the error is stable when several conditions match.
+func checkFailureConditions(wait *WaitReq, model any, objJSON map[string]any) error {
+	for _, property := range slices.Sorted(maps.Keys(wait.FailureConditions)) {
+		value, ok := objJSON[property].(string)
+		if !ok || !slices.Contains(wait.FailureConditions[property], value) {
+			continue
+		}
+		return DefaultFormatWaitFailure(wait, WaitFailure{
+			LastJSON:       objJSON,
+			Model:          model,
+			LastState:      value,
+			FailedProperty: property,
+		})
+	}
+	return nil
 }
 
 // IsWaitContinueState reports whether the polled state should keep waiting.

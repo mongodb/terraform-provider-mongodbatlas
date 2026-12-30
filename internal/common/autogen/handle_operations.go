@@ -40,7 +40,8 @@ type WaitReq struct {
 	ListItem                 func(model any) *ListItemReq // set when the read selects an item of an array in the response
 	FormatID                 func(model any) string
 	StateProperty            string
-	ErrorDescriptionProperty string // camelCase JSON key in the API response body, e.g. "errorMessage"
+	ErrorDescriptionProperty string              // camelCase JSON key in the API response body, e.g. "errorMessage"
+	FailureConditions        map[string][]string // camelCase JSON key to values that fail the wait immediately, checked before StateProperty
 	PendingStates            []string
 	TargetStates             []string
 	Timeout                  time.Duration
@@ -447,6 +448,9 @@ func refreshFunc(ctx context.Context, wait *WaitReq, client *config.MongoDBClien
 		}
 		var objJSON map[string]any
 		if err := Decode(callResult.Body, &objJSON); err != nil {
+			return nil, "", err
+		}
+		if err := checkFailureConditions(wait, model, objJSON); err != nil {
 			return nil, "", err
 		}
 		stateValAny, found := objJSON[wait.StateProperty]

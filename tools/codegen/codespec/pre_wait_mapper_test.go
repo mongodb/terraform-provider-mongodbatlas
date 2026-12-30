@@ -32,3 +32,13 @@ func TestConvertToProviderSpec_createPreWait(t *testing.T) {
 	assert.Equal(t, []codespec.Operation{codespec.Create}, attrs["timeouts"].Timeouts.ConfigurableTimeouts)
 	assert.NotContains(t, attrs, "delete_on_create_timeout", "nothing is created when the pre-wait times out")
 }
+
+func TestConvertToProviderSpec_waitFailureConditions(t *testing.T) {
+	resourceName := "test_resource_failure_conditions"
+	result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, "testdata/config-wait.yml", &resourceName, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Resources, 1)
+	wait := result.Resources[0].Operations.Create.Wait
+	require.NotNil(t, wait)
+	assert.Equal(t, map[string][]string{"localStatus": {"SCAN_FAILED", "UPDATE_FAILED"}}, wait.FailureConditions)
+}

@@ -35,3 +35,18 @@ resources:
     delete:
       path: /api/atlas/v2/groups/{groupId}/testResource
       method: DELETE
+  test_resource_failure_conditions:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/testResource
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/testResource
+      method: POST
+      wait:
+        state_property: state
+        error_description_property: errorMessage
+        failure_conditions:
+          localStatus: ["SCAN_FAILED", "UPDATE_FAILED"]
+        pending_states: ["PENDING"]
+        target_states: ["IDLE"]
+        timeout_seconds: 300

@@ -106,6 +106,7 @@ func getWaitValues(wait *codespec.Wait) *codetemplate.Wait {
 	return &codetemplate.Wait{
 		StateProperty:            wait.StateProperty,
 		ErrorDescriptionProperty: wait.ErrorDescriptionProperty,
+		FailureConditions:        wait.FailureConditions,
 		PendingStates:            wait.PendingStates,
 		TargetStates:             wait.TargetStates,
 		TimeoutSeconds:           wait.TimeoutSeconds,

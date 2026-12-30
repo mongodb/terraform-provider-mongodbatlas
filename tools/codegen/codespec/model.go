@@ -85,13 +85,14 @@ type ListItem struct {
 }
 
 type Wait struct {
-	StateProperty            string   `yaml:"state_property"`
-	ErrorDescriptionProperty string   `yaml:"error_description_property,omitempty"`
-	PendingStates            []string `yaml:"pending_states"`
-	TargetStates             []string `yaml:"target_states"`
-	TimeoutSeconds           int      `yaml:"timeout_seconds"`
-	MinTimeoutSeconds        int      `yaml:"min_timeout_seconds"`
-	DelaySeconds             int      `yaml:"delay_seconds"`
+	StateProperty            string              `yaml:"state_property"`
+	ErrorDescriptionProperty string              `yaml:"error_description_property,omitempty"`
+	FailureConditions        map[string][]string `yaml:"failure_conditions,omitempty"`
+	PendingStates            []string            `yaml:"pending_states"`
+	TargetStates             []string            `yaml:"target_states"`
+	TimeoutSeconds           int                 `yaml:"timeout_seconds"`
+	MinTimeoutSeconds        int                 `yaml:"min_timeout_seconds"`
+	DelaySeconds             int                 `yaml:"delay_seconds"`
 }
 
 type MoveState struct {
