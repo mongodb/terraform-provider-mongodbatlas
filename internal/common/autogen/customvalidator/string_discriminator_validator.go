@@ -127,6 +127,9 @@ func validateVariant(ctx context.Context, def DiscriminatorDefinition, variant V
 	}
 	nestedVariant, ok := variant.Nested.Definition.Mapping[nestedValue]
 	if !ok {
+		// Runtime warning, not a generation error: an unmapped nested value must not block users (the
+		// API may add types); the enum validator or the API rejects bad values. Matches master's root
+		// "no mapping found" warning.
 		tflog.Warn(ctx, "Nested discriminator validation skipped: no mapping found for discriminator value",
 			map[string]any{"path": attrPath.ParentPath().AtName(variant.Nested.Property).String(), "property": variant.Nested.Property, "value": nestedValue})
 		return
