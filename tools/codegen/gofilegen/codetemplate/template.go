@@ -57,6 +57,7 @@ type APIOperations struct {
 type Operation struct {
 	Wait              *Wait
 	ListItem          *ListItem
+	QueryParams       []Param
 	Path              string
 	HTTPMethod        string
 	StaticRequestBody string

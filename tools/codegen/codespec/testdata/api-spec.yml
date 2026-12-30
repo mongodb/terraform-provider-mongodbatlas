@@ -21,6 +21,11 @@ paths:
           required: true
           schema:
             type: string
+        - description: Query param without a matching attribute, never sent.
+          in: query
+          name: includeExtra
+          schema:
+            type: boolean
       responses:
         "200":
           content:

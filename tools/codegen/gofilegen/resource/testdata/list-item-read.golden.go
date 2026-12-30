@@ -143,10 +143,14 @@ func readAPICallParams(model any) *config.APICallParams {
 	pathParams := map[string]string{
 		"projectId": m.ProjectId.ValueString(),
 	}
+	queryParams := autogen.BuildQueryParamMap(context.Background(), []autogen.QueryParamArg{
+		{APIName: "requesterId", Value: m.RequesterId},
+	})
 	return &config.APICallParams{
 		VersionHeader: apiVersionHeader,
 		RelativePath:  "/api/v1/groups/{projectId}/items",
 		PathParams:    pathParams,
+		QueryParams:   queryParams,
 		Method:        "GET",
 	}
 }
