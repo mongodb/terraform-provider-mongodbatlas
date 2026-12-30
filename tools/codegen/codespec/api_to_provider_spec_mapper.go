@@ -320,7 +320,7 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false, "", "")
 		if err != nil {
 			// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
-			if errors.Is(err, ErrInvalidArraySemantic) {
+			if errors.Is(err, ErrInvalidArraySemantic) || errors.Is(err, ErrInvalidDiscriminator) {
 				return nil, fmt.Errorf("query param %s could not be mapped: %w", paramName, err)
 			}
 			log.Printf("[WARN] Query param %s could not be mapped: %s", paramName, err)
@@ -373,7 +373,7 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string, resou
 	responseAttributes, err := buildResourceAttrs(responseSchema, "", false, resourceName, "")
 	if err != nil {
 		// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
-		if errors.Is(err, ErrInvalidArraySemantic) {
+		if errors.Is(err, ErrInvalidArraySemantic) || errors.Is(err, ErrInvalidDiscriminator) {
 			return nil, nil, fmt.Errorf("response attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 		}
 		log.Printf("[WARN] Operation response body schema could not be mapped (OperationId: %s): %s", op.OperationId, err)

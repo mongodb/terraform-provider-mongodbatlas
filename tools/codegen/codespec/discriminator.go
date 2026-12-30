@@ -113,8 +113,8 @@ func extractNestedDiscriminator(schema *APISpecSchema, parent *DiscriminatorExte
 		return nil, nil
 	}
 	if !slices.Contains(variant.Properties, variant.Discriminator.PropertyName) {
-		return nil, fmt.Errorf("%s: nested discriminator %q is not among the properties of variant %q of discriminator %q",
-			discriminatorVariantContext(resourceName, parentSchemaPath, parent.PropertyName, discriminatorValue), variant.Discriminator.PropertyName, discriminatorValue, parent.PropertyName)
+		return nil, fmt.Errorf("%w: %s: nested discriminator %q is not among the properties of variant %q of discriminator %q",
+			ErrInvalidDiscriminator, discriminatorVariantContext(resourceName, parentSchemaPath, parent.PropertyName, discriminatorValue), variant.Discriminator.PropertyName, discriminatorValue, parent.PropertyName)
 	}
 	return buildDiscriminator(schema, variant.Discriminator, resourceName, parentSchemaPath)
 }
@@ -162,8 +162,8 @@ func dropConditionalRequired(required []DiscriminatorAttrName, nested *Discrimin
 			return false
 		}
 		if !requiredByNestedVariant(n.APIName) && err == nil {
-			err = fmt.Errorf("%s: attribute %q is conditional on the nested %q value but required by no nested variant; fix the spec so the nested variants allow and require it, or drop it from the parent variant's required list",
-				variantContext, n.APIName, nested.PropertyName.APIName)
+			err = fmt.Errorf("%w: %s: attribute %q is conditional on the nested %q value but required by no nested variant; fix the spec so the nested variants allow and require it, or drop it from the parent variant's required list",
+				ErrInvalidDiscriminator, variantContext, n.APIName, nested.PropertyName.APIName)
 		}
 		return true
 	})

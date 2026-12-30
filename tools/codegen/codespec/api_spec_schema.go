@@ -21,6 +21,10 @@ const (
 
 var ErrInvalidArraySemantic = errors.New("invalid " + arraySemanticExtensionKey + " value")
 
+// ErrInvalidDiscriminator marks a misconfigured x-xgen-discriminator: generation must fail instead of
+// degrading to a tolerant model, because validation would either be wrong or silently missing.
+var ErrInvalidDiscriminator = errors.New("invalid " + discriminatorExtensionKey)
+
 const serverComputedImmutableExtensionKey = "x-xgen-server-computed-immutable"
 
 const serverComputedWhenClientOmittedExtensionKey = "x-xgen-server-computed-when-client-omitted"

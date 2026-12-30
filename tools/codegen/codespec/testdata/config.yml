@@ -263,6 +263,14 @@ resources:
     move_state:
       source_resources: ["test_resource"]
 
+  test_broken_disc_response:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/brokenDiscSink
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/brokenDiscSink
+      method: POST
+
   test_nested_discriminator_resource:
     read:
       path: /api/atlas/v2/groups/{groupId}/logSink

@@ -2637,3 +2637,12 @@ func TestConvertToProviderSpec_nestedDiscriminator(t *testing.T) {
 	assert.Equal(t, []string{"oauth_config"}, names(nested.Mapping["OAUTH2"].Allowed))
 	assert.Equal(t, []string{"oauth_config"}, names(nested.Mapping["OAUTH2"].Required))
 }
+
+func TestConvertToProviderSpec_invalidNestedDiscriminatorResponse(t *testing.T) {
+	resourceName := "test_broken_disc_response"
+	_, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+
+	require.Error(t, err, "a misconfigured nested discriminator in a response schema must fail generation, not degrade to a WARN that drops the whole response body")
+	require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+	assert.ErrorContains(t, err, "read response attributes")
+}
