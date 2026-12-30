@@ -1258,6 +1258,114 @@ resources:
   # (vpce-...) is also the path's endpointId. The API has no update verb: the registration is
   # applied asynchronously by the hostname-sync planner (202 Accepted), surfaced through the
   # read-only `status` attribute.
+  # The API has no GET by id: the read lists the connections requested by `requesterAccountId` and picks the one whose
+  # `name` is the AWS peering connection ID. Atlas discovers a peering request in a periodic scan (about every 5 minutes,
+  # only in regions with a stream workspace), and an accept sent before discovery returns 202 but is silently dropped,
+  # so create waits for discovery before calling accept.
+  stream_inbound_vpc_peering_connection:
+    create:
+      path: /api/atlas/v2/groups/{groupId}/streams/vpcPeeringConnections/{id}:accept
+      method: POST
+      pre_wait:
+        state_property: cloudStatus
+        error_description_property: statusMessage
+        failure_conditions: &stream_inbound_vpc_peering_failures
+          localStatus: ["SCAN_FAILED", "UPDATE_FAILED"]
+        pending_states: ["DELETED"] # not discovered yet
+        target_states: ["pending-acceptance", "provisioning", "active"]
+        min_timeout_seconds: 30
+      wait:
+        state_property: cloudStatus
+        error_description_property: statusMessage
+        failure_conditions: *stream_inbound_vpc_peering_failures
+        pending_states: ["pending-acceptance", "provisioning"]
+        target_states: ["active"]
+        timeout_seconds: 3600 # shared with pre_wait, discovery can take several scans
+        min_timeout_seconds: 30
+    read:
+      path: /api/atlas/v2/groups/{groupId}/streams/vpcPeeringConnections
+      method: GET
+      list_item:
+        array_property: results
+        key_property: name
+        key_attribute: aws_peering_connection_id
+    delete:
+      path: /api/atlas/v2/groups/{groupId}/streams/vpcPeeringConnections/{id}
+      method: DELETE
+      wait:
+        state_property: cloudStatus
+        error_description_property: statusMessage
+        # The item disappears once the scan sees the peering gone in AWS.
+        pending_states: ["active", "provisioning", "pending-acceptance", "deleting", "deleted", "failed", "expired", "rejected"]
+        target_states: ["DELETED"]
+        timeout_seconds: 1800
+        min_timeout_seconds: 30
+    version_header: application/vnd.atlas.2023-02-01+json
+    id_attributes: ["project_id", "requester_account_id", "aws_peering_connection_id"]
+    schema:
+      aliases:
+        groupId: projectId
+        id: awsPeeringConnectionId
+      ignores: ["_id", "name"] # `name` repeats aws_peering_connection_id
+      overrides:
+        project_id:
+          description: *project_id_description
+          requires_replace: true
+        aws_peering_connection_id:
+          description: "AWS peering connection ID (`pcx-...`) of the request to accept, for example the `id` attribute of the `aws_vpc_peering_connection` resource. Use the `mongodbatlas_stream_inbound_vpc_peering_connections` data source to look up requests created outside Terraform."
+          requires_replace: true
+        requester_account_id:
+          description: &sivpc_requester_account_id_description "AWS account ID that sent the peering request toward the Atlas VPC. Atlas only returns incoming connections requested by this account."
+          requires_replace: true
+          computability:
+            required: true # the API marks the accept challenge fields optional, but accept is a no-op without them
+        requester_vpc_id:
+          requires_replace: true
+          computability:
+            required: true # the API marks the accept challenge fields optional, but accept is a no-op without them
+        accepter_vpc_id:
+          description: &sivpc_accepter_vpc_id_description "Atlas AWS VPC that accepts the request, the `vpc_id` attribute of the `mongodbatlas_stream_account_details` data source for the region."
+        cloud_status:
+          description: &sivpc_cloud_status_description "Status of the connection in AWS, for example `pending-acceptance` while waiting for acceptance or `active` once accepted. Terminal failure values are `failed`, `expired`, `rejected` and `deleted`."
+        local_status:
+          description: &sivpc_local_status_description "Atlas-side status of the connection, for example `REQUEST_ACCEPT` or `ACCEPT_REQUESTED` while acceptance is in progress and `ACTIVE` once the connection is usable. `SCAN_FAILED` and `UPDATE_FAILED` fail create."
+        status_message:
+          description: &sivpc_status_message_description "Message describing the current status, populated when the connection fails."
+        expiration_time:
+          description: &sivpc_expiration_time_description "Time when the peering request expires in AWS, in ISO 8601 format in UTC. The request must be accepted before this time, otherwise the `aws_vpc_peering_connection` must be recreated."
+    datasources:
+      list:
+        path: /api/atlas/v2/groups/{groupId}/streams/vpcPeeringConnections
+        method: GET
+      schema:
+        aliases:
+          groupId: projectId
+          results.groupId: projectId
+          results.name: awsPeeringConnectionId
+        ignores: ["results._id", "results.links"]
+        overrides: # shared with the plural data source, where they apply to results
+          project_id:
+            description: *project_id_description
+          requester_account_id:
+            description: *sivpc_requester_account_id_description
+          accepter_vpc_id:
+            description: *sivpc_accepter_vpc_id_description
+          cloud_status:
+            description: *sivpc_cloud_status_description
+          local_status:
+            description: *sivpc_local_status_description
+          status_message:
+            description: *sivpc_status_message_description
+          expiration_time:
+            description: *sivpc_expiration_time_description
+      plural_overrides:
+        requester_account_id:
+          description: "AWS account ID that sent the peering requests. Atlas only returns incoming connections requested by this account."
+          computability:
+            required: true # required query param, generated as optional like every plural data source query param
+        results.aws_peering_connection_id:
+          description: "AWS peering connection ID (`pcx-...`) of the request."
+
   stream_workspace_private_endpoint:
     read:
       path: /api/atlas/v2/groups/{groupId}/streamsWorkspacePrivateEndpoints/{endpointId}

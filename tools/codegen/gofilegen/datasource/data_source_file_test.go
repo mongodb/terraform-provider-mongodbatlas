@@ -182,6 +182,40 @@ func TestPluralDataSourceGenerationFromCodeSpec(t *testing.T) {
 			},
 			goldenFileName: "plural-ds-no-query-params",
 		},
+		"List operation with a required query param": {
+			inputModel: codespec.Resource{
+				Name:        "test_api",
+				PackageName: "testapi",
+				DataSources: &codespec.DataSources{
+					Plural: &codespec.Schema{
+						Attributes: codespec.Attributes{
+							{
+								TFSchemaName:             "project_id",
+								TFModelName:              "ProjectId",
+								APIName:                  "groupId",
+								ComputedOptionalRequired: codespec.Required,
+								String:                   stringAttr,
+							},
+							{
+								TFSchemaName:             "requester_account_id",
+								TFModelName:              "RequesterAccountId",
+								APIName:                  "requesterAccountId",
+								ComputedOptionalRequired: codespec.Required, // overridden as required in config
+								String:                   stringAttr,
+							},
+						},
+					},
+					Operations: codespec.APIOperations{
+						List: &codespec.APIOperation{
+							HTTPMethod: "GET",
+							Path:       "/api/v1/groups/{projectId}/tests",
+						},
+						VersionHeader: "application/vnd.atlas.2024-08-05+json",
+					},
+				},
+			},
+			goldenFileName: "plural-ds-with-required-query-param",
+		},
 		"List operation with path and query params": {
 			inputModel: codespec.Resource{
 				Name:        "test_api",
