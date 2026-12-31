@@ -25,6 +25,11 @@ const serverComputedImmutableExtensionKey = "x-xgen-server-computed-immutable"
 
 const serverComputedWhenClientOmittedExtensionKey = "x-xgen-server-computed-when-client-omitted"
 
+// hiddenEnvExtensionKey marks spec elements hidden in some environments. Codegen does not act on it and
+// does not exclude marked elements automatically: a leaked one must be added to `ignores` by hand.
+// TODO(CLOUDP-496840): temporary, remove once the upstream spec no longer leaks prod-hidden elements.
+const hiddenEnvExtensionKey = "x-xgen-hidden-env"
+
 // DiscriminatorExtension represents the raw x-xgen-discriminator extension as declared in the OpenAPI spec.
 type DiscriminatorExtension struct {
 	Mapping      map[string]DiscriminatorExtensionType `yaml:"mapping"`

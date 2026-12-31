@@ -190,8 +190,10 @@ func buildSchemaFromResponse(op *high.Operation, configuredVersion *string) (*AP
 
 // matchSiblingRefAllOf detects allOf wrappers that only annotate a single `$ref` and returns the ref
 // plus the schema holding the annotations. Supported shapes: the 2-branch wrapper libopenapi emits for
-// a `$ref` with a `description` sibling, and `allOf: [$ref]` with `description`, `nullable` or `readOnly`
-// siblings. Other shapes return nil so the "type cannot be inferred" error surfaces them.
+// a `$ref` with a `description` sibling, and `allOf: [$ref]` with `description`, `nullable`, `readOnly`
+// or `x-xgen-hidden-env` siblings. Other shapes return nil so the "type cannot be inferred" error surfaces them.
+// TODO(CLOUDP-496840): temporary, stop accepting `x-xgen-hidden-env`. It lets a property that leaked into the
+// public spec parse, so the `ignores` config option (applied after parsing) can exclude it.
 // The spec flattener only resolves polymorphic allOf (inheritance under a oneOf parent), so these wrappers reach codegen.
 func matchSiblingRefAllOf(schema *base.Schema) (refBranch *base.SchemaProxy, annotations *base.Schema) {
 	if len(schema.Type) > 0 || (schema.Properties != nil && schema.Properties.Len() > 0) {
@@ -202,7 +204,7 @@ func matchSiblingRefAllOf(schema *base.Schema) (refBranch *base.SchemaProxy, ann
 		if schema.AllOf[0].GetReference() == "" {
 			return nil, nil
 		}
-		if !hasOnlyKeys(schema, "allOf", "description", "nullable", "readOnly") {
+		if !hasOnlyKeys(schema, "allOf", "description", "nullable", "readOnly", hiddenEnvExtensionKey) {
 			return nil, nil
 		}
 		return schema.AllOf[0], schema

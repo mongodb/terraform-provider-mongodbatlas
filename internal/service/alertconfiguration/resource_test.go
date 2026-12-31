@@ -723,7 +723,7 @@ func TestAccConfigRSAlertConfiguration_withWebhookTemplates(t *testing.T) {
 	var (
 		projectID    = acc.ProjectIDExecution(t)
 		webhookURL   = "https://webhook.com/xxxx"
-		bodyTemplate = `{"alert": "${eventType}", "project": "${projectId}"}`
+		bodyTemplate = `{"alert": "${eventType}", "project": "${groupId}"}`
 		headers      = `{"X-Custom-Header": "static-value"}`
 		updatedBody  = `{"alert": "${eventType}"}`
 	)
