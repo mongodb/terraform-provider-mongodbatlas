@@ -1,6 +1,7 @@
 package codespec_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1865,6 +1866,31 @@ func TestConvertToProviderSpec_rootDiscriminatorUpdateRequestWithoutDiscriminato
 	assert.Equal(t, model("test_polymorphic_resource"), model("test_polymorphic_resource_update_without_discriminator"))
 }
 
+func TestConvertToProviderSpec_rootDiscriminatorDefaultProvenance(t *testing.T) {
+	t.Run("a default declared only by the update request is a request default", func(t *testing.T) {
+		resourceName := "test_root_discriminator_update_default"
+		result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+		disc := result.Resources[0].Schema.Discriminator
+		require.NotNil(t, disc)
+		assert.Equal(t, "A", disc.DefaultMapping)
+	})
+
+	t.Run("a default declared only by the create response fails like one declared only by the read response", func(t *testing.T) {
+		responseOnlyDefaultErr := func(resourceName string) string {
+			_, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+			require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+			assert.Contains(t, err.Error(), `resource "`+resourceName+`", schema path "" declares defaultMapping "A" on the selector "type" only in the response schema`)
+			return strings.ReplaceAll(err.Error(), resourceName, "<resource>")
+		}
+
+		assert.Equal(t,
+			responseOnlyDefaultErr("test_root_discriminator_read_response_default"),
+			responseOnlyDefaultErr("test_root_discriminator_create_response_default"))
+	})
+}
+
 func TestConvertToProviderSpec_nestedPolymorphicResource(t *testing.T) {
 	tc := convertToSpecTestCase{
 		inputOpenAPISpecPath: testDataAPISpecPath,
@@ -2632,6 +2658,9 @@ func TestConvertToProviderSpec_nestedDiscriminator(t *testing.T) {
 	require.NotNil(t, nested)
 	assert.Equal(t, "auth_type", nested.PropertyName.TFSchemaName)
 	assert.Equal(t, "authType", nested.PropertyName.APIName)
+	// The request spec declares defaultMapping: HEADER; the config.yml declares the same value, which is a no-op.
+	assert.Equal(t, "HEADER", nested.DefaultMapping)
+	assert.Empty(t, disc.DefaultMapping, "root discriminator declares no default")
 	assert.Equal(t, []string{"headers"}, names(nested.Mapping["HEADER"].Allowed))
 	assert.Equal(t, []string{"headers"}, names(nested.Mapping["HEADER"].Required))
 	assert.Equal(t, []string{"oauth_config"}, names(nested.Mapping["OAUTH2"].Allowed))
@@ -2643,6 +2672,15 @@ func TestConvertToProviderSpec_invalidNestedDiscriminatorResponse(t *testing.T) 
 	_, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
 
 	require.Error(t, err, "a misconfigured nested discriminator in a response schema must fail generation, not degrade to a WARN that drops the whole response body")
+	require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+	assert.ErrorContains(t, err, "read response attributes")
+}
+
+func TestConvertToProviderSpec_invalidDiscriminatorDefaultResponse(t *testing.T) {
+	resourceName := "test_broken_disc_default_response"
+	_, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+
+	require.Error(t, err, "a defaultMapping naming no mapping key must fail generation")
 	require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
 	assert.ErrorContains(t, err, "read response attributes")
 }

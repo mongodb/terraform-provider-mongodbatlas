@@ -271,7 +271,19 @@ resources:
       path: /api/atlas/v2/groups/{groupId}/brokenDiscSink
       method: POST
 
+  test_broken_disc_default_response:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/brokenDiscDefaultSink
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/brokenDiscDefaultSink
+      method: POST
+
   test_nested_discriminator_resource:
+    schema:
+      overrides:
+        auth_type:
+          discriminator_default: HEADER
     read:
       path: /api/atlas/v2/groups/{groupId}/logSink
       method: GET
@@ -353,6 +365,33 @@ resources:
     update:
       path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorSources
       method: PATCH
+
+  test_root_discriminator_update_default:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorUpdateDefault
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorUpdateDefault
+      method: POST
+    update:
+      path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorUpdateDefault
+      method: PATCH
+
+  test_root_discriminator_create_response_default:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorCreateResponseDefault
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorCreateResponseDefault
+      method: POST
+
+  test_root_discriminator_read_response_default:
+    read:
+      path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorReadResponseDefault
+      method: GET
+    create:
+      path: /api/atlas/v2/groups/{groupId}/rootDiscriminatorReadResponseDefault
+      method: POST
 
   test_polymorphic_resource_update_without_discriminator:
     read:

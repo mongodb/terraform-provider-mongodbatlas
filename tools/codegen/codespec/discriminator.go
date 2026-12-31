@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/autogen/stringcase"
 	"github.com/pb33f/libopenapi/orderedmap"
@@ -95,13 +97,25 @@ func buildDiscriminator(schema *APISpecSchema, xGenDisc *DiscriminatorExtension,
 		}
 	}
 
+	// A default that names no mapping key would silently weaken or misapply validation, so it fails
+	// generation: a misconfigured spec must be fixed, not worked around. Checked before the skip below, so a
+	// discriminator that is omitted from the model still reports it.
+	defaultMapping := xGenDisc.DefaultMapping
+	if defaultMapping != "" {
+		if _, ok := mapping[defaultMapping]; !ok {
+			return nil, fmt.Errorf("%w: %s, %s declares defaultMapping %q on the selector %q, which is not a mapping key (known: %s)",
+				ErrInvalidDiscriminator, discriminatorErrContext(resourceName, parentSchemaPath), discriminatorExtensionKey, defaultMapping, propertyName.TFSchemaName, strings.Join(slices.Sorted(maps.Keys(mapping)), ", "))
+		}
+	}
+
 	if ShouldSkipDiscriminator(mapping) {
 		return nil, nil
 	}
 
 	return &Discriminator{
-		PropertyName: propertyName,
-		Mapping:      mapping,
+		PropertyName:   propertyName,
+		Mapping:        mapping,
+		DefaultMapping: defaultMapping,
 	}, nil
 }
 
@@ -196,24 +210,61 @@ func nestedAttrNames(disc *Discriminator) []DiscriminatorAttrName {
 // MergeDiscriminators merges discriminator data from two sources (typically request and response schemas).
 // allowed = union of both sources (captures response-only computed properties).
 // required = union of request sources only; response data never contributes to required.
-// If either argument is nil, the other is returned as-is.
-func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromResponse bool) *Discriminator {
+// The default handling depends on the sources' provenance (existing.FromRequest / incomingIsFromResponse),
+// tracked per discriminator so a nested discriminator first declared by a response keeps response
+// semantics even when its parent was declared by a request:
+//   - request vs response: request-authoritative. A default declared only in the response is an error,
+//     because a client can only omit the selector in a request; the schemas must be reconciled (config
+//     cannot override it, as this error is raised before config is applied). Differing defaults are a
+//     spec inconsistency and an error.
+//   - response vs response: a default declared by only one response is kept; differing defaults are an error.
+//   - request vs request: a default declared by only one request is kept; differing defaults are an error.
+//
+// parentSchemaPath is the schema path of the object holding the discriminator ("" for the root object),
+// used in error messages. If either argument is nil, the other is returned as-is.
+func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromResponse bool, resourceName, parentSchemaPath string) (*Discriminator, error) {
 	if existing == nil && incoming == nil {
-		return nil
+		return nil, nil
 	}
 	if existing == nil {
 		if incomingIsFromResponse {
-			return clearRequired(incoming)
+			return clearRequired(incoming), nil
 		}
-		return incoming
+		setFromRequest(incoming, true)
+		return incoming, nil
 	}
 	if incoming == nil {
-		return existing
+		return existing, nil
 	}
 
+	existingIsFromResponse := !existing.FromRequest
 	merged := &Discriminator{
 		PropertyName: existing.PropertyName,
 		Mapping:      make(map[string]DiscriminatorType, len(existing.Mapping)),
+		FromRequest:  existing.FromRequest || !incomingIsFromResponse,
+	}
+	// Default handling by provenance: request vs response is request-authoritative (a response-only
+	// default is an error, a client can only omit the selector in a request). Within the same source
+	// kind, a one-sided default is kept and differing defaults are a spec inconsistency and an error.
+	merged.DefaultMapping = existing.DefaultMapping
+	if merged.DefaultMapping == "" && incoming.DefaultMapping != "" {
+		if incomingIsFromResponse && !existingIsFromResponse {
+			return nil, fmt.Errorf("%w: %s declares defaultMapping %q on the selector %q only in the response schema; declare the same default in the request schema or remove it from the response",
+				ErrInvalidDiscriminator, discriminatorErrContext(resourceName, parentSchemaPath), incoming.DefaultMapping, merged.PropertyName.TFSchemaName)
+		}
+		merged.DefaultMapping = incoming.DefaultMapping
+	} else if merged.DefaultMapping != "" && incoming.DefaultMapping != "" && incoming.DefaultMapping != existing.DefaultMapping {
+		switch {
+		case existingIsFromResponse && incomingIsFromResponse:
+			return nil, fmt.Errorf("%w: %s: defaultMapping differs between response schemas (%q vs %q) on the selector %q",
+				ErrInvalidDiscriminator, discriminatorErrContext(resourceName, parentSchemaPath), existing.DefaultMapping, incoming.DefaultMapping, merged.PropertyName.TFSchemaName)
+		case !incomingIsFromResponse:
+			return nil, fmt.Errorf("%w: %s: defaultMapping differs between request schemas (%q vs %q) on the selector %q",
+				ErrInvalidDiscriminator, discriminatorErrContext(resourceName, parentSchemaPath), existing.DefaultMapping, incoming.DefaultMapping, merged.PropertyName.TFSchemaName)
+		default:
+			return nil, fmt.Errorf("%w: %s: discriminator defaultMapping differs between request (%q) and response (%q) on the selector %q",
+				ErrInvalidDiscriminator, discriminatorErrContext(resourceName, parentSchemaPath), existing.DefaultMapping, incoming.DefaultMapping, merged.PropertyName.TFSchemaName)
+		}
 	}
 
 	for key, variant := range existing.Mapping {
@@ -233,15 +284,24 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 				mergedRequired = unionDiscriminatorAttrNames(existingVariant.Required, incomingVariant.Required)
 			}
 
+			nestedMerged, err := MergeDiscriminators(existingVariant.Discriminator, incomingVariant.Discriminator, incomingIsFromResponse, resourceName, parentSchemaPath)
+			if err != nil {
+				return nil, err
+			}
+
 			merged.Mapping[key] = DiscriminatorType{
 				Allowed:       mergedAllowed,
 				Required:      mergedRequired,
-				Discriminator: MergeDiscriminators(existingVariant.Discriminator, incomingVariant.Discriminator, incomingIsFromResponse),
+				Discriminator: nestedMerged,
 			}
 		} else {
+			nestedMerged, err := MergeDiscriminators(nil, incomingVariant.Discriminator, incomingIsFromResponse, resourceName, parentSchemaPath)
+			if err != nil {
+				return nil, err
+			}
 			newVariant := DiscriminatorType{
 				Allowed:       slices.Clone(incomingVariant.Allowed),
-				Discriminator: MergeDiscriminators(nil, incomingVariant.Discriminator, incomingIsFromResponse),
+				Discriminator: nestedMerged,
 			}
 			if !incomingIsFromResponse {
 				newVariant.Required = slices.Clone(incomingVariant.Required)
@@ -250,7 +310,7 @@ func MergeDiscriminators(existing, incoming *Discriminator, incomingIsFromRespon
 		}
 	}
 
-	return merged
+	return merged, nil
 }
 
 // cloneDiscriminator returns a deep copy of disc, so later in-place mutations of the merged model
@@ -270,7 +330,20 @@ func cloneDiscriminator(disc *Discriminator) *Discriminator {
 	return &Discriminator{
 		PropertyName:   disc.PropertyName,
 		Mapping:        mapping,
+		DefaultMapping: disc.DefaultMapping,
 		SkipValidation: disc.SkipValidation,
+		FromRequest:    disc.FromRequest,
+	}
+}
+
+// setFromRequest sets the request provenance of disc and its variant-scoped discriminators.
+func setFromRequest(disc *Discriminator, fromRequest bool) {
+	if disc == nil {
+		return
+	}
+	disc.FromRequest = fromRequest
+	for _, variant := range disc.Mapping {
+		setFromRequest(variant.Discriminator, fromRequest)
 	}
 }
 
@@ -300,8 +373,9 @@ func clearRequired(disc *Discriminator) *Discriminator {
 		return nil
 	}
 	result := &Discriminator{
-		PropertyName: disc.PropertyName,
-		Mapping:      make(map[string]DiscriminatorType, len(disc.Mapping)),
+		PropertyName:   disc.PropertyName,
+		Mapping:        make(map[string]DiscriminatorType, len(disc.Mapping)),
+		DefaultMapping: disc.DefaultMapping,
 	}
 	for key, variant := range disc.Mapping {
 		result.Mapping[key] = DiscriminatorType{

@@ -26,6 +26,7 @@ func TestNestedDiscriminatorEndToEnd(t *testing.T) {
 	assert.Contains(t, string(modelYAML), "OTEL:")
 	assert.Contains(t, string(modelYAML), "            OTEL:\n                discriminator:\n                    mapping:", "nested discriminator is nested under its parent variant")
 	assert.Contains(t, string(modelYAML), "                    property_name:\n                        api_name: authType")
+	assert.Contains(t, string(modelYAML), "default_mapping: HEADER", "the nested default mapping round trips through the model yaml")
 
 	var resource codespec.Resource
 	require.NoError(t, yaml.Unmarshal(modelYAML, &resource))
