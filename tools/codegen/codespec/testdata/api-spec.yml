@@ -1219,6 +1219,106 @@ paths:
       summary: Enable the Test Resource With Multiple Caps feature for a project
       tags:
         - Test Resource
+  "/api/atlas/v2/groups/{groupId}/rootDiscriminatorSources":
+    post:
+      description: POST API description
+      operationId: createRootDiscriminatorSources
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/RootDiscCreateRequest"
+            x-xgen-version: 2023-01-01
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/RootDiscCreateResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
+    get:
+      description: GET API description
+      operationId: getRootDiscriminatorSources
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/RootDiscReadResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
+    patch:
+      description: PATCH API description
+      operationId: updateRootDiscriminatorSources
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/RootDiscUpdateRequest"
+            x-xgen-version: 2023-01-01
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
+  "/api/atlas/v2/groups/{groupId}/polymorphicResourceUpdateWithoutDiscriminator":
+    post:
+      description: POST API description
+      operationId: createPolymorphicResourceUpdateWithoutDiscriminator
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/PolymorphicResource"
+            x-xgen-version: 2023-01-01
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/PolymorphicResourceResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
+    get:
+      description: GET API description
+      operationId: getPolymorphicResourceUpdateWithoutDiscriminator
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              schema:
+                $ref: "#/components/schemas/PolymorphicResourceResponse"
+              x-xgen-version: 2023-01-01
+          description: OK
+    patch:
+      description: PATCH API description
+      operationId: updatePolymorphicResourceUpdateWithoutDiscriminator
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        content:
+          application/vnd.atlas.2023-01-01+json:
+            schema:
+              $ref: "#/components/schemas/PolymorphicResourceUpdateWithoutDiscriminator"
+            x-xgen-version: 2023-01-01
+      responses:
+        "200":
+          content:
+            application/vnd.atlas.2023-01-01+json:
+              x-xgen-version: 2023-01-01
+          description: OK
   "/api/atlas/v2/groups/{groupId}/polymorphicResource":
     post:
       description: POST API description
@@ -2054,6 +2154,91 @@ components:
         email:
           type: string
           description: Test field description
+    RootDiscCreateRequest:
+      type: object
+      properties:
+        type:
+          type: string
+        aAttr:
+          type: string
+        bAttr:
+          type: string
+      x-xgen-discriminator:
+        propertyName: type
+        mapping:
+          A:
+            properties: [type, aAttr]
+            required: [aAttr]
+          B:
+            properties: [type, bAttr]
+    RootDiscUpdateRequest:
+      # The update request alone requires aUpdateAttr for variant A; aAttr stays required only by the create request.
+      type: object
+      properties:
+        type:
+          type: string
+        aAttr:
+          type: string
+        aUpdateAttr:
+          type: string
+        bAttr:
+          type: string
+      x-xgen-discriminator:
+        propertyName: type
+        mapping:
+          A:
+            properties: [type, aAttr, aUpdateAttr]
+            required: [aUpdateAttr]
+          B:
+            properties: [type, bAttr]
+    RootDiscCreateResponse:
+      # The create response alone allows aCreatedAttr for variant A; its required list must not count.
+      type: object
+      properties:
+        type:
+          type: string
+        aAttr:
+          type: string
+        aCreatedAttr:
+          type: string
+        bAttr:
+          type: string
+      x-xgen-discriminator:
+        propertyName: type
+        mapping:
+          A:
+            properties: [type, aAttr, aCreatedAttr]
+            required: [aAttr, aCreatedAttr]
+          B:
+            properties: [type, bAttr]
+    RootDiscReadResponse:
+      # The read response alone allows aReadAttr for variant A; its required list must not count.
+      type: object
+      properties:
+        type:
+          type: string
+        aAttr:
+          type: string
+        aReadAttr:
+          type: string
+        bAttr:
+          type: string
+      x-xgen-discriminator:
+        propertyName: type
+        mapping:
+          A:
+            properties: [type, aAttr, aReadAttr]
+            required: [aReadAttr]
+          B:
+            properties: [type, bAttr]
+    PolymorphicResourceUpdateWithoutDiscriminator:
+      # Update request without a discriminator (search_index_api shape).
+      type: object
+      properties:
+        commonAttr:
+          type: string
+        typeAOnlyAttr:
+          type: string
     PolymorphicResource:
       type: object
       description: A polymorphic resource

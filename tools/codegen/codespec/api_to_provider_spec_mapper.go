@@ -141,28 +141,28 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	}
 
 	var createRequestAttributes, updateRequestAttributes, createResponseAttributes, readResponseAttributes Attributes
-	var requestDisc, responseDisc *Discriminator
+	var createRequestDisc, updateRequestDisc, createResponseDisc, readResponseDisc *Discriminator
 	var err error
 
 	if resourceConfig.Create != nil && !resourceConfig.Create.SchemaIgnore && createOp != nil {
-		createRequestAttributes, requestDisc, err = opRequestToAttributes(createOp, configuredVersion)
+		createRequestAttributes, createRequestDisc, err = opRequestToAttributes(createOp, configuredVersion)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create request attributes for %s: %w", name, err)
 		}
-		createResponseAttributes, _, err = opResponseToAttributes(createOp, configuredVersion)
+		createResponseAttributes, createResponseDisc, err = opResponseToAttributes(createOp, configuredVersion)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create response attributes for %s: %w", name, err)
 		}
 	}
 
 	if resourceConfig.Update != nil && !resourceConfig.Update.SchemaIgnore {
-		updateRequestAttributes, _, err = opRequestToAttributes(updateOp, configuredVersion)
+		updateRequestAttributes, updateRequestDisc, err = opRequestToAttributes(updateOp, configuredVersion)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process update request attributes for %s: %w", name, err)
 		}
 	}
 	if resourceConfig.Read != nil && !resourceConfig.Read.SchemaIgnore && readOp != nil {
-		readResponseAttributes, responseDisc, err = opResponseToAttributes(readOp, configuredVersion)
+		readResponseAttributes, readResponseDisc, err = opResponseToAttributes(readOp, configuredVersion)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process read response attributes for %s: %w", name, err)
 		}
@@ -175,7 +175,11 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 		createResponse:   createResponseAttributes,
 		readResponse:     readResponseAttributes,
 	})
-	rootDiscriminator := MergeDiscriminators(requestDisc, responseDisc, true)
+	// The root discriminator merges the same sources in the same order as the attributes: request
+	// sources contribute required attributes, response sources only allowed ones.
+	rootDiscriminator := MergeDiscriminators(createRequestDisc, updateRequestDisc, false)
+	rootDiscriminator = MergeDiscriminators(rootDiscriminator, createResponseDisc, true)
+	rootDiscriminator = MergeDiscriminators(rootDiscriminator, readResponseDisc, true)
 
 	var schema *Schema
 	if createOp != nil || readOp != nil || updateOp != nil {

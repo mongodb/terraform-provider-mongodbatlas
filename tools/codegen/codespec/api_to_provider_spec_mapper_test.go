@@ -1835,6 +1835,36 @@ func TestConvertToProviderSpec_polymorphicResource(t *testing.T) {
 	}
 }
 
+func TestConvertToProviderSpec_rootDiscriminatorMergesAllSources(t *testing.T) {
+	resourceName := "test_root_discriminator_sources"
+	result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+	require.NoError(t, err)
+	require.Len(t, result.Resources, 1)
+	disc := result.Resources[0].Schema.Discriminator
+	require.NotNil(t, disc)
+
+	typeA := disc.Mapping["A"]
+	assert.Contains(t, typeA.Required, codespec.NewDiscriminatorAttrName("aUpdateAttr"), "an attribute only the update request requires is required")
+	assert.Contains(t, typeA.Allowed, codespec.NewDiscriminatorAttrName("aCreatedAttr"), "an attribute only the create response allows is allowed")
+	assert.NotContains(t, typeA.Required, codespec.NewDiscriminatorAttrName("aCreatedAttr"), "response sources never contribute to required")
+	assert.Contains(t, typeA.Allowed, codespec.NewDiscriminatorAttrName("aReadAttr"), "an attribute only the read response allows is allowed")
+	assert.NotContains(t, typeA.Required, codespec.NewDiscriminatorAttrName("aReadAttr"), "response sources never contribute to required")
+	assert.Equal(t, []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("aAttr"), codespec.NewDiscriminatorAttrName("aUpdateAttr")}, typeA.Required)
+}
+
+func TestConvertToProviderSpec_rootDiscriminatorUpdateRequestWithoutDiscriminator(t *testing.T) {
+	model := func(resourceName string) *codespec.Discriminator {
+		result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+		return result.Resources[0].Schema.Discriminator
+	}
+
+	// An update request without a discriminator leaves the root discriminator as the create request and
+	// the responses define it.
+	assert.Equal(t, model("test_polymorphic_resource"), model("test_polymorphic_resource_update_without_discriminator"))
+}
+
 func TestConvertToProviderSpec_nestedPolymorphicResource(t *testing.T) {
 	tc := convertToSpecTestCase{
 		inputOpenAPISpecPath: testDataAPISpecPath,
