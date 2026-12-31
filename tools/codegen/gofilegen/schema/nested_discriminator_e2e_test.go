@@ -40,13 +40,13 @@ func TestNestedDiscriminatorEndToEnd(t *testing.T) {
 	assert.Contains(t, squashed, `"OAUTH2":{Allowed:[]string{"oauth_config"},Required:[]string{"oauth_config"},}`)
 	assert.Contains(t, squashed, `"S3":{Allowed:[]string{"bucket"},Required:[]string{"bucket"},}`)
 
-	// Nested-condition attributes carry the root prefix (for doc grouping) followed by the
-	// validator-worded condition, even though the fixture spec has no descriptions at all.
-	// Quotes are escaped in the generated Go string literals.
-	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Must be set when type is \"OTEL\" and auth_type is \"HEADER\".`), ""))
+	// auth_type keeps its parent prefix and gains the generated default sentence (no Terraform
+	// default); headers/oauth_config gain `(or omitted)` on the default variant only; bucket/endpoint
+	// keep their fixture overrides so each doc line parses with its true root prefix.
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Defaults to \"HEADER\" when omitted.`), ""))
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Required for type: S3. Name of the bucket to store log files.`), ""))
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Required for type: OTEL. OpenTelemetry collector endpoint URL.`), ""))
+	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Must be set when type is \"OTEL\" and auth_type is \"HEADER\" (or omitted).`), ""))
 	assert.Contains(t, squashed, strings.Join(strings.Fields(`Optional for type: OTEL. Must be set when type is \"OTEL\" and auth_type is \"OAUTH2\".`), ""))
-	// Attributes without nested conditions keep no description (nil stays nil).
-	assert.Contains(t, squashed, `"bucket":schema.StringAttribute{Optional:true,},`)
-	assert.Contains(t, squashed, `"endpoint":schema.StringAttribute{Optional:true,},`)
-	assert.Equal(t, 3, strings.Count(string(code), "MarkdownDescription:"), "only group_id and the two nested-condition attributes carry descriptions")
+	assert.Equal(t, 6, strings.Count(string(code), "MarkdownDescription:"), "group_id, auth_type, bucket, endpoint and the two nested-condition attributes carry descriptions")
 }
