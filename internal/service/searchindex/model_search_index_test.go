@@ -1,6 +1,7 @@
 package searchindex_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/service/searchindex"
@@ -150,6 +151,35 @@ func TestSplitImportID(t *testing.T) {
 			assert.Equal(t, tc.clusterName, clusterName)
 			assert.Equal(t, tc.indexID, indexID)
 			assert.Equal(t, tc.legacy, legacy)
+		})
+	}
+}
+
+func TestUnmarshalSort(t *testing.T) {
+	tests := map[string]struct {
+		expected any
+		input    string
+		hasError bool
+	}{
+		"empty string is not sent": {},
+		"field order is kept": {
+			input:    `{"b":-1,"a":1}`,
+			expected: json.RawMessage(`{"b":-1,"a":1}`),
+		},
+		"invalid JSON": {
+			input:    `{"a":`,
+			hasError: true,
+		},
+		"not an object": {
+			input:    `["a"]`,
+			hasError: true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			actual, diags := searchindex.UnmarshalSort(tc.input)
+			require.Equal(t, tc.hasError, diags.HasError())
+			assert.Equal(t, tc.expected, actual)
 		})
 	}
 }

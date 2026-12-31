@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/common/conversion"
 	"github.com/mongodb/terraform-provider-mongodbatlas/internal/testutil/acc"
@@ -206,15 +209,12 @@ func TestAccSearchIndex_withVectorAutoEmbed(t *testing.T) {
 				Check:  checkVector(projectID, indexName, clusterName, autoEmbedFieldsJSON, true),
 			},
 			{
-				Config:            configVector(projectID, indexName, clusterName, autoEmbedFieldsJSON),
-				ResourceName:      resourceName,
-				ImportStateIdFunc: importStateIDFunc(resourceName, "/"),
-				ImportState:       true,
-				ImportStateVerify: true,
-				// `status` is transient (e.g. BUILDING -> READY) and can change between the
-				// apply and import reads, so it is excluded from the comparison. The non-empty
-				// `status` assertions run in the apply step's check.
-				ImportStateVerifyIgnore: []string{"status"},
+				Config:                  configVector(projectID, indexName, clusterName, autoEmbedFieldsJSON),
+				ResourceName:            resourceName,
+				ImportStateIdFunc:       importStateIDFunc(resourceName, "/"),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: importStateVerifyIgnore,
 			},
 		},
 	})
@@ -238,6 +238,83 @@ func TestAccSearchIndex_updatedToEmptyMappingsFields(t *testing.T) {
 			{
 				Config: configAdditional(projectID, indexName, clusterName, waitForCompletionTF),
 				Check:  checkAdditionalMappingsFields(projectID, indexName, clusterName, false),
+			},
+		},
+	})
+}
+
+func TestAccSearchIndex_withSort(t *testing.T) {
+	var (
+		projectID, clusterName = acc.ClusterNameExecution(t, true)
+		indexName              = acc.RandomName()
+		expectAction           = func(action plancheck.ResourceActionType) resource.ConfigPlanChecks {
+			return resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(resourceName, action)}}
+		}
+	)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             acc.CheckDestroySearchIndex,
+		Steps: []resource.TestStep{
+			{
+				Config:            configWithSort(projectID, clusterName, indexName, sortJSON, "lucene.standard"),
+				Check:             checkWithSort(projectID, clusterName, indexName, sortJSON),
+				ConfigStateChecks: []statecheck.StateCheck{pluralCheckWithSort(indexName, sortJSON)},
+			},
+			{
+				// Updating an unrelated field must not reset sort.
+				Config: configWithSort(projectID, clusterName, indexName, sortJSON, "lucene.english"),
+				Check:  checkWithSort(projectID, clusterName, indexName, sortJSON),
+			},
+			{
+				// Atlas ignores updates that only change the field order, so they must not generate a plan.
+				Config:           configWithSort(projectID, clusterName, indexName, sortReorderedJSON, "lucene.english"),
+				ConfigPlanChecks: expectAction(plancheck.ResourceActionNoop),
+				Check:            checkWithSort(projectID, clusterName, indexName, sortJSON),
+			},
+			{
+				Config:           configWithSort(projectID, clusterName, indexName, sortUpdatedJSON, "lucene.english"),
+				ConfigPlanChecks: expectAction(plancheck.ResourceActionUpdate),
+				Check:            checkWithSort(projectID, clusterName, indexName, sortUpdatedJSON),
+			},
+			{
+				Config:                  configWithSort(projectID, clusterName, indexName, sortUpdatedJSON, "lucene.english"),
+				ResourceName:            resourceName,
+				ImportStateIdFunc:       importStateIDFunc(resourceName, "/"),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: importStateVerifyIgnore,
+			},
+			{
+				Config: configWithSort(projectID, clusterName, indexName, "", "lucene.english"),
+				Check:  checkWithSort(projectID, clusterName, indexName, ""),
+			},
+		},
+	})
+}
+
+func TestAccSearchIndex_withVectorNestedRoot(t *testing.T) {
+	var (
+		projectID, clusterName = acc.ClusterNameExecution(t, true)
+		indexName              = acc.RandomName()
+	)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acc.PreCheckBasic(t) },
+		ProtoV6ProviderFactories: acc.TestAccProviderV6Factories,
+		CheckDestroy:             acc.CheckDestroySearchIndex,
+		Steps: []resource.TestStep{
+			{
+				Config: configVectorNestedRoot(projectID, clusterName, indexName, "reviews", 1536),
+				Check:  checkVectorNestedRoot(projectID, clusterName, indexName, "reviews", 1536),
+			},
+			{
+				// Updating an unrelated field must not reset nested_root.
+				Config: configVectorNestedRoot(projectID, clusterName, indexName, "reviews", 1024),
+				Check:  checkVectorNestedRoot(projectID, clusterName, indexName, "reviews", 1024),
+			},
+			{
+				Config: configVectorNestedRoot(projectID, clusterName, indexName, "", 1024),
+				Check:  checkVectorNestedRoot(projectID, clusterName, indexName, "", 1024),
 			},
 		},
 	})
@@ -310,14 +387,12 @@ func basicTestCase(tb testing.TB, assertStatus bool) *resource.TestCase {
 				Check:  checkBasic(projectID, clusterName, indexName, "", "", assertStatus),
 			},
 			{
-				Config:            configBasic(projectID, clusterName, indexName, "", ""),
-				ResourceName:      resourceName,
-				ImportStateIdFunc: importStateIDFunc(resourceName, "/"),
-				ImportState:       true,
-				ImportStateVerify: true,
-				// See the import step in TestAccSearchIndex_withVectorAutoEmbed for why
-				// `status` is excluded from the comparison.
-				ImportStateVerifyIgnore: []string{"status"},
+				Config:                  configBasic(projectID, clusterName, indexName, "", ""),
+				ResourceName:            resourceName,
+				ImportStateIdFunc:       importStateIDFunc(resourceName, "/"),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: importStateVerifyIgnore,
 			},
 		},
 	}
@@ -628,7 +703,109 @@ func checkAdditionalMappingsFields(projectID, indexName, clusterName string, has
 	if has {
 		check = resource.TestCheckResourceAttrWith(resourceName, "mappings_fields", acc.JSONEquals(mappingsFieldsJSON))
 	}
-	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, check)
+	checks := []resource.TestCheckFunc{check}
+	// These tests wait for the index to be built, so its build state is known.
+	for _, name := range []string{resourceName, datasourceName} {
+		checks = append(checks, resource.TestCheckResourceAttr(name, "queryable", "true"))
+		checks = acc.AddAttrSetChecks(name, checks, "latest_definition_version.0.version", "latest_definition_version.0.created_at", "status_detail.0.hostname", "status_detail.0.status")
+	}
+	return checkAggr(projectID, clusterName, indexName, indexType, mappingsDynamic, true, checks...)
+}
+
+func configWithSort(projectID, clusterName, indexName, sort, searchAnalyzer string) string {
+	var sortLine string
+	if sort != "" {
+		sortLine = fmt.Sprintf("sort = %q", sort)
+	}
+	return fmt.Sprintf(`
+		resource "mongodbatlas_search_index" "test" {
+			cluster_name     = %[1]q
+			project_id       = %[2]q
+			name             = %[3]q
+			database         = %[4]q
+			collection_name  = %[5]q
+			type             = "search"
+			search_analyzer  = %[6]q
+			mappings_dynamic = false
+			mappings_fields  = jsonencode({
+				number_of_reviews = { type = "number" }
+				last_review       = { type = "date" }
+			})
+			%[7]s
+			%[8]s
+		}
+
+		data "mongodbatlas_search_index" "data_index" {
+			cluster_name     = mongodbatlas_search_index.test.cluster_name
+			project_id       = mongodbatlas_search_index.test.project_id
+			index_id         = mongodbatlas_search_index.test.index_id
+		}
+
+		data "mongodbatlas_search_indexes" "data_indexes" {
+			cluster_name     = mongodbatlas_search_index.test.cluster_name
+			project_id       = mongodbatlas_search_index.test.project_id
+			database         = mongodbatlas_search_index.test.database
+			collection_name  = mongodbatlas_search_index.test.collection_name
+			depends_on       = [mongodbatlas_search_index.test]
+		}
+	`, clusterName, projectID, indexName, database, collection, searchAnalyzer, sortLine, testTimeoutsBlock)
+}
+
+func checkWithSort(projectID, clusterName, indexName, sort string) resource.TestCheckFunc {
+	resourceCheck := resource.TestCheckResourceAttr(resourceName, "sort", "")
+	dataSourceCheck := resource.TestCheckResourceAttr(datasourceName, "sort", "")
+	if sort != "" {
+		resourceCheck = resource.TestCheckResourceAttrWith(resourceName, "sort", acc.JSONEquals(sort))
+		dataSourceCheck = resource.TestCheckResourceAttrWith(datasourceName, "sort", acc.JSONEquals(sort))
+	}
+	return checkAggr(projectID, clusterName, indexName, "search", "false", true, resourceCheck, dataSourceCheck)
+}
+
+func pluralCheckWithSort(indexName, sort string) statecheck.StateCheck {
+	return acc.PluralResultCheck(pluralDatasourceName, "name", knownvalue.StringExact(indexName), map[string]knownvalue.Check{
+		"sort":        knownvalue.StringFunc(acc.JSONEquals(sort)),
+		"nested_root": knownvalue.StringExact(""),
+	})
+}
+
+func configVectorNestedRoot(projectID, clusterName, indexName, nestedRoot string, numDimensions int) string {
+	var nestedRootLine string
+	if nestedRoot != "" {
+		nestedRootLine = fmt.Sprintf("nested_root = %q", nestedRoot)
+	}
+	return fmt.Sprintf(`
+		resource "mongodbatlas_search_index" "test" {
+			cluster_name     = %[1]q
+			project_id       = %[2]q
+			name             = %[3]q
+			database         = %[4]q
+			collection_name  = %[5]q
+			type             = "vectorSearch"
+			fields           = %[6]q
+			%[7]s
+			%[8]s
+		}
+
+		data "mongodbatlas_search_index" "data_index" {
+			cluster_name     = mongodbatlas_search_index.test.cluster_name
+			project_id       = mongodbatlas_search_index.test.project_id
+			index_id         = mongodbatlas_search_index.test.index_id
+		}
+	`, clusterName, projectID, indexName, database, collection, nestedFieldsJSON(numDimensions), nestedRootLine, testTimeoutsBlock)
+}
+
+func checkVectorNestedRoot(projectID, clusterName, indexName, nestedRoot string, numDimensions int) resource.TestCheckFunc {
+	fields := nestedFieldsJSON(numDimensions)
+	return checkAggr(projectID, clusterName, indexName, "vectorSearch", "", true,
+		resource.TestCheckResourceAttr(resourceName, "nested_root", nestedRoot),
+		resource.TestCheckResourceAttr(datasourceName, "nested_root", nestedRoot),
+		resource.TestCheckResourceAttrWith(resourceName, "fields", acc.JSONEquals(fields)),
+		resource.TestCheckResourceAttrWith(datasourceName, "fields", acc.JSONEquals(fields)),
+	)
+}
+
+func nestedFieldsJSON(numDimensions int) string {
+	return fmt.Sprintf(`[{"type":"vector","path":"reviews.comments_embedding","numDimensions":%d,"similarity":"euclidean"}]`, numDimensions)
 }
 
 func configVector(projectID, indexName, clusterName, fields string) string {
@@ -807,14 +984,19 @@ func importStateIDFunc(resourceName, separator string) resource.ImportStateIdFun
 	}
 }
 
+// importStateVerifyIgnore has the attributes that are transient while the index is being built (e.g. status changes
+// from BUILDING to READY), so they can be different in the apply and import reads.
+var importStateVerifyIgnore = []string{"status", "status_detail", "queryable"}
+
 const (
-	resourceName   = "mongodbatlas_search_index.test"
-	datasourceName = "data.mongodbatlas_search_index.data_index"
-	database       = "sample_airbnb"
-	collection     = "listingsAndReviews"
-	searchAnalyzer = "lucene.standard"
-	with           = true
-	without        = false
+	resourceName         = "mongodbatlas_search_index.test"
+	datasourceName       = "data.mongodbatlas_search_index.data_index"
+	pluralDatasourceName = "data.mongodbatlas_search_indexes.data_indexes"
+	database             = "sample_airbnb"
+	collection           = "listingsAndReviews"
+	searchAnalyzer       = "lucene.standard"
+	with                 = true
+	without              = false
 
 	// testTimeoutsBlock bounds one Terraform operation at 60 minutes in acceptance tests, well below the
 	// resource's 3-hour default and the CI job deadline.
@@ -941,6 +1123,11 @@ const (
 	typeSetsJSONOne = `[{"type":"string"}]`
 	typeSetsJSONTwo = `[{"type":"string"},{"type":"number"}]`
 	dynamicTypeSet  = `{"typeSet":"ts_acc"}`
+
+	// The fields are not in alphabetical order to check that create sends the order defined by the user.
+	sortJSON          = `{"number_of_reviews":-1,"last_review":{"order":1,"noData":"highest"}}`
+	sortReorderedJSON = `{"last_review":{"order":1,"noData":"highest"},"number_of_reviews":-1}`
+	sortUpdatedJSON   = `{"last_review":1,"number_of_reviews":-1}`
 )
 
 func configWithTypeSets(projectID, clusterName, indexName, dynamicJSON, typeSetsJSON string) string {

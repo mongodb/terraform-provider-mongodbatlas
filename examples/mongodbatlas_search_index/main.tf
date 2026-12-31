@@ -72,6 +72,49 @@ resource "mongodbatlas_search_index" "auto_embed_search" {
 EOF
 }
 
+# Text search index sorted by one or more fields, to improve the performance of
+# the queries that sort by those fields. The order of the fields in sort matters.
+resource "mongodbatlas_search_index" "sorted" {
+  project_id       = var.project_id
+  cluster_name     = var.cluster_name
+  database         = var.database
+  collection_name  = var.collection_name
+  name             = "sorted-index"
+  type             = "search"
+  mappings_dynamic = false
+  mappings_fields  = <<-EOF
+{
+  "year": { "type": "number" },
+  "released": { "type": "date" }
+}
+EOF
+  sort             = <<-EOF
+{
+  "year": -1,
+  "released": { "order": -1, "noData": "highest" }
+}
+EOF
+}
+
+# Vector search index with embeddings nested in an array of documents.
+resource "mongodbatlas_search_index" "nested_vector" {
+  project_id      = var.project_id
+  cluster_name    = var.cluster_name
+  database        = var.database
+  collection_name = var.collection_name
+  name            = "nested-vector-index"
+  type            = "vectorSearch"
+  nested_root     = "reviews"
+  fields          = <<-EOF
+[{
+  "type": "vector",
+  "path": "reviews.comments_embedding",
+  "numDimensions": 1536,
+  "similarity": "euclidean"
+}]
+EOF
+}
+
 output "search_index_id" {
   value = mongodbatlas_search_index.search.index_id
 }
@@ -86,4 +129,12 @@ output "auto_embed_index_id" {
 
 output "auto_embed_search_index_id" {
   value = mongodbatlas_search_index.auto_embed_search.index_id
+}
+
+output "sorted_index_id" {
+  value = mongodbatlas_search_index.sorted.index_id
+}
+
+output "nested_vector_index_id" {
+  value = mongodbatlas_search_index.nested_vector.index_id
 }
