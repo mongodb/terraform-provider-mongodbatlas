@@ -1,6 +1,7 @@
 package codespec_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1863,6 +1864,31 @@ func TestConvertToProviderSpec_rootDiscriminatorUpdateRequestWithoutDiscriminato
 	// An update request without a discriminator leaves the root discriminator as the create request and
 	// the responses define it.
 	assert.Equal(t, model("test_polymorphic_resource"), model("test_polymorphic_resource_update_without_discriminator"))
+}
+
+func TestConvertToProviderSpec_rootDiscriminatorDefaultProvenance(t *testing.T) {
+	t.Run("a default declared only by the update request is a request default", func(t *testing.T) {
+		resourceName := "test_root_discriminator_update_default"
+		result, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+		require.NoError(t, err)
+		require.Len(t, result.Resources, 1)
+		disc := result.Resources[0].Schema.Discriminator
+		require.NotNil(t, disc)
+		assert.Equal(t, "A", disc.DefaultMapping)
+	})
+
+	t.Run("a default declared only by the create response fails like one declared only by the read response", func(t *testing.T) {
+		responseOnlyDefaultErr := func(resourceName string) string {
+			_, err := codespec.ToCodeSpecModel(testDataAPISpecPath, testDataConfigPath, &resourceName, nil)
+			require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+			assert.Contains(t, err.Error(), `resource "`+resourceName+`", schema path "" declares defaultMapping "A" on the selector "type" only in the response schema`)
+			return strings.ReplaceAll(err.Error(), resourceName, "<resource>")
+		}
+
+		assert.Equal(t,
+			responseOnlyDefaultErr("test_root_discriminator_read_response_default"),
+			responseOnlyDefaultErr("test_root_discriminator_create_response_default"))
+	})
 }
 
 func TestConvertToProviderSpec_nestedPolymorphicResource(t *testing.T) {

@@ -2380,7 +2380,7 @@ func TestApplyTransformationsToResource_DiscriminatorDefault(t *testing.T) {
 		err := codespec.ApplyTransformationsToResource(cfg, res)
 
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), `resource "nested_default_test", schema path "type": discriminator_types [S3] removed the default variant "OTEL" of discriminator "type"; include that variant in discriminator_types`)
+		assert.Contains(t, err.Error(), `resource "nested_default_test", schema path "": discriminator_types [S3] removed the default variant "OTEL" of discriminator "type"; include that variant in discriminator_types`)
 	})
 
 	t.Run("pruning the default variant on a data source drops it silently", func(t *testing.T) {

@@ -103,3 +103,119 @@ func TestCloneDiscriminator_DefaultMappingDeepCopy(t *testing.T) {
 	got.DefaultMapping = "OAUTH2"
 	assert.Equal(t, "HEADER", disc.DefaultMapping, "the default must not be shared")
 }
+
+func TestMergeAttributes_DiscriminatorDefaultProvenance(t *testing.T) {
+	// A nested object present in createRequest and readResponse (absent from createResponse): the
+	// merge stage is a response merge, but the existing attribute has request provenance, so the
+	// request-vs-response rules (E4/E5) must apply instead of the response-vs-response ones.
+	discWithDefault := func(def string) codespec.NestedAttributeObject {
+		return codespec.NestedAttributeObject{
+			Discriminator: &codespec.Discriminator{
+				PropertyName:   codespec.NewDiscriminatorAttrName("authType"),
+				DefaultMapping: def,
+				Mapping: map[string]codespec.DiscriminatorType{
+					"HEADER": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")}},
+					"OAUTH2": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("tokenUrl")}},
+				},
+			},
+			Attributes: codespec.Attributes{{TFSchemaName: "auth_type", TFModelName: "AuthType", APIName: "authType", ComputedOptionalRequired: codespec.Optional, String: &codespec.StringAttribute{}}},
+		}
+	}
+	attr := func(def string) codespec.Attribute {
+		return codespec.Attribute{
+			TFSchemaName: "config", TFModelName: "Config", APIName: "config", ComputedOptionalRequired: codespec.Optional,
+			SingleNested: &codespec.SingleNestedAttribute{NestedObject: discWithDefault(def)},
+		}
+	}
+
+	t.Run("request + read response: a response-only default fails generation (E4)", func(t *testing.T) {
+		sources := &codespec.AttributeDefinitionSourcesForTest{CreateRequest: codespec.Attributes{attr("")}, ReadResponse: codespec.Attributes{attr("HEADER")}}
+		_, err := codespec.MergeAttributesForTest(sources, "test_resource")
+
+		require.Error(t, err)
+		require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+		assert.Contains(t, err.Error(), `resource "test_resource", schema path "config" declares defaultMapping "HEADER" on the selector "auth_type" only in the response schema; declare the same default in the request schema or remove it from the response`)
+	})
+
+	t.Run("request + read response: differing defaults get the request/response wording (E5)", func(t *testing.T) {
+		sources := &codespec.AttributeDefinitionSourcesForTest{CreateRequest: codespec.Attributes{attr("OAUTH2")}, ReadResponse: codespec.Attributes{attr("HEADER")}}
+		_, err := codespec.MergeAttributesForTest(sources, "test_resource")
+
+		require.Error(t, err)
+		require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+		assert.Contains(t, err.Error(), `resource "test_resource", schema path "config": discriminator defaultMapping differs between request ("OAUTH2") and response ("HEADER") on the selector "auth_type"`)
+	})
+
+	t.Run("object in the request without a discriminator: response defaults merge as response vs response", func(t *testing.T) {
+		noDisc := attr("")
+		noDisc.SingleNested.NestedObject.Discriminator = nil
+		sources := &codespec.AttributeDefinitionSourcesForTest{CreateRequest: codespec.Attributes{noDisc}, CreateResponse: codespec.Attributes{attr("")}, ReadResponse: codespec.Attributes{attr("HEADER")}}
+		attrs, err := codespec.MergeAttributesForTest(sources, "test_resource")
+
+		require.NoError(t, err)
+		assert.Equal(t, "HEADER", attrs[0].SingleNested.NestedObject.Discriminator.DefaultMapping)
+	})
+}
+
+func TestMergeAttributes_DiscriminatorDefaultProvenanceDepth2(t *testing.T) {
+	// Depth 2: createRequest adds config -> log_integration (single-nested object holding a
+	// discriminator). The read response merges the same shape, possibly with a declared default.
+	disc := func(def string) codespec.NestedAttributeObject {
+		return codespec.NestedAttributeObject{
+			Discriminator: &codespec.Discriminator{
+				PropertyName:   codespec.NewDiscriminatorAttrName("authType"),
+				DefaultMapping: def,
+				Mapping: map[string]codespec.DiscriminatorType{
+					"HEADER": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("headers")}},
+					"OAUTH2": {Allowed: []codespec.DiscriminatorAttrName{codespec.NewDiscriminatorAttrName("tokenUrl")}},
+				},
+			},
+			Attributes: codespec.Attributes{{TFSchemaName: "auth_type", TFModelName: "AuthType", APIName: "authType", ComputedOptionalRequired: codespec.Optional, String: &codespec.StringAttribute{}}},
+		}
+	}
+	source := func(def string) codespec.Attributes {
+		return codespec.Attributes{
+			{
+				TFSchemaName: "config", TFModelName: "Config", APIName: "config", ComputedOptionalRequired: codespec.Optional,
+				SingleNested: &codespec.SingleNestedAttribute{
+					NestedObject: codespec.NestedAttributeObject{
+						Attributes: codespec.Attributes{
+							{
+								TFSchemaName: "log_integration", TFModelName: "LogIntegration", APIName: "logIntegration", ComputedOptionalRequired: codespec.Optional,
+								SingleNested: &codespec.SingleNestedAttribute{NestedObject: disc(def)},
+							},
+						},
+					},
+				},
+			},
+		}
+	}
+
+	t.Run("depth-2 request + read response: a response-only default fails generation (E4), path not doubled", func(t *testing.T) {
+		sources := &codespec.AttributeDefinitionSourcesForTest{CreateRequest: source(""), ReadResponse: source("HEADER")}
+		_, err := codespec.MergeAttributesForTest(sources, "test_resource")
+
+		require.Error(t, err)
+		require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+		assert.Contains(t, err.Error(), `resource "test_resource", schema path "config.log_integration" declares defaultMapping "HEADER" on the selector "auth_type" only in the response schema`)
+	})
+
+	t.Run("depth-2 request + read response: differing defaults get the request/response wording (E5)", func(t *testing.T) {
+		sources := &codespec.AttributeDefinitionSourcesForTest{CreateRequest: source("OAUTH2"), ReadResponse: source("HEADER")}
+		_, err := codespec.MergeAttributesForTest(sources, "test_resource")
+
+		require.Error(t, err)
+		require.ErrorIs(t, err, codespec.ErrInvalidDiscriminator)
+		assert.Contains(t, err.Error(), `resource "test_resource", schema path "config.log_integration": discriminator defaultMapping differs between request ("OAUTH2") and response ("HEADER") on the selector "auth_type"`)
+	})
+
+	t.Run("depth-2 response vs response: a one-sided default is kept", func(t *testing.T) {
+		sources := &codespec.AttributeDefinitionSourcesForTest{CreateResponse: source(""), ReadResponse: source("HEADER")}
+		attrs, err := codespec.MergeAttributesForTest(sources, "test_resource")
+
+		require.NoError(t, err)
+		config := attrs[0]
+		logIntegration := config.SingleNested.NestedObject.Attributes[0]
+		assert.Equal(t, "HEADER", logIntegration.SingleNested.NestedObject.Discriminator.DefaultMapping)
+	})
+}

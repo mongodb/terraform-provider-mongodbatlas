@@ -180,15 +180,21 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	}
 	// The root discriminator merges the same sources in the same order as the attributes: request
 	// sources contribute required attributes, response sources only allowed ones.
-	rootDiscriminator, err := MergeDiscriminators(createRequestDisc, updateRequestDisc, false, name)
+	setFromRequest(createRequestDisc, true)
+	rootDiscriminator, err := MergeDiscriminators(createRequestDisc, updateRequestDisc, false, name, "")
 	if err == nil {
-		rootDiscriminator, err = MergeDiscriminators(rootDiscriminator, createResponseDisc, true, name)
+		rootDiscriminator, err = MergeDiscriminators(rootDiscriminator, createResponseDisc, true, name, "")
 	}
 	if err == nil {
-		rootDiscriminator, err = MergeDiscriminators(rootDiscriminator, readResponseDisc, true, name)
+		rootDiscriminator, err = MergeDiscriminators(rootDiscriminator, readResponseDisc, true, name, "")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to merge discriminators for %s: %w", name, err)
+	}
+	// Request provenance is merge-time state only; reset it so the model doesn't carry it.
+	setFromRequest(rootDiscriminator, false)
+	for i := range attributes {
+		setAttrDiscriminatorsFromRequest(&attributes[i], false)
 	}
 
 	var schema *Schema

@@ -112,6 +112,10 @@ type Discriminator struct {
 	// optional in the Terraform schema with no default.
 	DefaultMapping string `yaml:"default_mapping,omitempty"`
 	SkipValidation bool   `yaml:"skip_validation,omitempty"`
+	// FromRequest records whether a request schema declared this discriminator. It is merge-time
+	// provenance only (not serialized, reset once the resource model is built) and decides
+	// request-vs-response default semantics for each discriminator, including variant-scoped ones.
+	FromRequest bool `yaml:"-"`
 }
 
 type DiscriminatorType struct {

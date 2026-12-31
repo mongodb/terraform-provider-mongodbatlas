@@ -108,7 +108,7 @@ func pruneDiscriminatorTypes(attrs Attributes, disc *Discriminator, allowed []st
 func pruneMatchingDiscriminators(attrs Attributes, disc *Discriminator, allowed []string, resourceName, parentSchemaPath string) (bool, error) {
 	applied := false
 	if disc != nil {
-		discApplied, err := pruneDiscriminatorMapping(disc, allowed, resourceName, buildPath(parentSchemaPath, disc.PropertyName.TFSchemaName))
+		discApplied, err := pruneDiscriminatorMapping(disc, allowed, resourceName, parentSchemaPath)
 		if err != nil {
 			return false, err
 		}
@@ -130,7 +130,7 @@ func pruneMatchingDiscriminators(attrs Attributes, disc *Discriminator, allowed 
 
 // pruneDiscriminatorMapping restricts disc.Mapping to allowed, but only when disc contains every allowed
 // type; otherwise it leaves disc untouched. Returns whether it pruned.
-func pruneDiscriminatorMapping(disc *Discriminator, allowed []string, resourceName, selectorPath string) (bool, error) {
+func pruneDiscriminatorMapping(disc *Discriminator, allowed []string, resourceName, parentSchemaPath string) (bool, error) {
 	if disc == nil {
 		return false, nil
 	}
@@ -150,7 +150,8 @@ func pruneDiscriminatorMapping(disc *Discriminator, allowed []string, resourceNa
 		if resourceName != "" {
 			// The spec's default is still meaningful on resources: pruning it away silently would change
 			// validation, so the discriminator_types allow-list must include that variant.
-			return true, fmt.Errorf("%w: %s: discriminator_types %v removed the default variant %q of discriminator %q; include that variant in discriminator_types", ErrInvalidDiscriminator, discriminatorErrContext(resourceName, selectorPath), allowed, disc.DefaultMapping, disc.PropertyName.TFSchemaName)
+			return true, fmt.Errorf("%w: %s: discriminator_types %v removed the default variant %q of discriminator %q; include that variant in discriminator_types",
+				ErrInvalidDiscriminator, discriminatorErrContext(resourceName, parentSchemaPath), allowed, disc.DefaultMapping, disc.PropertyName.TFSchemaName)
 		}
 		// Data sources emit no discriminator validation and do not use the default anywhere
 		// (descriptions skip them and their generated schema has no validators), so the stale
