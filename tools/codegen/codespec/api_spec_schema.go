@@ -21,6 +21,10 @@ const (
 
 var ErrInvalidArraySemantic = errors.New("invalid " + arraySemanticExtensionKey + " value")
 
+// ErrInvalidDiscriminator marks a misconfigured x-xgen-discriminator: generation must fail instead of
+// degrading to a tolerant model, because validation would either be wrong or silently missing.
+var ErrInvalidDiscriminator = errors.New("invalid " + discriminatorExtensionKey)
+
 const serverComputedImmutableExtensionKey = "x-xgen-server-computed-immutable"
 
 const serverComputedWhenClientOmittedExtensionKey = "x-xgen-server-computed-when-client-omitted"
@@ -37,8 +41,12 @@ type DiscriminatorExtension struct {
 }
 
 type DiscriminatorExtensionType struct {
-	Properties []string `yaml:"properties,omitempty"`
-	Required   []string `yaml:"required,omitempty"`
+	// Discriminator is an optional nested discriminator scoped to this variant, declared as
+	// x-xgen-discriminator.mapping.<value>.discriminator in the spec. Its propertyName must be
+	// one of Properties because it discriminates a sibling attribute of the same object.
+	Discriminator *DiscriminatorExtension `yaml:"discriminator,omitempty"`
+	Properties    []string                `yaml:"properties,omitempty"`
+	Required      []string                `yaml:"required,omitempty"`
 }
 
 type APISpecSchema struct {

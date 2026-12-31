@@ -61,7 +61,7 @@ func ToCodeSpecModel(atlasAdminAPISpecFilePath, configPath string, resourceName 
 
 		// Generate DataSources only when datasources block is defined in config
 		if resourceConfig.DataSources != nil {
-			dataSources, err := apiSpecToDataSourcesModel(&apiSpec.Model, &resourceConfig)
+			dataSources, err := apiSpecToDataSourcesModel(&apiSpec.Model, &resourceConfig, name)
 			if err != nil {
 				return nil, fmt.Errorf("unable to map to data sources model for %s: %w", name, err)
 			}
@@ -145,24 +145,24 @@ func apiSpecResourceToCodeSpecModel(oasResource APISpecResource, resourceConfig 
 	var err error
 
 	if resourceConfig.Create != nil && !resourceConfig.Create.SchemaIgnore && createOp != nil {
-		createRequestAttributes, createRequestDisc, err = opRequestToAttributes(createOp, configuredVersion)
+		createRequestAttributes, createRequestDisc, err = opRequestToAttributes(createOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create request attributes for %s: %w", name, err)
 		}
-		createResponseAttributes, createResponseDisc, err = opResponseToAttributes(createOp, configuredVersion)
+		createResponseAttributes, createResponseDisc, err = opResponseToAttributes(createOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process create response attributes for %s: %w", name, err)
 		}
 	}
 
 	if resourceConfig.Update != nil && !resourceConfig.Update.SchemaIgnore {
-		updateRequestAttributes, updateRequestDisc, err = opRequestToAttributes(updateOp, configuredVersion)
+		updateRequestAttributes, updateRequestDisc, err = opRequestToAttributes(updateOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process update request attributes for %s: %w", name, err)
 		}
 	}
 	if resourceConfig.Read != nil && !resourceConfig.Read.SchemaIgnore && readOp != nil {
-		readResponseAttributes, readResponseDisc, err = opResponseToAttributes(readOp, configuredVersion)
+		readResponseAttributes, readResponseDisc, err = opResponseToAttributes(readOp, configuredVersion, name)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process read response attributes for %s: %w", name, err)
 		}
@@ -287,7 +287,7 @@ func pathParamsToAttributes(createOp *high.Operation) Attributes {
 
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false)
+		parameterAttribute, err := s.buildResourceAttr(paramName, "", Required, false, "", "")
 		if err != nil {
 			log.Printf("[WARN] Path param %s could not be mapped: %s", paramName, err)
 			continue
@@ -317,10 +317,10 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 
 		paramName := param.Name
 		s.Schema.Description = param.Description
-		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false)
+		parameterAttribute, err := s.buildResourceAttr(paramName, "", Optional, false, "", "")
 		if err != nil {
 			// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
-			if errors.Is(err, ErrInvalidArraySemantic) {
+			if errors.Is(err, ErrInvalidArraySemantic) || errors.Is(err, ErrInvalidDiscriminator) {
 				return nil, fmt.Errorf("query param %s could not be mapped: %w", paramName, err)
 			}
 			log.Printf("[WARN] Query param %s could not be mapped: %s", paramName, err)
@@ -339,7 +339,7 @@ func queryParamsToAttributes(op *high.Operation) (Attributes, error) {
 	return queryAttributes, nil
 }
 
-func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opRequestToAttributes(op *high.Operation, configuredVersion *string, resourceName string) (Attributes, *Discriminator, error) {
 	if op == nil {
 		return nil, nil, nil
 	}
@@ -348,15 +348,19 @@ func opRequestToAttributes(op *high.Operation, configuredVersion *string) (Attri
 		return nil, nil, fmt.Errorf("request schema could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	requestAttributes, err := buildResourceAttrs(requestSchema, "", true)
+	requestAttributes, err := buildResourceAttrs(requestSchema, "", true, resourceName, "")
 	if err != nil {
 		return nil, nil, fmt.Errorf("request attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 	}
 
-	return requestAttributes, extractDiscriminator(requestSchema), nil
+	requestDisc, err := extractDiscriminator(requestSchema, resourceName, "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("request discriminator could not be mapped (OperationId: %s): %w", op.OperationId, err)
+	}
+	return requestAttributes, requestDisc, nil
 }
 
-func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attributes, *Discriminator, error) {
+func opResponseToAttributes(op *high.Operation, configuredVersion *string, resourceName string) (Attributes, *Discriminator, error) {
 	responseSchema, err := buildSchemaFromResponse(op, configuredVersion)
 	if err != nil {
 		if errors.Is(err, errSchemaNotFound) {
@@ -366,16 +370,21 @@ func opResponseToAttributes(op *high.Operation, configuredVersion *string) (Attr
 		}
 		return nil, nil, nil
 	}
-	responseAttributes, err := buildResourceAttrs(responseSchema, "", false)
+	responseAttributes, err := buildResourceAttrs(responseSchema, "", false, resourceName, "")
 	if err != nil {
 		// Hard-fail generation on malformed extensions; other mapping failures stay tolerant.
-		if errors.Is(err, ErrInvalidArraySemantic) {
+		if errors.Is(err, ErrInvalidArraySemantic) || errors.Is(err, ErrInvalidDiscriminator) {
 			return nil, nil, fmt.Errorf("response attributes could not be mapped (OperationId: %s): %w", op.OperationId, err)
 		}
 		log.Printf("[WARN] Operation response body schema could not be mapped (OperationId: %s): %s", op.OperationId, err)
 		return nil, nil, nil
 	}
-	return responseAttributes, extractDiscriminator(responseSchema), nil
+	responseDisc, err := extractDiscriminator(responseSchema, resourceName, "")
+	if err != nil {
+		// A misconfigured discriminator must fail generation, not fall back to a tolerant model.
+		return nil, nil, fmt.Errorf("response discriminator could not be mapped (OperationId: %s): %w", op.OperationId, err)
+	}
+	return responseAttributes, responseDisc, nil
 }
 
 func getAPISpecResource(spec *high.Document, resourceConfig *config.Resource, name string) (APISpecResource, error) {
@@ -459,7 +468,7 @@ func getDescription(createOp *high.Operation) string {
 
 // apiSpecToDataSourcesModel creates a DataSources model from the API spec using the datasources config.
 // The data source has its own schema options (aliases, overrides, ignores) independent from the resource.
-func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resource) (*DataSources, error) {
+func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resource, resourceName string) (*DataSources, error) {
 	dsConfig := resourceConfig.DataSources
 	if dsConfig == nil {
 		return nil, nil // no data source to generate
@@ -487,7 +496,7 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion)
+		readResponseAttributes, singularDisc, err := opResponseToAttributes(oasReadOp, configuredVersion, resourceName)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source read response attributes: %w", err)
 		}
@@ -518,7 +527,7 @@ func apiSpecToDataSourcesModel(spec *high.Document, resourceConfig *config.Resou
 			return nil, fmt.Errorf("unable to extract data source read operation: %w", err)
 		}
 
-		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion)
+		readResponseAttributes, pluralDisc, err := opResponseToAttributes(oasListOp, configuredVersion, resourceName)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process data source list response attributes: %w", err)
 		}

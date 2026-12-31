@@ -251,6 +251,10 @@ func pruneIgnoredFromDiscriminator(disc *Discriminator, ignoredAPINames map[stri
 	for key, variant := range disc.Mapping {
 		variant.Allowed = slices.DeleteFunc(variant.Allowed, wasIgnored)
 		variant.Required = slices.DeleteFunc(variant.Required, wasIgnored)
+		// A variant-scoped nested discriminator discriminates a sibling attribute of the same object, so
+		// the same ignored attributes can appear in its variants and must be pruned there too: the
+		// validator would otherwise require an attribute that is not in the schema.
+		pruneIgnoredFromDiscriminator(variant.Discriminator, ignoredAPINames)
 		disc.Mapping[key] = variant
 	}
 }
@@ -546,6 +550,8 @@ func applyAliasesToDiscriminator(disc *Discriminator, aliases map[string]string,
 	for key, variant := range disc.Mapping {
 		applyAliasToDiscriminatorAttrNames(variant.Allowed, aliases, parentAPIPath)
 		applyAliasToDiscriminatorAttrNames(variant.Required, aliases, parentAPIPath)
+		// A nested discriminator discriminates a sibling attribute, so it lives at the same object path as its parent.
+		applyAliasesToDiscriminator(variant.Discriminator, aliases, parentAPIPath)
 		disc.Mapping[key] = variant
 	}
 }
@@ -612,6 +618,9 @@ func skipValidationIfComputed(disc *Discriminator, attrs Attributes) {
 	if disc == nil {
 		return
 	}
+	for _, variant := range disc.Mapping {
+		skipValidationIfComputed(variant.Discriminator, attrs)
+	}
 	for i := range attrs {
 		if attrs[i].TFSchemaName == disc.PropertyName.TFSchemaName && attrs[i].ComputedOptionalRequired == Computed {
 			disc.SkipValidation = true
@@ -638,6 +647,9 @@ func skipValidationForAllNestedDiscriminators(attributes *Attributes) {
 func skipDiscriminator(disc *Discriminator) {
 	if disc != nil {
 		disc.SkipValidation = true
+		for _, variant := range disc.Mapping {
+			skipDiscriminator(variant.Discriminator)
+		}
 	}
 }
 
