@@ -78,6 +78,17 @@ func TestSearchIndex_nestedRoot(t *testing.T) {
 	assert.Nil(t, atlas.diff(t, state, attrs))
 }
 
+func TestSearchIndex_createSendsUnsupportedAttributes(t *testing.T) {
+	// Atlas returns an error if the index type doesn't support the attribute, so create must not drop it.
+	atlas := newSearchIndexMock(t)
+	atlas.apply(t, nil, map[string]any{"type": "search", "nested_root": "reviews"})
+	assert.Equal(t, "reviews", atlas.sentDefinition(t).NestedRoot)
+
+	atlas = newSearchIndexMock(t)
+	atlas.apply(t, nil, map[string]any{"type": "vectorSearch", "fields": nestedFieldsJSON(1536), "sort": sortJSON})
+	assert.JSONEq(t, sortJSON, atlas.sentDefinition(t).Sort)
+}
+
 func TestSearchIndex_statusAttributes(t *testing.T) {
 	const statusJSON = `{
 		"status": "BUILDING",

@@ -719,7 +719,6 @@ func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 			return err
 		}
 		searchIndexRequest.Definition.Fields = conversion.ToAnySlicePointer(&fields)
-		searchIndexRequest.Definition.NestedRoot = conversion.StringPtr(d.Get("nested_root").(string))
 	} else {
 		analyzers, err := UnmarshalSearchIndexAnalyzersFields(d.Get("analyzers").(string))
 		if err != nil {
@@ -757,13 +756,15 @@ func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		if len(typeSets) > 0 {
 			searchIndexRequest.Definition.TypeSets = &typeSets
 		}
-
-		sort, diags := UnmarshalSort(d.Get("sort").(string))
-		if diags != nil {
-			return diags
-		}
-		searchIndexRequest.Definition.Sort = sort
 	}
+
+	// Sent for any index type so Atlas returns an error if the type doesn't support them.
+	searchIndexRequest.Definition.NestedRoot = conversion.StringPtr(d.Get("nested_root").(string))
+	sort, diags := UnmarshalSort(d.Get("sort").(string))
+	if diags != nil {
+		return diags
+	}
+	searchIndexRequest.Definition.Sort = sort
 
 	objStoredSource, errStoredSource := UnmarshalStoredSource(d.Get("stored_source").(string))
 	if errStoredSource != nil {
