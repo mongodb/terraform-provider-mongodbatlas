@@ -27,9 +27,9 @@ import (
 
 const (
 	alertConfigurationResourceName = "alert_configuration"
-	errorCreateAlertConf           = "error creating Alert Configuration information: %s"
-	errorReadAlertConf             = "error getting Alert Configuration information: %s"
-	errorUpdateAlertConf           = "error updating Alert Configuration information: %s"
+	errorCreateAlertConf           = "error creating Alert Configuration information"
+	errorReadAlertConf             = "error getting Alert Configuration information"
+	errorUpdateAlertConf           = "error updating Alert Configuration information"
 	pagerDuty                      = "PAGER_DUTY"
 	opsGenie                       = "OPS_GENIE"
 	victorOps                      = "VICTOR_OPS"
